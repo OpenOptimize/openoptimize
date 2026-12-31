@@ -374,18 +374,21 @@ export type Filing = { post_type: string; status: string; date: string | null; c
 export type SeoField = 'title' | 'description' | 'social_title' | 'social_description' | 'social_image'
 export type LeftOut = { seo?: SeoField[]; seo_still?: SeoField[]; seo_unconfirmed?: boolean; seo_nowhere?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
 /** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
-export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live' | 'exists'; version: string; link: string; keeps_versions: boolean; found?: FoundPost | null }
+export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live' | 'exists' | 'unchecked'; version: string; link: string; keeps_versions: boolean; found?: FoundPost | null }
 /** A post on the site already. `by` is what found it: the page the draft came from, or its slug.
- *  `other` is the keyword of another brief here that last sent to it. */
-export type FoundPost = { id: number; type: string; title: string; link: string; status: string; slug: string; by: 'source' | 'slug'; can_update: boolean; version: string; keeps_versions: boolean; other: string }
-/** What the site says before anything is sent. `missing` is the page the draft came from, if it isn't there. */
-export type SendAhead = { address: string; found: FoundPost | null; missing: string }
+ *  `nested` is whether it is under another page. `other` is the keyword of another brief here that last sent to it. */
+export type FoundPost = { id: number; type: string; title: string; link: string; status: string; slug: string; nested: boolean; by: 'source' | 'slug'; can_update: boolean; version: string; keeps_versions: boolean; other: string }
+/** What the site says before anything is sent. `missing` is the page the draft came from, if it isn't there.
+ *  `unchecked` is that the site couldn't be looked through. */
+export type SendAhead = { address: string; found: FoundPost | null; missing: string; unchecked: boolean }
 export type ListedPost = { id: number; type: string; title: string; link: string; status: string }
 /** The person's answers to that. */
 export type SendAnswers = { overwrite?: string; live?: boolean; as_new?: boolean }
 export type Publication = {
   connection: string
   settings: Filing
+  /** Whether someone picked the status. If not, a post there already keeps its own. */
+  status_chosen: boolean
   sending: boolean
   progress: string
   error: string

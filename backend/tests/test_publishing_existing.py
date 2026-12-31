@@ -139,15 +139,12 @@ def test_a_source_with_no_post_at_its_address_is_said_to_be_missing(owner, wp, c
 def test_a_page_on_another_site_is_not_looked_for(owner, wp, connected, brief):
     live(wp)
     came_from("https://elsewhere.example/guides/gutter-guards/")
-    assert before(owner, brief, connected).json() | {"address": ""} == {
-        "address": "",
-        "found": None,
-        "missing": "",
-    }
+    told = before(owner, brief, connected).json()
+    assert (told["found"], told["missing"], told["unchecked"]) == (None, "", False)
 
 
 def test_a_site_in_a_folder_is_not_the_whole_host(connected):
-    connected.address = f"{SITE}/blog/"
+    connected.address = connected.home = f"{SITE}/blog/"
     assert existing.on_site(f"{SITE}/blog/one/", connected) and existing.on_site(f"{SITE}/blog", connected)
     assert not existing.on_site(f"{SITE}/blogger/", connected)
     assert not existing.on_site(f"{SITE}/", connected)
@@ -174,7 +171,7 @@ def test_the_source_comes_before_a_slug(owner, wp, connected, brief):
     assert (found["id"], found["by"]) == (page["id"], "source")
 
 
-def test_a_binned_post_does_not_count(owner, wp, connected, brief):
+def test_a_post_in_the_trash_does_not_count(owner, wp, connected, brief):
     wp.add_post("Another", "best-gutter-guards", status="trash")
     assert before(owner, brief, connected).json()["found"] is None
 
@@ -219,20 +216,243 @@ def test_another_brief_that_sent_to_it_is_named(owner, wp, workspace, connected,
     assert attempt.asked == "changed"
 
 
-def test_a_look_that_fails_is_said_and_not_taken_for_none(owner, wp, connected, brief):
-    live(wp, slug="best-gutter-guards")
-    wp.fails("GET", "wp/v2/pages", web_page(503))
-    assert before(owner, brief, connected).status_code == 502
-    # In the worker it is tried again, and nothing is made meanwhile.
-    wp.fails("GET", "wp/v2/pages", web_page(503), times=3)
+# --- where it looks --------------------------------------------------------------------------------
+
+AUTHOR = {
+    "capabilities": ["edit_posts", "publish_posts"],
+    "post_types": [{"type": "post", "rest_base": "posts", "name": "Posts", "taxonomies": []}],
+}
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_an_author_is_told_of_a_page_they_cannot_edit(owner, wp, connected, brief, known):
+    """WordPress leaves pages out of what it tells an Author it has."""
+    PublishConnection.objects.update(**AUTHOR, **({} if known else {"home": "", "searched": []}))
+    wp.author, wp.edits_others = True, False
+    page = live(wp, type="page", author=9)
+    came_from(GUIDE)
+    told = before(owner, brief, connected).json()
+    assert (told["found"]["id"], told["found"]["can_update"], told["missing"]) == (page["id"], False, "")
     publication, attempt = go(owner, brief, connected)
-    assert "tried 3 times" in attempt.error and len(wp.posts) == 1 and not publication.sent
+    assert (attempt.asked, len(wp.posts)) == ("exists", 1)
+    if not known:
+        # Learned once, then kept.
+        saved = PublishConnection.objects.get()
+        assert saved.home == SITE and {"type": "page", "path": "wp/v2/pages"} in saved.searched
+        assert len(wp.calls("GET", "^wp/v2/types$")) == 1
 
 
-def test_a_type_its_user_may_not_list_is_passed_over(owner, wp, connected, brief):
-    wp.fails("GET", "wp/v2/pages", refused(403, "rest_forbidden_context", "Sorry."), times=2)
-    there = wp.add_post("Another", "best-gutter-guards")
-    assert before(owner, brief, connected).json()["found"]["id"] == there["id"]
+def test_a_user_who_may_not_list_by_status_still_finds_what_is_public(owner, wp, connected, brief):
+    # As if they had been an Editor when it was connected.
+    wp.author, wp.edits_others = True, False
+    page = live(wp, type="page", author=9)
+    came_from(GUIDE)
+    assert before(owner, brief, connected).json()["found"]["id"] == page["id"]
+
+
+@pytest.mark.parametrize("space", ["wp/v2", "shop/v1"])
+def test_a_type_a_draft_cannot_become_is_looked_in(owner, wp, connected, brief, space):
+    PublishConnection.objects.update(searched=[])
+    wp.types = {"product": {"rest_base": "products", "rest_namespace": space}}
+    product = live(wp, type="product")
+    came_from(GUIDE)
+    found = before(owner, brief, connected).json()["found"]
+    assert (found["id"], found["type"], found["can_update"]) == (product["id"], "product", False)
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_wordpress_in_a_folder_of_its_own(owner, wp, connected, brief, known):
+    PublishConnection.objects.update(address=f"{SITE}/wp", home=SITE if known else "")
+    page = live(wp)
+    came_from(GUIDE)
+    assert before(owner, brief, connected).json()["found"]["id"] == page["id"]
+    assert PublishConnection.objects.get().home == SITE
+
+
+def test_a_site_that_will_not_say_where_it_starts_is_not_said_to_lack_the_page(owner, wp, connected, brief):
+    PublishConnection.objects.update(address=f"{SITE}/wp", home="")
+    wp.fails("GET", "", web_page(403), times=2)
+    came_from(f"{SITE}/gone/")
+    told = before(owner, brief, connected).json()
+    assert (told["found"], told["missing"], told["unchecked"]) == (None, "", True)
+
+
+@pytest.mark.parametrize(
+    ("address", "is_it"),
+    [
+        (f"{GUIDE}?utm_source=x&gclid=1&_gl=2", True),
+        (f"{GUIDE}?lang=fr", False),
+        (f"{GUIDE}?p=41", False),
+        (f"{SITE}/search/?p=41", False),
+        (f"{SITE}/?p=41&lang=fr", False),
+        (f"{SITE}/?p=41&fbclid=x", True),
+        (f"{SITE}/?post_type=post&p=41", True),
+    ],
+)
+def test_another_query_can_be_another_page(owner, wp, connected, brief, address, is_it):
+    assert live(wp)["id"] == 41
+    came_from(address)
+    told = before(owner, brief, connected).json()
+    assert (told["found"] is not None, told["missing"]) == (is_it, "" if is_it else address)
+
+
+def test_many_types_are_looked_through_quickly(owner, wp, connected, brief):
+    names = [f"kind{n}" for n in range(10)]
+    wp.types = {name: {"rest_base": f"{name}s"} for name in names}
+    paths = [{"type": name, "path": f"wp/v2/{name}s"} for name in ("post", "page", *names)]
+    PublishConnection.objects.update(
+        searched=paths,
+        capabilities=[*connected.capabilities, "edit_others_pages"],
+    )
+    came_from(f"{SITE}/gone/")
+    assert before(owner, brief, connected).json()["missing"]
+    # One for each type, and one for the address.
+    assert len(wp.requests) == 13
+    wp.requests.clear()
+    live(wp)
+    came_from(GUIDE)
+    assert before(owner, brief, connected).json()["found"]["by"] == "source"
+    # The first type had it: that, the post in full, and the address.
+    assert len(wp.requests) == 3
+
+
+def test_all_of_a_look_shares_one_limit(owner, wp, connected, brief, monkeypatch):
+    live(wp, slug="best-gutter-guards")
+    monkeypatch.setattr("publishing.choices.LIST_SECONDS", 0)
+    told = before(owner, brief, connected).json()
+    assert (told["unchecked"], told["address"], wp.requests) == (True, "", [])
+
+
+def test_the_worker_shows_it_is_alive_at_each_type(owner, wp, connected, brief, monkeypatch):
+    from briefs import jobs
+
+    beats = []
+    beat = jobs.heartbeat
+    monkeypatch.setattr(jobs, "heartbeat", lambda job: (beats.append(len(wp.requests)), beat(job)))
+    go(owner, brief, connected)
+    looked = [n for n, r in enumerate(wp.requests) if "slug=" in str(r.url)]
+    assert len(looked) == 3 and {looked[0], looked[1]} <= set(beats)
+
+
+# --- when it can't look ----------------------------------------------------------------------------
+
+
+def test_a_broken_type_does_not_hide_what_the_others_have(owner, wp, connected, brief):
+    there = live(wp, slug="best-gutter-guards")
+    wp.fails("GET", "wp/v2/pages", web_page(503), times=9)
+    told = before(owner, brief, connected).json()
+    assert (told["found"]["id"], told["unchecked"]) == (there["id"], False)
+    _, attempt = go(owner, brief, connected)
+    assert (attempt.asked, attempt.tries) == ("exists", 1)
+
+
+@pytest.mark.parametrize(("status", "tries"), [(503, 3), (403, 1)])
+def test_a_look_that_fails_is_asked_about(owner, wp, connected, brief, status, tries):
+    came_from(f"{SITE}/gone/")
+    wp.fails("GET", "wp/v2/pages", web_page(status), times=99)
+    told = before(owner, brief, connected).json()
+    assert (told["found"], told["missing"], told["unchecked"]) == (None, "", True)
+    # Tried again only where that may help, and nothing is made meanwhile.
+    publication, attempt = go(owner, brief, connected)
+    assert (attempt.asked, attempt.error, attempt.tries) == ("unchecked", "", tries)
+    assert not wp.posts and not publication.sent and publication.post_status is None
+    assert section(owner, brief)["publications"][0]["asks"]["why"] == "unchecked"
+    # The same again asks again.
+    _, attempt = go(owner, brief, connected)
+    assert attempt.asked == "unchecked" and not wp.posts
+    keep(owner, brief, connected, status="publish")
+    publication, attempt = go(owner, brief, connected, as_new=True)
+    assert (attempt.asked, attempt.error, wp.posts[0]["status"]) == ("", "", "draft")
+
+
+def test_a_look_that_works_the_second_time(owner, wp, connected, brief):
+    wp.fails("GET", "wp/v2/pages", web_page(503))
+    publication, attempt = go(owner, brief, connected)
+    assert (attempt.asked, attempt.tries, publication.sent) == ("", 2, True)
+
+
+def test_a_refused_password_is_still_said(owner, wp, connected, brief):
+    wp.fails("GET", "wp/v2/posts", refused(401, "rest_not_logged_in", "No."))
+    assert before(owner, brief, connected).status_code == 409
+    assert PublishConnection.objects.get().refused
+
+
+# --- what updating would do ------------------------------------------------------------------------
+
+
+def test_a_page_waiting_for_review_keeps_waiting(owner, wp, connected, brief):
+    page = wp.add_post("Another", "another", status="pending")
+    linked = link(owner, brief, connected, page).json()
+    assert (linked["settings"]["status"], linked["status_chosen"]) == ("pending", False)
+    asked, _ = go(owner, brief, connected)
+    go(owner, brief, connected, overwrite=asked.asks["version"])
+    assert page["status"] == "pending"
+
+
+def test_one_the_send_found_waiting_for_review_keeps_waiting(owner, wp, connected, brief):
+    page = wp.add_post("Another", "best-gutter-guards", status="pending")
+    asked, _ = go(owner, brief, connected)
+    go(owner, brief, connected, overwrite=asked.asks["version"])
+    assert page["status"] == "pending" and "They keep leaves out." in page["content"]["raw"]
+
+
+def test_a_status_someone_chose_is_used(owner, wp, connected, brief):
+    keep(owner, brief, connected, status="draft")
+    page = wp.add_post("Another", "another", status="pending")
+    linked = link(owner, brief, connected, page).json()
+    assert (linked["settings"]["status"], linked["status_chosen"]) == ("draft", True)
+
+
+def test_unlinking_puts_the_status_back(owner, wp, connected, brief):
+    link(owner, brief, connected, wp.add_post("Another", "another", status="pending"))
+    assert unlink(owner, brief, connected).json()["settings"]["status"] == "draft"
+
+
+def test_a_page_under_another_is_said_to_be(owner, wp, connected, brief):
+    wp.add_post("Another", "best-gutter-guards", type="page", parent=7)
+    assert before(owner, brief, connected).json()["found"]["nested"] is True
+
+
+@pytest.mark.parametrize(
+    ("address", "now"),
+    [
+        (GUIDE, f"{SITE}/guides/new/"),
+        (f"{SITE}/gutter-guards/gutter-guards.html", f"{SITE}/gutter-guards/new.html"),
+        (f"{SITE}/?p=41", None),
+        (f"{SITE}/archives/41", None),
+    ],
+)
+def test_where_a_live_page_would_move(address, now):
+    from publishing.posts import Post
+    from publishing.send import moves
+
+    def post(status):
+        return Post(41, address, status, "post", "gutter-guards", None, {})
+
+    assert moves(post("publish"), "new") == (now and {"was": address, "now": now})
+    assert moves(post("publish"), "gutter-guards") is None and moves(post("draft"), "new") is None
+
+
+def test_a_new_draft_queued_by_an_earlier_version(owner, wp, connected, brief):
+    """It asked for one in place of a post, without the job saying so. Its slug is still there."""
+    first, _ = sent(owner, brief, connected)
+    wp.edit(wp.posts[0], content="Someone else's words.")
+    go(owner, brief, connected)
+    assert press(owner, brief, connected, as_new=True).status_code == 202
+    job = Job.objects.get(status="queued")
+    del job.payload["as_new"]
+    job.save()
+    work()
+    publication = Publication.objects.get()
+    assert (publication.asks, len(wp.posts)) == ({}, 2) and publication.post_id != first.post_id
+
+
+@pytest.mark.parametrize("why", ["exists", "unchecked"])
+def test_one_already_stuck_there_can_go_on(owner, wp, connected, brief, why):
+    sent(owner, brief, connected)
+    Publication.objects.update(asks={"why": why})
+    _, attempt = go(owner, brief, connected, as_new=True)
+    assert (attempt.asked, attempt.error, len(wp.posts)) == ("", "", 2)
 
 
 # --- in the worker ----------------------------------------------------------------------------------
@@ -332,7 +552,7 @@ def test_the_address_shown_for_a_linked_page_is_its_own(owner, wp, connected, br
     wp.address = f"{SITE}/%postname%/"
     link(owner, brief, connected, live(wp))
     told = before(owner, brief, connected).json()
-    assert told == {"address": f"{SITE}/gutter-guards/", "found": None, "missing": ""}
+    assert (told["address"], told["found"]) == (f"{SITE}/gutter-guards/", None)
     assert before(owner, brief, connected, "new").json()["address"] == f"{SITE}/new/"
 
 
@@ -388,7 +608,7 @@ def test_a_link_can_be_undone_until_something_is_sent(owner, wp, connected, brie
     assert Publication.objects.get().post_id == other["id"]
 
 
-def test_a_binned_or_missing_post_cannot_be_linked(owner, wp, connected, brief):
+def test_a_post_in_the_trash_or_missing_cannot_be_linked(owner, wp, connected, brief):
     assert link(owner, brief, connected, wp.add_post("Old", "old", status="trash")).status_code == 409
     assert link(owner, brief, connected, {"type": "post", "id": 999}).status_code == 409
     assert link(owner, brief, connected, {"type": "product", "id": 41}).status_code == 409

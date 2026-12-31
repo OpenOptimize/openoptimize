@@ -421,10 +421,10 @@ def test_leaving_rank_math_for_a_copy_of_what_was_sent(owner, wp, connected, bri
     assert (attempt.asked, attempt.error) == (asked, "")
 
 
-# --- binned, deleted, live --------------------------------------------------------------------------
+# --- in the Trash, deleted, live --------------------------------------------------------------------------
 
 
-def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
+def test_a_post_in_the_trash_leads_to_a_new_one(owner, wp, connected, brief, post):
     keep(owner, brief, connected, status="pending")
     wp.edit(post, status="trash")
     again(owner, brief, connected)
@@ -435,7 +435,7 @@ def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     assert post["status"] == "trash"
 
 
-def test_a_binned_posts_slug_is_not_offered(owner, wp, connected, brief, post):
+def test_a_slug_in_the_trash_is_not_offered(owner, wp, connected, brief, post):
     slug = post["slug"]
     # WordPress renames what it bins.
     wp.edit(post, status="trash", slug=f"{slug}__trashed")

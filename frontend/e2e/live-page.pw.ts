@@ -5,7 +5,7 @@ import type { FoundPost } from '../src/lib/types.ts'
 
 // A draft for a page that is on the site already: updating it instead of making a second post (#500).
 
-const PAGE: FoundPost = { id: 12, type: 'page', title: 'Gutter cleaning, step by step', link: 'https://example.com/guides/clean-gutters/', status: 'publish', slug: 'clean-gutters', by: 'source', can_update: true, version: 'v1', keeps_versions: true, other: '' }
+const PAGE: FoundPost = { id: 12, type: 'page', title: 'Gutter cleaning, step by step', link: 'https://example.com/guides/clean-gutters/', status: 'publish', slug: 'clean-gutters', nested: false, by: 'source', can_update: true, version: 'v1', keeps_versions: true, other: '' }
 const CLASH: FoundPost = { ...PAGE, id: 14, type: 'post', title: 'Cleaning gutters', status: 'draft', link: 'https://example.com/?p=14', slug: 'clean-gutters', by: 'slug', keeps_versions: false }
 const SEND = `/publishing/briefs/${BRIEF_ID}/send`
 const LINK = `/publishing/briefs/${BRIEF_ID}/connections/c1/link`
@@ -42,7 +42,12 @@ for (const width of [390, 1366]) {
       await expect(dialog).toContainText(PAGE.title)
       await expect(dialog).toContainText('example.com/guides/clean-gutters')
       await expect(dialog).toContainText('Pages · Published')
-      await expect(dialog).toContainText('WordPress keeps the old version.')
+      await expect(dialog).toContainText('Updating replaces its title and text. WordPress keeps the old title and text.')
+      await expect(dialog.getByRole('status').first()).toContainText('This draft came from')
+      if (width > 640) {
+        const [change, update] = await Promise.all(['Change in Publishing', 'Update the live page'].map((name) => dialog.getByRole('button', { name }).boundingBox()))
+        expect(change!.y).toBe(update!.y)
+      }
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
       await expectNoPageOverflow(page)
       await shot(page, 'source')
@@ -67,8 +72,8 @@ for (const width of [390, 1366]) {
     test('a post with the same address is shown, with neither choice suggested', async ({ page, api }) => {
       api.found = { ...CLASH, other: 'gutter cleaning cost' }
       const dialog = await openSend(page)
-      await expect(dialog).toContainText('Another post already uses this address.')
-      await expect(dialog).toContainText('WordPress would give a new draft another address.')
+      await expect(dialog).toContainText('Another post has the same slug.')
+      await expect(dialog).toContainText('WordPress would add a number to a new draft’s slug.')
       await expect(dialog).toContainText('what is there now can’t be got back')
       await expect(dialog).toContainText('The brief “gutter cleaning cost” last sent to it.')
       const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the post' })]
@@ -83,7 +88,10 @@ for (const width of [390, 1366]) {
       api.found = PAGE
       await page.goto(`/briefs/${BRIEF_ID}`)
       await page.getByLabel('Slug').fill('gutter-guide')
+      await page.getByRole('textbox', { name: 'SEO title' }).fill('A gutter guide')
+      await page.getByRole('textbox', { name: 'Meta description' }).fill('How to clean gutters.')
       await page.getByRole('button', { name: 'Send to WordPress' }).click()
+      await expect(page.getByRole('dialog')).toContainText('Updating replaces its title, text, SEO title and meta description.')
       await expect(page.getByTestId('address-moves')).toHaveText('Its live address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
       await expectNoPageOverflow(page)
       await shot(page, 'moves')
@@ -101,9 +109,31 @@ for (const width of [390, 1366]) {
     test('a page that can’t be found is said before it is sent as new', async ({ page, api }) => {
       api.cameFrom = 'https://example.com/old-page/'
       const dialog = await openSend(page)
-      await expect(page.getByTestId('missing')).toHaveText('This draft came from example.com/old-page, which could not be found on this site. It will be sent as a new post.')
+      await expect(page.getByTestId('missing')).toHaveText('This draft came from example.com/old-page. OpenOptimize couldn’t find a post at that address, so this will be sent as a new one.')
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
       await shot(page, 'missing')
+    })
+
+    test('a site that can’t be checked offers a new draft or another try', async ({ page, api }) => {
+      api.unchecked = true
+      const dialog = await openSend(page)
+      await expect(dialog.getByRole('status').first()).toContainText('OpenOptimize couldn’t check whether this is already in WordPress.')
+      await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
+      await expectNoPageOverflow(page)
+      await shot(page, 'unchecked')
+      api.unchecked = false
+      api.found = PAGE
+      await dialog.getByRole('button', { name: 'Try again' }).click()
+      await expect(dialog).toContainText('This draft came from a page on this site.')
+      expect(api.publishing).toEqual([])
+    })
+
+    test('a page waiting for review says when that would end', async ({ page, api }) => {
+      api.found = { ...CLASH, status: 'pending' }
+      api.publications = [publication('c1', { status_chosen: true })]
+      const dialog = await openSend(page)
+      await expect(dialog).toContainText('Its status would change from Pending review to Draft.')
+      await shot(page, 'status')
     })
 
     test('one the send itself found is asked about the same way', async ({ page, api }) => {
@@ -135,11 +165,21 @@ for (const width of [390, 1366]) {
       // Nothing was sent, so nothing says it was.
       await expect(page.getByTestId('send-status')).toHaveCount(0)
       await linked.scrollIntoViewIfNeeded()
+      await expect(linked).toBeFocused()
       await shot(page, 'linked')
       expect(api.publishing).toEqual([{ method: 'PUT', path: LINK, body: { type: 'page', id: 12 } }])
       await linked.getByRole('button', { name: 'Unlink' }).click()
       await expect(section.getByRole('button', { name: 'Update an existing post' })).toBeVisible()
       expect(api.publishing.at(-1)).toMatchObject({ method: 'DELETE', path: LINK })
+      const again = section.getByRole('button', { name: 'Update an existing post' })
+      await expect(again).toBeFocused()
+      for (const leave of ['Escape', 'Cancel']) {
+        await again.press('Enter')
+        await expect(section.getByLabel('Existing post')).toBeFocused()
+        if (leave === 'Escape') await page.keyboard.press('Escape')
+        else await section.getByRole('button', { name: 'Cancel' }).click()
+        await expect(again).toBeFocused()
+      }
     })
   })
 }
@@ -149,7 +189,57 @@ test('updating a draft that would go live says so', async ({ page, api }) => {
   api.found = CLASH
   api.publications = [publication('c1', { settings: { post_type: 'post', status: 'publish', date: null, categories: [], tags: [] } })]
   const dialog = await openSend(page)
-  await expect(dialog).toContainText('Status is set to Published in Publishing, so updating it publishes it at once.')
+  await expect(dialog).toContainText('Its status would change from Draft to Published, so it goes live at once.')
+})
+
+test('a check that fails is said, and a new draft can be sent', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.unchecked = 'fails'
+  // Published was chosen, but a new one beside what may be there is a draft.
+  api.publications = [publication('c1', { settings: { post_type: 'post', status: 'publish', date: null, categories: [], tags: [] }, status_chosen: true })]
+  api.sends = [{ sending: false, error: 'The site did not answer.' }]
+  const dialog = await openSend(page)
+  await expect(dialog).toContainText('OpenOptimize couldn’t check whether this is already in WordPress.')
+  await dialog.getByRole('button', { name: 'Send as a new draft' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('The site did not answer.')
+  await expect(dialog.getByRole('definition').filter({ hasText: /^Draft$/ })).toHaveCount(1)
+  await expect(dialog).not.toContainText('at once')
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => api.publishing.filter((p) => p.path === SEND)).toMatchObject([{ body: { as_new: true } }, { body: { as_new: true } }])
+})
+
+test('a send that couldn’t check asks the same, and looks again', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.publications = [publication('c1', { asks: { why: 'unchecked', version: '', link: '', keeps_versions: false } })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Choose what to do' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Nothing was sent.')
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+})
+
+test('a page and a post are said to share an address only when they would', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.found = { ...PAGE, by: 'slug', link: 'https://example.com/guides/clean-gutters/' }
+  const dialog = await openSend(page)
+  await expect(dialog).toContainText('Another page has the same slug.')
+  await expect(dialog).not.toContainText('same address')
+  await page.keyboard.press('Escape')
+  api.found = { ...PAGE, by: 'slug', link: 'https://example.com/news/the-keyword/' }
+  await page.getByRole('button', { name: 'Send to WordPress' }).click()
+  await expect(dialog).toContainText('A new one would have the same address, and visitors would see only one of them.')
+})
+
+test('overwriting a live post that would move says so', async ({ page, api }) => {
+  api.connections = [connection()]
+  const post = { link: PAGE.link, edit_link: 'https://example.com/wp-admin/', status: 'publish', date: null, slug: 'clean-gutters', asked_slug: 'clean-gutters' }
+  api.publications = [publication('c1', { post, asks: { why: 'changed', version: 'v1', link: PAGE.link, keeps_versions: true } })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByLabel('Slug').fill('gutter-guide')
+  await page.getByRole('button', { name: 'Choose what to do' }).click()
+  await expect(page.getByTestId('address-moves')).toHaveText('Its live address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
+  await shot(page, 'overwrite-moves')
 })
 
 test('the first update of a linked post says why it asks', async ({ page, api }) => {

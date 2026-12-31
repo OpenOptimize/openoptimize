@@ -277,7 +277,7 @@ def start(
     answered = not as_new and (overwrite == found.asks.get("version") or (live and why == Why.LIVE))
     # On screen the revision says it. A script is held to the address it was told of.
     shown_slug = found.asks.get("slug") if answered and token_id is not None else None
-    if why == Why.EXISTS and overwrite == found.asks["version"] and not as_new:
+    if why == Why.EXISTS and not as_new and overwrite == found.asks["version"]:
         if not found.asks["found"]["can_update"]:
             raise Busy(NOT_THEIRS)
         link(found, _as_asked(found.asks))

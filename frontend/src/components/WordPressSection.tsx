@@ -133,9 +133,9 @@ function Terms({ to, kind, value, canAdd, onChange, adding, onAdd }: { to: SendC
   )
 }
 
-/** A post that is there already, found by its address or title, for this draft to update. */
-function LinkPost({ to, busy, onPick }: { to: SendChoice; busy: boolean; onPick: (post: ListedPost) => void }) {
-  const ids = useId()
+/** A post that is there already, found by its address or title, for this draft to update. Its button
+ *  is `${ids}-button`, and its box `${ids}-box`. */
+function LinkPost({ ids, to, busy, onPick, onLeave }: { ids: string; to: SendChoice; busy: boolean; onPick: (post: ListedPost) => void; onLeave: () => void }) {
   const [shown, setShown] = useState(false)
   const [text, setText] = useState('')
   const [found, setFound] = useState<{ search: string; posts: ListedPost[] } | null>(null)
@@ -166,8 +166,8 @@ function LinkPost({ to, busy, onPick }: { to: SendChoice; busy: boolean; onPick:
     return () => { gone = true; window.clearTimeout(timer) }
   }, [search, enough, to.id])
 
-  if (!shown) return <button type="button" className="btn justify-center" disabled={busy} onClick={() => setShown(true)}>Update an existing post</button>
-  const close = () => { setShown(false); setText(''); setError('') }
+  if (!shown) return <button type="button" id={`${ids}-button`} className="btn justify-center" disabled={busy} onClick={() => setShown(true)}>Update an existing post</button>
+  const close = () => { setShown(false); setText(''); setError(''); onLeave() }
   const posts = found?.posts ?? []
   const current = found?.search === search
   const open = enough && !error
@@ -284,6 +284,13 @@ function When({ value, zone, disabled, onChange }: { value: string | null; zone:
 export function WordPressSection({ state, manages, slug, editable, onSlug }: { state: SendState; manages: boolean; slug: string; editable: boolean; onSlug: (slug: string) => void }) {
   const ids = useId()
   const [history, setHistory] = useState(false)
+  // Where the keyboard goes once what it was on is gone.
+  const [landing, setLanding] = useState<'button' | 'box' | 'linked' | ''>('')
+  useEffect(() => {
+    if (!landing || state.busy) return
+    document.getElementById(`${ids}-find-${landing}`)?.focus()
+    setLanding('')
+  }, [landing, state.busy, ids])
   const { info, to, row, filing, keep, add, adding, busy, problem, briefId } = state
   if (!briefId) return null
   const past = (info.seen.length > 0 || info.publications.some((p) => p.post || p.error)) && (
@@ -363,11 +370,11 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd adding={adding} onAdd={(name) => void add(to, 'tags', name)} onChange={(tags) => keep(to.id, { tags })} />}
       </fieldset>
       {problem && <p role="alert" className="text-[12.5px] text-destructive">{problem}</p>}
-      {!post && editable && !to.stopped && <LinkPost key={to.id} to={to} busy={busy} onPick={(p) => void state.link(to.id, p)} />}
+      {!post && editable && !to.stopped && <LinkPost key={to.id} ids={`${ids}-find`} to={to} busy={busy} onPick={(p) => void state.link(to.id, p).then((row) => setLanding(row ? 'linked' : 'box'))} onLeave={() => setLanding('button')} />}
       {post && onlyLinked(row!) && (
-        <div className="flex flex-wrap items-center gap-2 text-[13.5px]" data-testid="linked">
+        <div id={`${ids}-find-linked`} tabIndex={-1} className="flex flex-wrap items-center gap-2 text-[13.5px]" data-testid="linked">
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">Linked to <OpenPost href={post.link || post.edit_link}><span className="break-all">{without(post.link || post.edit_link)}</span></OpenPost></span>
-          {editable && post.can_unlink && <button type="button" className="btn" disabled={busy} onClick={() => void state.unlink(to.id)}>Unlink</button>}
+          {editable && post.can_unlink && <button type="button" className="btn" disabled={busy} onClick={() => void state.unlink(to.id).then((row) => { if (row) setLanding('button') })}>Unlink</button>}
         </div>
       )}
       {post && !onlyLinked(row!) && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent${sentAs(post, to.time_zone)}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}

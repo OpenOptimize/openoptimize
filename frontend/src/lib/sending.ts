@@ -23,6 +23,7 @@ export const ASKED: Record<Asks['why'], string> = {
   deleted: 'The post is no longer in WordPress.',
   live: 'The post is live now.',
   exists: 'A post this draft may be meant for is already there.',
+  unchecked: 'OpenOptimize couldn’t check whether this is already in WordPress.',
 }
 
 /** Linked to a post that was there already, and nothing has been sent to it yet. */
@@ -187,9 +188,10 @@ export type SendState = ReturnType<typeof useSend>
 
 const SEO_NAMES: Record<SeoField, string> = { title: 'SEO title', description: 'meta description', social_title: 'social title', social_description: 'social description', social_image: 'social image' }
 
-/** The fields an SEO plugin takes, as they are called on the screen: "SEO title and meta description". */
-export function seoNames(fields: SeoField[]): string {
-  const names = fields.map((f) => SEO_NAMES[f])
+/** The fields an SEO plugin takes, as they are called on the screen: "SEO title and meta description".
+ *  `first` are others to name before them. */
+export function seoNames(fields: SeoField[], first: string[] = []): string {
+  const names = [...first, ...fields.map((f) => SEO_NAMES[f])]
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''
 }
 

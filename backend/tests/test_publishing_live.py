@@ -532,7 +532,12 @@ def test_the_address_is_for_those_who_send(owner, wp, workspace, connected, brie
     for role in ("viewer", "guest"):
         assert address(person(workspace, role), brief, connected).status_code == 403
     assert not wp.requests
-    wp.fails("GET", "wp/v2/posts", web_page(503))
+    # A first send doesn't wait on it.
+    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
+    told = address(owner, brief, connected).json()
+    assert (told["address"], told["unchecked"]) == ("", True)
+    sent(owner, brief, connected)
+    wp.fails("GET", r"wp/v2/posts/\d+", web_page(503))
     assert address(owner, brief, connected).status_code == 502
 
 

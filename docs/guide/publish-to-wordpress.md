@@ -108,16 +108,26 @@ Before a first send, OpenOptimize looks for the page the draft came from, such a
 one you brought in with **Import page** or a page the brief is for. It also looks for any
 post or page that has the draft's slug already. If it finds one, you choose:
 
-- **Update the live page** (or **Update the post**) replaces its text with your draft. The
-  dialog says whether WordPress keeps the old version. The featured image,
-  categories, author and date stay as they are unless you set them here. The
-  address stays too, unless the draft has a slug of its own, and then the dialog
-  shows the old address and the new one.
+- **Update the live page** (or **Update the post**) replaces its title and text with your
+  draft, and its SEO title, meta description and social fields where the draft has them.
+  The dialog names what is replaced and says whether WordPress keeps the old text.
+  Anything the dialog doesn't list stays as it is. If the address or status would
+  change, it says from what to what. A post waiting for review stays that way
+  unless you choose a **Status** here.
 - **Send as a new draft** leaves that page alone and makes another post.
+
+If the WordPress user can't edit the page, you are shown it, but can't update it. If
+OpenOptimize couldn't check the site, it says so: choose **Try again**, or **Send as a
+new draft** if you know the page isn't there.
 
 To choose the post yourself, open **Publishing** and choose **Update an existing post**
 in the **WordPress** section. Paste its address or type words from its title. **Unlink** undoes
-that until you send something. Linking changes nothing in WordPress.
+that until you send something. Linking changes nothing in WordPress. The search shows the
+titles of private posts and drafts too, where the connected WordPress user can edit them.
+
+If an earlier version made a second post by accident, copy its text into the original page
+in WordPress, then move the second one to the Trash. The draft stays tied to the second
+post, so to update the original from OpenOptimize, make a new brief and use **Import page**.
 
 The home page can't be found by its address, so look for it by title. A page made with a page
 builder may ignore the new text and keep showing the builder's own, so check it after you update.

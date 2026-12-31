@@ -218,7 +218,7 @@ export function connection(more: Partial<PublishConnection> = {}): PublishConnec
 
 const POST_TYPES = [{ type: 'post', name: 'Posts', taxonomies: ['category', 'post_tag'], can_publish: true }, { type: 'page', name: 'Pages', taxonomies: [], can_publish: true }]
 export function publication(connection: string, more: Partial<Publication> = {}): Publication {
-  return { connection, settings: { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
+  return { connection, settings: { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }, status_chosen: false, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
 }
 
 export class MockApi {
@@ -422,6 +422,8 @@ export class MockApi {
   /** What is on the site already for this draft, and what a search there lists. */
   found: FoundPost | null = null
   cameFrom = ''
+  /** Whether the site can't be looked through, or the request to do it fails. */
+  unchecked: boolean | 'fails' = false
   sitePosts: ListedPost[] = []
   sends: Partial<Publication>[] = []
   /** What else is said of each connection, what a viewer sees, the history, and the site's own lists. */
@@ -925,8 +927,9 @@ export class MockApi {
       return json({ title: 'How to clean gutters', slug: 'how-to-clean-gutters', status: 'draft', excerpt: '', seo_title: 'Clean gutters', description: '', social_title: 'Gutters, the safe way', social_description: '', social_image: true, categories: ['Gutters'], tags: [], featured: true, images: 2, content: '<!-- wp:paragraph -->\n<p>Words.</p>\n<!-- /wp:paragraph -->' } satisfies SentPost)
     }
     if (method === 'GET' && /^\/publishing\/briefs\/[^/]+\/connections\/[^/]+\/address$/.test(path)) {
+      if (this.unchecked === 'fails') return json({ detail: 'The site did not answer.' }, 502)
       const first = !this.publications.some((p) => p.post)
-      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/`, found: first ? this.found : null, missing: first ? this.cameFrom : '' } satisfies SendAhead)
+      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/`, found: first ? this.found : null, missing: first ? this.cameFrom : '', unchecked: first && this.unchecked } satisfies SendAhead)
     }
     if (method === 'GET' && /^\/publishing\/connections\/[^/]+\/posts$/.test(path)) {
       const words = (url.searchParams.get('search') ?? '').toLowerCase()

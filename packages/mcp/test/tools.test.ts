@@ -526,6 +526,26 @@ describe('WordPress', () => {
     expect(said).toContain('- {"overwrite":"abc","live":true}')
   })
 
+  it('says what updating the post would do', async () => {
+    const base = publication('conflict')
+    const moves = { was: 'https://example.com/beds/', now: 'https://example.com/dog-beds/' }
+    const does = { ...base, conflict: { ...base.conflict!, moves, status_change: { was: 'pending', now: 'draft' }, replaces: ['title', 'content', 'seo_title'] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: does }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('changes its live address from https://example.com/beds/ to https://example.com/dog-beds/.')
+    expect(said).toContain('changes its status from pending to draft.')
+    expect(said).toContain('replaces: title, content, seo_title.')
+  })
+
+  it('says when the site could not be checked', async () => {
+    const base = publication('conflict')
+    const unchecked = { ...base, conflict: { ...base.conflict!, why: 'unchecked' as const, detail: 'OpenOptimize couldn\'t check.', choices: [{ as_new: true }, {}] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: unchecked }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('couldn\'t check')
+    expect(said).toContain('- {"as_new":true}\n- nothing, to try the same again')
+  })
+
   it('sends again with the choice', async () => {
     const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
     await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', overwrite: 'abc' })

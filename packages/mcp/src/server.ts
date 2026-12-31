@@ -368,7 +368,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Send a brief\'s saved draft to WordPress and wait until it is there. The first send makes a post and later ones update it. ' +
         'It is filed as it was last time, or as a draft, unless you give a status. ' +
         'Publishing, scheduling, or changing a post that is already live needs live set to true, and only works where the connection allows it: ask the person first. ' +
-        'If someone changed the post in WordPress, or a first send finds a post there that this draft may be meant for, nothing is written and you get the choices. Ask the person, and never overwrite unasked.',
+        'If someone changed the post in WordPress, or a first send finds a post there that this draft may be meant for, or the site cannot be checked for one, nothing is written and you get the choices. Ask the person, and never overwrite unasked.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         connection_id: z.string().min(1).describe('The site, from list_wordpress_connections'),
