@@ -106,7 +106,7 @@ class AiIn(PartIn, CheckedIn):
 
 class CrawledPageIn(DatesIn):
     address: str = Field(
-        min_length=1, max_length=4000, description="The page's address, with or without https://."
+        default="", max_length=4000, description="The page's address, with or without https://. Needed."
     )
 
 
@@ -114,8 +114,6 @@ def _narrowed(given: DatesIn) -> figures.Asked:
     crawler = getattr(given, "crawler", None) or ""
     if crawler and crawler not in everyone():
         raise HttpError(400, "That crawler isn't one this install knows. `known` lists those that came.")
-    if crawler and isinstance(given, AiIn) and figures.kind_of(crawler) not in aipath.AI:
-        raise HttpError(400, "That isn't an AI crawler.")
     check = getattr(given, "check", "not_failed")
     return figures.Asked(
         getattr(given, "kind", None) or "",
@@ -616,8 +614,11 @@ def get_page(request: HttpRequest, site_id: UUID, given: Query[CrawledPageIn]):
     """By every address the page is known by."""
     _only_known(request, given)
     with _answering():
-        stand = _stand(*_held(request, site_id), given)
-        log, at = stand.log, figures.bare(given.address)
+        held = _held(request, site_id)
+        if not (at := figures.bare(given.address)):
+            raise HttpError(400, "Give the page's `address`.")
+        stand = _stand(*held, given)
+        log = stand.log
         page = figures.page_at(log, at)
         ids = figures.of_page(log, page) if page is not None else []
         address = figures.address_at(log, at)

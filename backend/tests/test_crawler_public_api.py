@@ -128,6 +128,7 @@ def test_the_lists(ask, crawled):
     assert (one["requests"], one["failed"], [c["id"] for c in one["crawlers"]]) == (1, 1, ["gptbot"])
     assert {r["check"] for r in one["latest"]} == {"verified", "failed", "unknown"}
     ask(f"{crawled}/crawlers/page", 404, address="https://example.com/never")
+    assert "`address`" in ask(f"{crawled}/crawlers/page", 400)["detail"]
 
 
 def test_rows_past_the_last_are_none_and_not_the_last_page_again(ask, crawled):

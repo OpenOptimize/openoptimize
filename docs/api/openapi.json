@@ -1686,9 +1686,9 @@
       "CrawledPageIn": {
         "properties": {
           "address": {
-            "description": "The page's address, with or without https://.",
+            "default": "",
+            "description": "The page's address, with or without https://. Needed.",
             "maxLength": 4000,
-            "minLength": 1,
             "title": "Address",
             "type": "string"
           },
@@ -1719,9 +1719,6 @@
             "title": "Start"
           }
         },
-        "required": [
-          "address"
-        ],
         "title": "CrawledPageIn",
         "type": "object"
       },
@@ -8207,14 +8204,14 @@
             }
           },
           {
-            "description": "The page's address, with or without https://.",
+            "description": "The page's address, with or without https://. Needed.",
             "in": "query",
             "name": "address",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "The page's address, with or without https://.",
+              "default": "",
+              "description": "The page's address, with or without https://. Needed.",
               "maxLength": 4000,
-              "minLength": 1,
               "title": "Address",
               "type": "string"
             }
