@@ -580,8 +580,8 @@ def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, zone: tzi
     was still being counted: half a day's visits are worth less."""
     spec, job = kinds.SPECS[kind], share.job
     hidden = answer.revenue_hidden and kinds.REVENUE in spec.figures
-    counted = list(spec.figures.values()).index(spec.counts)
-    adds_up = sum(figures[counted] for _names, figures in answer.rows)
+    column = list(spec.figures.values()).index(spec.counts)
+    adds_up = sum(figures[column] for _names, figures in answer.rows)
     now = timezone.now()
     with _holding(job) as found:
         workspace_id = job.workspace_id
