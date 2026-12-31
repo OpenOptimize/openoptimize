@@ -1,4 +1,4 @@
-import { fill, fillGroup } from './all-sites-data.ts'
+import { fill, fillAttention, fillGroup } from './all-sites-data.ts'
 import { chooseDates } from './dates.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
@@ -150,4 +150,31 @@ test('a group that is gone leads back to all sites', async ({ page }) => {
   await page.getByRole('button', { name: 'See all sites' }).click()
   await expect(page).toHaveURL('/sites')
   await expect(names(page)).toHaveCount(8)
+})
+
+test('what needs attention comes first, with why and how it is worked out', async ({ page, api }) => {
+  fillAttention(api)
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites')
+    const panel = page.getByRole('region', { name: 'Needs attention' })
+    await expect(panel.getByRole('listitem')).toHaveCount(3)
+    await expect(panel.getByRole('listitem').first()).toContainText('Old Mill Bakery and Lakeview Vets: no new figures')
+    await expect(panel).toContainText('1,130 fewer clicks (38%)')
+    await expect(panel).toContainText('Shown 42% less. Position went from 9.1 to 11.2.')
+    await expect(panel.getByRole('link', { name: '/roof-repair-after-storms' })).toHaveAttribute('href', /search-console\?range=2026-11-03_2026-11-30&compare=2026-10-06_2026-11-02&by=pages&show=declining&open=https/)
+    await expect(panel).toContainText('CTR went from 2.7% to 2.0%.')
+    await expect(panel).toContainText('It fell 7% at this time last year.')
+    await panel.getByRole('button', { name: 'Show all 4' }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(4)
+    await panel.getByRole('button', { name: 'How this is worked out' }).click()
+    await expect(page.getByText('Left out, as they fell no more than last year: Maple Dental.')).toBeVisible()
+    await expectNoPageOverflow(page)
+  }
+})
+
+test('nothing is said when nothing needs attention', async ({ page }) => {
+  await page.goto('/sites')
+  await expect(names(page)).toHaveCount(8)
+  await expect(page.getByRole('region', { name: 'Needs attention' })).toHaveCount(0)
 })

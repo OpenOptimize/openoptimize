@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **What needs attention, at the top of All sites.** Sites whose figures stopped coming in, then those that lost most clicks, each with why in one line and
+  the page that lost most. A fall that also came last year is left out. See [the guide](docs/guide/overview.md#needs-attention) and decision 0222.
 - **Groups of sites.** Put sites together by client, brand or anything else, for yourself or shared with the workspace. Each group has one total and one
   chart, which counts no page twice and says which sites are left out and why. See [the guide](docs/guide/overview.md#groups) and decision 0221.
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps

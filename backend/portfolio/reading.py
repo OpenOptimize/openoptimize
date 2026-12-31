@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -142,7 +142,26 @@ def _in(period: Period) -> Q:
     return Q(day__gte=period[0], day__lte=period[1])
 
 
+def standing(workspace, only: set[UUID] | None = None) -> list[Row]:
+    """Every site with a property, or each of `only`, without its figures."""
+    return list(_standing(workspace, only)[0].values())
+
+
+def over(workspace, rows: list[Row], periods: list[Period]) -> dict[UUID, Row]:
+    """Those sites over these dates, with nothing to draw. The rows given are left as they are."""
+    found = {row.id: replace(row) for row in rows}
+    _sum(workspace, found, periods)
+    return found
+
+
 def _fill(workspace, rows: dict[UUID, Row], periods: list[Period], step: int) -> None:
+    _sum(workspace, rows, periods)
+    _draw(
+        CountedDay.objects.in_workspace(workspace).filter(site__in=list(rows)).order_by(), rows, periods, step
+    )
+
+
+def _sum(workspace, rows: dict[UUID, Row], periods: list[Period]) -> None:
     days = CountedDay.objects.in_workspace(workspace).filter(site__in=list(rows)).order_by()
     within = Q()
     for period in periods:
@@ -180,7 +199,6 @@ def _fill(workspace, rows: dict[UUID, Row], periods: list[Period], step: int) ->
         row.counted = next(fit, None)
         said = found[site_id][row.counted]
         _judge(row, said, periods)
-    _draw(days, rows, periods, step)
 
 
 def _judge(row: Row, said: dict, periods: list[Period]) -> None:

@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { AllSites, SiteChoice, SiteGroup } from '../src/lib/types.ts'
+import type { AllSites, Attention, SiteChoice, SiteGroup } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -405,6 +405,7 @@ export class MockApi {
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, counting: false }
+  attention: Attention = { problems: [], falls: [], seasonal: [] }
   allSitesAsked: Record<string, string>[] = []
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
@@ -875,6 +876,7 @@ export class MockApi {
       const held = this.allSites.groups.find((g) => g.id === group)
       return json({ ...this.allSites, sites: this.allSites.sites.filter((s) => !held || held.sites.includes(s.id)), total: held ? this.allSites.total : null })
     }
+    if (method === 'GET' && path === '/all-sites/attention') return json(this.attention)
     const grouped = /^\/site-groups(?:\/([^/]+))?$/.exec(path)
     if (grouped && method !== 'GET') {
       const others = this.allSites.groups.filter((g) => g.id !== grouped[1])

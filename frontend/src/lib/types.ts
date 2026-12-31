@@ -592,6 +592,21 @@ export type AllSites = {
   total: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; partial: boolean; counted: string[]; left: LeftSite[] } | null
   counting: boolean
 }
+/** A site that lost clicks over its own last 28 days (decision 0222). */
+export type SiteFall = {
+  site_id: string
+  period: DayRange
+  against: DayRange
+  now: Numbers
+  before: Numbers
+  lost: number
+  /** Those beyond what it lost at this time last year, which is a share in percent. */
+  beyond: number
+  last_year: number | null
+  cause: 'shown' | 'clicked' | 'both'
+  page: { address: string; clicks: number } | null
+}
+export type Attention = { problems: { said: string; sites: string[] }[]; falls: SiteFall[]; seasonal: string[] }
 /** A search the site is shown for that none of its pages is about (decision 0115). */
 export type Idea = {
   keyword: string

@@ -7,6 +7,7 @@ import { Blank, Change, Figure, primary, SortBy, Uneven } from '@/components/sit
 import { Dates } from '@/components/site/Dates'
 import { Legend } from '@/components/site/LineChart'
 import { EditGroup, GroupTotal, PickGroup } from '@/components/site/SiteGroups'
+import { NeedsAttention } from '@/components/site/NeedsAttention'
 import { Spark } from '@/components/site/Spark'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { linesOf, matching, overviewOf, sorted, SORTS, unfairness, type Line, type SortSites } from '@/lib/all-sites'
@@ -15,7 +16,7 @@ import { evenly } from '@/lib/days'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, loadSites, MEASURES, plural, shown, useSites, type Measure } from '@/lib/sites'
-import type { AllSites as Answer, Numbers, Site, SiteChoice, SiteGroup } from '@/lib/types'
+import type { AllSites as Answer, Attention, Numbers, Site, SiteChoice, SiteGroup } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const ALL: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
@@ -71,6 +72,10 @@ function List({ sites }: { sites: Site[] }) {
   const { data, error, fresh, reload, change: put } = useLoad(() => api.get<Answer>(`/all-sites?${asked}`), [asked.toString(), sites.length], every)
   const next = data?.sites.some((s) => s.state === 'counting') ? 3000 : data?.counting || data?.sites.some((s) => s.importing) ? 10_000 : null
   if (next !== every) setEvery(next)
+
+  // Judged again once more figures are added up, and when a site is hidden or shown.
+  const marks = [params.get('group') ?? '', data?.counting, data?.choices.filter((c) => c.hidden).map((c) => c.site_id).join()].join(' ')
+  const first = useLoad(() => (manage ? api.get<Attention>(`/all-sites/attention${params.get('group') ? `?group=${params.get('group')}` : ''}`) : Promise.resolve(null)), [marks, manage, sites.length])
 
   const choose = async (site: Site, choice: Omit<SiteChoice, 'site_id'>) => {
     setFailed('')
@@ -128,6 +133,7 @@ function List({ sites }: { sites: Site[] }) {
         <Uneven value={!!dates?.before && !even}>
           <div className="space-y-3 px-6 empty:hidden max-sm:px-4">
             {(error || failed) && <Notice tone="over">{failed || error!.message}{error && !failed && <button className="ml-3 font-medium underline underline-offset-2" onClick={() => (error.status === 404 ? change({ group: '' }) : void reload())}>{error.status === 404 ? 'See all sites' : 'Try again'}</button>}</Notice>}
+            {first.data && first.fresh && !text.trim() && <NeedsAttention found={first.data} sites={sites} />}
             {group && data?.total && fresh && <GroupTotal total={data.total} dates={dates} sites={sites} figures={data.sites} />}
             {dates?.period && !(group && data?.total?.now) && <Legend period={dates.period} before={dates.before} />}
           </div>

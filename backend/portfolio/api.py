@@ -25,7 +25,7 @@ from googledata.sitepages_api import Compare, NumbersOut, PeriodOut, PointOut, R
 from googledata.sites_api import GONE
 from sites.models import Site
 
-from . import counting, groups, reading, totals
+from . import attention, counting, groups, reading, totals
 from .models import SiteChoice
 
 router = Router(auth=django_auth)
@@ -139,17 +139,21 @@ def _dates(answer: reading.Answer) -> dict | None:
     dates = answer.dates
     if dates is None:
         return None
-    spans = [{"start": start, "end": end} for start, end in dates.periods]
+    spans = [_period(period) for period in dates.periods]
     return {
         "range": dates.range,
         "compare": dates.compare,
-        "spans": {name: {"start": start, "end": end} for name, (start, end) in dates.spans.items()},
+        "spans": {name: _period(span) for name, span in dates.spans.items()},
         "first": dates.first,
         "last": dates.last,
         "period": spans[0],
         "before": spans[1] if len(spans) > 1 else None,
         "step": answer.step,
     }
+
+
+def _period(period: tuple[date, date]) -> dict:
+    return {"start": period[0], "end": period[1]}
 
 
 def _choices(workspace, user_id) -> list[SiteChoice]:
@@ -197,6 +201,69 @@ def all_sites(request: HttpRequest, asked: Query[AskedIn]):
         **own,
         "total": total,
         "counting": answer.counting,
+    }
+
+
+class ProblemOut(Schema):
+    said: str
+    sites: list[UUID]
+
+
+class LostOut(Schema):
+    address: str
+    clicks: int
+
+
+class FallOut(Schema):
+    site_id: UUID
+    period: PeriodOut
+    against: PeriodOut
+    now: NumbersOut
+    before: NumbersOut
+    lost: int
+    # Those beyond what it lost at this time last year, which is a share in percent.
+    beyond: int
+    last_year: int | None
+    # Shown less often, or clicked less often when shown.
+    cause: Literal["shown", "clicked", "both"]
+    page: LostOut | None
+
+
+class AttentionOut(Schema):
+    problems: list[ProblemOut]
+    falls: list[FallOut]
+    # Fell no more than last year at this time.
+    seasonal: list[UUID]
+
+
+@router.get("/all-sites/attention", response=AttentionOut)
+def needs_attention(request: HttpRequest, group: UUID | None = None):
+    """What to look at first, over each site's own last 28 days. Sites this person hides are left
+    out, except in a group, which lists them."""
+    place = allowed(request, Action.SEE_ALL)
+    held = None
+    if group:
+        held = next((g for g in _groups(place, request.user.pk) if g["id"] == group), None)
+        if held is None:
+            raise HttpError(404, NO_GROUP)
+    if not place.allows(Action.MANAGE):
+        return {"problems": [], "falls": [], "seasonal": []}
+    hidden = {c.site_id for c in _choices(place.workspace, request.user.pk) if c.hidden}
+    try:
+        with query.answering():
+            if held:
+                found = attention.look(place.workspace, set(held["sites"]))
+            else:
+                found = attention.look(place.workspace, without=hidden)
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    return {
+        "problems": found.problems,
+        "falls": [
+            {**vars(fall), "period": _period(fall.period), "against": _period(fall.against)}
+            for fall in found.falls
+        ],
+        "seasonal": found.seasonal,
     }
 
 
