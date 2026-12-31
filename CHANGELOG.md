@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Search reports in the API and MCP server.** List a site's reports and run any of them with the same figures, reasons and notes as the app, with
+  `GET /api/v1/sites/{id}/reports`, or `list_reports` and `run_report` from an AI agent (decision 0158). A new guide page explains
+  the reports.
 - **Reports: Rank tracking.** Follow searches for the whole site or for one page, and see where you come for them each day, going back over everything stored.
   Target keywords are followed by default. Positions are Search Console's averages, not live checks (decision 0157).
 - **Reports: Days and weekdays, and Pages by month.** See every day on a calendar, and which days of the week each page does best on. See each page in every

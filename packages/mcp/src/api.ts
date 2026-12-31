@@ -253,6 +253,67 @@ export type Publication = {
 
 export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
 
+type ReportSetting = {
+  name: string
+  label: string
+  kind: 'number' | 'choice'
+  default: number | string
+  least: number | null
+  most: number | null
+  whole: boolean | null
+  options: { value: string; label: string }[]
+  help: string
+}
+
+/** A ready-made report on a site's Search Console figures, as on the app's Reports screen. */
+export type ReportSummary = { key: string; title: string; about: string; dates: boolean; chart: boolean; settings: ReportSetting[] }
+
+export type ReportQuestion = {
+  settings?: Record<string, number | string>
+  start?: string
+  end?: string
+  search?: string
+  sort?: string
+  descending?: boolean
+  limit?: number
+  offset?: number
+  chart?: boolean
+}
+
+export type ReportColumn = { key: string; label: string; kind: 'count' | 'average' | 'change' | 'position' | 'percent' | 'text' | 'date'; help: string }
+
+export type ReportRow = {
+  name: string
+  page: string
+  values: Record<string, number | string | null>
+  why: string
+  led: { start: string; pages: string[]; led: (number | null)[] } | null
+}
+
+export type ReportChart =
+  | { kind: 'stack'; title: string; parts: string[]; steps: { start: string; end: string; values: number[] | null; part: boolean }[] }
+  | { kind: 'days'; title: string; start: string; values: (number | null)[] }
+
+export type ReportAnswer = {
+  report: string
+  title: string
+  settings: Record<string, number | string>
+  start: string | null
+  end: string | null
+  compared_with: { start: string; end: string } | null
+  over: string
+  headline: { value: number | null; label: string; sentence: string }
+  columns: ReportColumn[]
+  rows_are: 'query' | 'page'
+  total_rows: number
+  sort: string
+  descending: boolean
+  rows: ReportRow[]
+  how: string[]
+  notes: string[]
+  chart: ReportChart | null
+}
+
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
 export type SearchSources = {
   properties: { id: string; site_url: string; status: string; imported_at: string | null; counts_as_site: boolean }[]
@@ -461,6 +522,14 @@ export class OpenOptimizeApi {
 
   querySearchConsole(siteId: string, question: SearchQuestion): Promise<SearchAnswer> {
     return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/search-console/query`, question)
+  }
+
+  listReports(siteId: string): Promise<ReportSummary[]> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/reports`)
+  }
+
+  runReport(siteId: string, report: string, question: ReportQuestion): Promise<ReportAnswer> {
+    return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/reports/${encodeURIComponent(report)}`, question)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

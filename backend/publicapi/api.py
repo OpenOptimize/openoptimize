@@ -75,6 +75,7 @@ from usage.api import CostOut, brief_cost
 
 from . import webhooks
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
+from .reports import router as reports_router
 from .searchdata import router as search_router
 from .shapes import attempt_out, bearer_properties, full, publication_out, summary
 
@@ -115,6 +116,7 @@ v1 = NinjaAPI(
     openapi_url="/openapi.json",
 )
 v1.add_router("", search_router)
+v1.add_router("", reports_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,

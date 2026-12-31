@@ -76,6 +76,8 @@ editing. Use the full path to `node` if the client cannot find it.
 | `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
+| `list_reports` | The ready-made search reports of a site (`site_id`), as on the app's Reports screen, with the settings each takes. |
+| `run_report` | Runs one of them (`site_id`, `report`): its headline, the searches or pages behind it with why each is there, how it was worked out and what it leaves out. Optional `settings`, `start` and `end`, `search`, `sort`, `descending`, `limit` (default 25, up to 1,000), `offset` and `chart`. It reads stored figures only. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.

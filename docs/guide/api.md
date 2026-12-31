@@ -76,6 +76,8 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| List the search reports | `GET /api/v1/sites/{id}/reports` |
+| Run one | `POST /api/v1/sites/{id}/reports/{key}`, as [below](#read-the-search-reports) |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -495,6 +497,36 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## Read the search reports
+
+The app's [Reports](reports.md) can be run with a token made by an owner or admin. `GET /api/v1/sites/{id}/reports` lists each one's
+`key` and settings. Then send what you want to change to `POST /api/v1/sites/{id}/reports/{key}`, or `{}` for the usual report:
+
+```json
+{
+  "settings": { "impressions": 200 },
+  "start": "2026-11-01",
+  "end": "2026-11-28",
+  "sort": "impressions",
+  "limit": 100
+}
+```
+
+| Field | What it takes |
+| --- | --- |
+| `settings` | By name. Those left out are the site's usual ones |
+| `start`, `end` | Days, for a report whose `dates` is true. Left out, the newest 28 final days |
+| `search` | Only rows with this in the search or address |
+| `sort`, `descending` | A column's `key`, or `name` |
+| `limit`, `offset` | Up to 1,000 rows at a time |
+| `chart` | `true` to get the figures over time too, for a report whose `chart` is true |
+
+The answer has the `headline`, the `columns` and the `rows`. Each row has the `page` to work on and says `why` it is there. Read `notes` first: they say what is
+left out, and which days are missing. A figure that is null isn't known, and is never 0. Dates outside those stored get a 400 that says which
+there are.
+
+For rank tracking, only the app can add or remove the searches followed.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
@@ -529,6 +561,7 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "Run the low CTR report and suggest a better title for the first five pages."
 
 It is told what the figures leave out, so that it can pass that on.
 
