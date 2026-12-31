@@ -111,7 +111,9 @@ export function differences(now: IndexChange, before: IndexChange | undefined, s
   return said
 }
 
-function Changed({ now, before, short }: { now: IndexChange; before: IndexChange | undefined; short: (address: string) => string }) {
+function Changed({ now, before: earlier, short }: { now: IndexChange; before: IndexChange | undefined; short: (address: string) => string }) {
+  // At another address it was another page to Google.
+  const before = earlier?.address === now.address ? earlier : undefined
   const turned = before && before.status !== now.status && now.status !== 'unknown'
   return (
     <li className="flex gap-3 py-2">
@@ -119,7 +121,8 @@ function Changed({ now, before, short }: { now: IndexChange; before: IndexChange
       <span className="min-w-0">
         <span className={turned ? (now.status === 'indexed' ? 'font-medium text-good' : 'font-medium text-over') : 'font-medium'}>{now.reason || STATUS[now.status]}</span>
         {differences(now, before, short).map((d) => <span key={d} className="block wrap-anywhere text-[12.5px] text-muted-foreground">{d}</span>)}
-        {!before && <span className="block text-[12.5px] text-muted-foreground">First check</span>}
+        {!before && <span className="block text-[12.5px] text-muted-foreground">{earlier ? 'First check at this address' : 'First check'}</span>}
+        {now.address && <span className="block wrap-anywhere text-[12.5px] text-muted-foreground">As {short(now.address)}</span>}
       </span>
     </li>
   )

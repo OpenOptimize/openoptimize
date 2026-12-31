@@ -207,6 +207,7 @@ def one(workspace: Workspace, site_id: UUID, page_id: UUID) -> dict | None:
 def _change(c: IndexChange, page: Page) -> dict:
     return {
         "seen": c.seen,
+        "address": other(c.address, page.address),
         "status": "unknown" if c.indexed is None else "indexed" if c.indexed else "not-indexed",
         "reason": c.coverage,
         "google_address": other(c.google_canonical, page.address),

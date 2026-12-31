@@ -692,7 +692,7 @@ export type IndexList = {
   reasons: IndexReason[]
   days: { day: string; pages: number; checked: number; indexed: number }[]
 }
-export type IndexChange = { seen: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
+export type IndexChange = { seen: string; address: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
 export type IndexDetail = {
   row: IndexRow
   meaning: string

@@ -32,7 +32,7 @@ export const CHECKING: IndexChecking = {
   state: 'on', checking: false, next_due: '2026-12-31T08:00:00Z', pages: 120, checked: 112, indexed: 82, outside: 3, waiting: 5, round_days: 1, has_figures: true, now: null,
   properties: [{ site_url: 'sc-domain:example.com', pages: 117, share: 117, checked_today: 40, limit: 2000, used: 640, problem: '', paused_until: null }],
 }
-const change = { google_address: '', own_address: '', robots: 'ALLOWED', indexing: 'INDEXING_ALLOWED', fetch: 'SUCCESSFUL', rich: '' }
+const change = { address: '', google_address: '', own_address: '', robots: 'ALLOWED', indexing: 'INDEXING_ALLOWED', fetch: 'SUCCESSFUL', rich: '' }
 export const DETAIL: IndexDetail = {
   row: row(3, { ...OUT, reason: 'Crawled - currently not indexed' }),
   meaning: 'Google read the page and chose not to index it. It may later. Make it more useful than what already ranks, and link to it from your other pages.',

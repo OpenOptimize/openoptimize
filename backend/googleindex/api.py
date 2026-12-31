@@ -152,6 +152,8 @@ class RichOut(Schema):
 
 class ChangeOut(Schema):
     seen: datetime
+    # The address it was about, when the page has moved since.
+    address: str
     status: Stands
     reason: str
     google_address: str
