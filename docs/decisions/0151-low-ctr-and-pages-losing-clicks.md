@@ -36,8 +36,9 @@ it has a problem.
   taken as a season.
   A page that hasn't been well above today at any time in the last year didn't come and go with a season, so it isn't seasonal either.
 - **A gap is never a fall.** A day of the last month that hasn't come in is left out of every month. An earlier month with a day missing is
-  passed over, for its best and for last year. With fewer than 21 of the last 28 days in, a page isn't judged, and the report says how many
-  there are. One of a site's properties can be behind the others, so this is decided for each property's own pages.
+  passed over, for its best and for last year. With fewer than 21 of the last 28 days in, or no whole month before, a page isn't judged, and
+  the card and the report say how many there are. One of a site's properties can be behind the others, so this is decided for each page: a
+  day is missing when none of the properties with one of its addresses has it.
 - **Its dates aren't chosen**, as it looks at everything stored. A report says so in the registry.
 
 None of this chooses a brief's terms or changes a score.

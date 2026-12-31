@@ -205,7 +205,7 @@ def test_a_missing_day_is_not_a_fall(fixture_site):  # noqa: F811
     lose(site, {NEWEST - DAY})
     said = get(client, site, FALLS)
     assert (said["rows"], said["card"]["value"]) == ([], 0)
-    assert "Up to 1 day of the last 28 haven't come in" in said["left_out"][-1]
+    assert "1 of the last 28 days hasn't come in" in said["left_out"][-1]
 
 
 @database
@@ -247,6 +247,44 @@ def test_a_gap_in_one_property_is_only_its_pages(fixture_site):  # noqa: F811
     assert [(r["name"], r["values"]["lost"]) for r in said["rows"]] == [(FLIGHTS, 224)]
     assert "in the last 28 days" in said["rows"][0]["why"]
     assert "1 page isn't judged" in said["left_out"][-1]
+
+
+@database
+@pytest.mark.parametrize("broad", ["sc-domain:example.com", SITE])
+@pytest.mark.parametrize("behind", ["broad", "narrow"])
+def test_what_one_property_lacks_another_can_have(fixture_site, broad, behind):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(FLIGHTS, "flights", 2 if n < 28 else 10, 50, 5.0)] for n in range(84)}
+    old = {day: rows for day, rows in days.items() if day <= NEWEST - DAY * 40}
+    hold(site, f"{SITE}au/", days if behind == "broad" else old)
+    hold(site, broad, days if behind == "narrow" else old)
+    said = get(client, site, FALLS)
+    assert [(r["name"], r["values"]["lost"]) for r in said["rows"]] == [(FLIGHTS, 224)]
+    assert not any("judged" in line or "come in" in line for line in said["left_out"])
+
+
+@database
+def test_a_page_with_no_whole_month_before_isnt_judged(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    spread(site, {FLIGHTS: [20, 200]})
+    lose(site, {NEWEST - DAY * 40})
+    said = get(client, site, FALLS)
+    assert (said["rows"], said["card"]["value"], said["empty"]) == ([], None, "Too little has come in to tell")
+    assert "1 page isn't judged" in said["left_out"][-1]
+
+
+@database
+def test_a_gap_at_one_of_a_pages_addresses_is_not_a_fall(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    page = by_path("/au/flights")
+    where = {"host": "example.com", "path": "/au/flights/"}
+    PageUrl.objects.create(workspace=page.workspace, page=page, key="example.com/au/flights/", **where)
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "flights", 6, 50, 5.0)] for n in range(84)})
+    other = "http://example.com/au/flights/"
+    old = {NEWEST - DAY * n: [(other, "flights", 4, 50, 5.0)] for n in range(40, 84)}
+    hold(site, "http://example.com/", old)
+    said = get(client, site, FALLS)
+    assert (said["rows"], said["card"]["value"]) == ([], None)
 
 
 @database
