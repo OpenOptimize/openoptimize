@@ -61,7 +61,7 @@ function notesOn(points: ChartPoint[], changing: number, measures: Measure[]): s
     ...(weekly ? ['Each point is a week.'] : []),
     ...(gap ? ['Gaps have no figures.'] : []),
     // The first can be a week of one day.
-    ...(weekly && settled.some((p) => p.part) ? [counts ? 'Some weeks lack days, so counts are low.' : 'Some weeks lack days.'] : []),
+    ...(weekly && settled.some((p) => p.part || p.part_before) ? [counts ? 'Some weeks lack days, so counts are low.' : 'Some weeks lack days.'] : []),
   ]
 }
 
