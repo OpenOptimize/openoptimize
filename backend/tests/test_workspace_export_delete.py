@@ -31,7 +31,7 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, OwnAlert, SiteCheck
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -181,6 +181,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         workspace=workspace, page=page, position=0, address="https://example.com/b", key="example.com/b"
     )
     SiteCheck.objects.create(workspace=workspace, site=site, check_name="search.fell", on=True)
+    OwnAlert.objects.create(workspace=workspace, site=site, name=f"{tag} own", rule={"metric": "clicks"})
     Alert.objects.create(
         workspace=workspace,
         site=site,

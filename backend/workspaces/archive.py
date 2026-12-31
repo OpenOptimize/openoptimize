@@ -29,7 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, OwnAlert, SiteCheck
 from briefs.models import (
     Brief,
     BriefTag,
@@ -164,6 +164,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     SiteCheck: "alert-checks.json",
+    OwnAlert: "own-alerts.json",
     Alert: "alerts.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
@@ -612,6 +613,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.order_by("site_id", "id").iterator(chunk_size=200):
                 listed.add(_row(row), _named(model, "check_name"))
             listed.close()
+        listed = _JsonList(archive, path(IN_ARCHIVE[OwnAlert]), redactor)
+        own = OwnAlert.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id", "id").iterator(chunk_size=200):
+            listed.add(_row(row), _named(OwnAlert))
+        listed.close()
         # What Search Console said (decision 0071): figures name their address and query by
         # number, as they are stored. Only rows tied to this workspace's own.
         for model, ties, fixed in (
@@ -764,6 +770,7 @@ writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
 alerts.json        What the checks found on each site, and what became of it.
 alert-checks.json  Which checks are on for each site, and the limits someone changed.
+own-alerts.json   The alerts people set up for each site themselves.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every

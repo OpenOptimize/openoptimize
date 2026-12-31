@@ -52,6 +52,7 @@ def clicks_fell(look: Look) -> list[Found]:
 - **Use the counting rules there are** (`googledata/figures.py` and `query.py` for Search Console). No AI and no randomness.
 - `began` is the first day it shows in the data. `series` is for the chart (`series_name` says of what), oldest first, with `None` for a day nothing is known
   about. `items` are the pages or searches behind it: give a page its `page` id so it can be optimized. At most 200 are kept.
+- A check that can take many minutes calls `look.alive()` between its parts, or the run is taken for one that stopped.
 - Every setting needs a default and a `title`. They become the check's form in the site's settings.
 - Never put a figure, an address or a search in a log.
 

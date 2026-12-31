@@ -22,7 +22,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
-from googledata import keywords, sitepages
+from googledata import keywords, ownalerts, query, sitepages
 from googledata.sitepages_api import RowOut, _row, market
 from googledata.sites_api import GONE
 from sites import scoring
@@ -30,7 +30,7 @@ from sites.models import Site
 from usage import budget
 
 from . import changes, registry, runs
-from .models import Alert, SiteCheck
+from .models import OWN_NAME_MAX, Alert, OwnAlert, SiteCheck
 
 router = Router(auth=django_auth)
 
@@ -402,13 +402,13 @@ def list_checks(request: HttpRequest, site_id: UUID):
     workspace = _place(request)
     site = _site(workspace, site_id)
     rows = {r.check_name: r for r in SiteCheck.objects.in_workspace(workspace).filter(site=site)}
-    return [_check(check, rows.get(check.name)) for check in registry.CHECKS.values()]
+    return [_check(check, rows.get(check.name)) for check in registry.CHECKS.values() if check.listed]
 
 
 @router.put("/sites/{site_id}/alerts/checks/{name}", response=CheckOut)
 def change_check(request: HttpRequest, site_id: UUID, name: str, payload: CheckIn):
     check = registry.CHECKS.get(name)
-    if check is None:
+    if check is None or not check.listed:
         raise HttpError(404, "There is no such check.")
     with _changing(request) as workspace:
         try:
@@ -418,3 +418,132 @@ def change_check(request: HttpRequest, site_id: UUID, name: str, payload: CheckI
         except changes.Refused as e:
             raise HttpError(400, str(e)) from None
     return _check(check, row)
+
+
+# --- your own -----------------------------------------------------------------------------
+
+OWN_GONE = "That alert isn’t set up any more."
+
+
+class OwnIn(Schema):
+    # Left empty, it is called what the rule says.
+    name: str = Field(default="", max_length=OWN_NAME_MAX)
+    severity: Literal["look", "watch", "good"] = "look"
+    on: bool = True
+    rule: ownalerts.Rule
+
+
+class OwnOut(OwnIn):
+    id: UUID
+    # The rule in words.
+    sentence: str
+    # Its alert, while there is one that isn't over.
+    alert: UUID | None
+
+
+class TimeOut(Schema):
+    first: date
+    last: date
+
+
+class DayOut(Schema):
+    day: date
+    now: float | None
+    before: float | None
+    # None when some of the days it needs aren't known.
+    holds: bool | None
+
+
+class TriedOut(Schema):
+    sentence: str
+    unit: str
+    # Each alert there would have been.
+    times: list[TimeOut]
+    # The last 90 days, oldest first.
+    days: list[DayOut]
+    # How many of them nothing can be said about.
+    unknown: int
+    # No impressions at all match the filters.
+    empty: bool
+    notes: list[str]
+
+
+def _own(rows: list[OwnAlert]) -> list[dict[str, Any]]:
+    subjects = {ownalerts.subject(own): own.id for own in rows}
+    live = Alert.objects.filter(check_name=ownalerts.NAME, subject__in=subjects, over=None)
+    live = live.filter(workspace__in={own.workspace_id for own in rows})
+    alerts = {subjects[subject]: id_ for subject, id_ in live.values_list("subject", "id")}
+    found = []
+    for own in rows:
+        rule = ownalerts.Rule(**own.rule)
+        found.append(
+            {
+                "id": own.id,
+                "name": own.name,
+                "severity": own.severity,
+                "on": own.on,
+                "rule": rule,
+                "sentence": ownalerts.sentence(rule),
+                "alert": alerts.get(own.id),
+            }
+        )
+    return found
+
+
+@router.get("/sites/{site_id}/alerts/own", response=list[OwnOut])
+def list_own(request: HttpRequest, site_id: UUID):
+    workspace = _place(request)
+    site = _site(workspace, site_id)
+    rows = OwnAlert.objects.in_workspace(workspace).filter(site=site)
+    return _own(list(rows.order_by("created", "id")))
+
+
+@router.post("/sites/{site_id}/alerts/own/try", response=TriedOut)
+def try_own(request: HttpRequest, site_id: UUID, rule: ownalerts.Rule):
+    """How often it would have fired in the last 90 days. Saves nothing."""
+    workspace = _place(request)
+    site = _site(workspace, site_id)
+    try:
+        look = ownalerts.look_at(workspace, site)
+        with query.answering():
+            judged = ownalerts.judge(look, rule)
+    except (registry.CannotSay, query.Refused) as e:
+        raise HttpError(400, str(e)) from None
+    return {
+        "sentence": ownalerts.sentence(rule),
+        "unit": ownalerts.UNITS[rule.metric],
+        "times": ownalerts.times(judged.days),
+        "days": judged.days,
+        "unknown": sum(day.holds is None for day in judged.days),
+        "empty": judged.impressions == 0,
+        "notes": ownalerts.notes(rule),
+    }
+
+
+def _save_own(request: HttpRequest, site_id: UUID, own_id: UUID | None, given: OwnIn) -> dict[str, Any]:
+    with _changing(request) as workspace:
+        try:
+            own = ownalerts.save(workspace, site_id, own_id, given.name, given.severity, given.on, given.rule)
+        except changes.Gone:
+            raise HttpError(404, OWN_GONE if own_id else GONE) from None
+    return _own([own])[0]
+
+
+@router.post("/sites/{site_id}/alerts/own", response={201: OwnOut})
+def add_own(request: HttpRequest, site_id: UUID, payload: OwnIn):
+    return 201, _save_own(request, site_id, None, payload)
+
+
+@router.put("/sites/{site_id}/alerts/own/{own_id}", response=OwnOut)
+def change_own(request: HttpRequest, site_id: UUID, own_id: UUID, payload: OwnIn):
+    return _save_own(request, site_id, own_id, payload)
+
+
+@router.delete("/sites/{site_id}/alerts/own/{own_id}", response={204: None})
+def remove_own(request: HttpRequest, site_id: UUID, own_id: UUID):
+    with _changing(request) as workspace:
+        try:
+            ownalerts.remove(workspace, site_id, own_id)
+        except changes.Gone:
+            raise HttpError(404, OWN_GONE) from None
+    return 204, None

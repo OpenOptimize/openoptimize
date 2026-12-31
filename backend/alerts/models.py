@@ -11,6 +11,7 @@ from sites.models import Site
 
 CHECK_MAX = 60
 SUBJECT_MAX = 200
+OWN_NAME_MAX = 120
 
 
 class SiteCheck(WorkspaceOwned):
@@ -99,3 +100,21 @@ class Alert(WorkspaceOwned):
             )
         ]
         indexes = [models.Index(fields=["workspace", "status", "-updated"], name="alerts_alert_listed")]
+
+
+class OwnAlert(WorkspaceOwned):
+    """An alert someone set up for a site. See docs/decisions/0213."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    # Empty to be called what the rule says.
+    name = models.CharField(max_length=OWN_NAME_MAX, blank=True, default="")
+    severity = models.CharField(max_length=8, choices=Alert.Severity.choices, default=Alert.Severity.LOOK)
+    on = models.BooleanField(default=True)
+    # As `googledata.ownalerts.Rule` says.
+    rule = models.JSONField()
+    # Goes up when the rule changes, which makes it another problem.
+    version = models.PositiveIntegerField(default=1)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["site", "created"], name="alerts_ownalert_listed")]

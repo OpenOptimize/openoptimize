@@ -74,9 +74,19 @@ def again(workspace: Workspace, site_id: UUID, sources: Iterable[str] | None = N
         queue(workspace, [site_id], name)
 
 
+def anew(workspace: Workspace, site_id: UUID, name: str) -> None:
+    """Have one check answer again from the data already here, as what it goes by changed. Call it in that
+    transaction, which holds the site."""
+    _clear_checks(workspace, site_id, [name])
+    queue(workspace, [site_id], registry.CHECKS[name].source)
+
+
 def _clear(workspace: Workspace, site_id: UUID, sources: Collection[str]) -> None:
     """No day is answered for any more. The caller holds the site."""
-    checks = [check.name for check in registry.CHECKS.values() if check.source in sources]
+    _clear_checks(workspace, site_id, [c.name for c in registry.CHECKS.values() if c.source in sources])
+
+
+def _clear_checks(workspace: Workspace, site_id: UUID, checks: list[str]) -> None:
     SiteCheck.objects.bulk_create(
         [SiteCheck(workspace=workspace, site_id=site_id, check_name=name) for name in checks],
         ignore_conflicts=True,
@@ -177,7 +187,7 @@ def _run(
         # Never for an older day either: a property that was far behind can bring one.
         return
     else:
-        answer, unsure = _ask(workspace, site, check, row, day)
+        answer, unsure = _ask(job, workspace, site, check, row, day)
     with jobs.leased(job):
         own = _held_row(site, check)
         if own is None or _state(own) != seen:
@@ -215,7 +225,7 @@ def _state(row: SiteCheck | None) -> tuple:
 
 
 def _ask(
-    workspace: Workspace, site: Site, check: Check, row: SiteCheck | None, day: date | None
+    job: Job, workspace: Workspace, site: Site, check: Check, row: SiteCheck | None, day: date | None
 ) -> tuple[_Answer | None, str]:
     """What the check finds, or None with why it can't say. One that breaks never stops the others."""
     try:
@@ -227,7 +237,7 @@ def _ask(
     # By the last to end, of several for one subject.
     recent = here.filter(over__gt=timezone.now() - SAME).order_by("over")
     ended = {a.subject: _going(a, day) for a in recent if a.subject not in going}
-    look = registry.Look(workspace, site, day, limits, going, ended)
+    look = registry.Look(workspace, site, day, limits, going, ended, alive=lambda: jobs.heartbeat(job))
     try:
         found = check.run(look)
         by_subject = {subject_of(f.subject): (_content(f), f.began or day) for f in found}
@@ -236,6 +246,8 @@ def _ask(
         return _Answer(by_subject, {subject_of(s) for s in look.unsure}, day), ""
     except registry.CannotSay as e:
         return None, str(e)[:300]
+    except jobs.LeaseLost:
+        raise
     except Exception as e:
         # The type only: its message can hold a site's figures or searches.
         log.error("Alert check %s failed for site %s: %s", check.name, site.id, type(e).__name__)
