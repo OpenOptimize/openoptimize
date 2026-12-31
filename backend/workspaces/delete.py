@@ -51,6 +51,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from reports.models import SavedReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -88,6 +89,7 @@ LOCK_ORDER = (
     PageKeyword,
     DismissedPage,
     DismissedIdea,
+    SavedReport,
     PageScore,
     KeywordBrief,
     PageLink,
@@ -152,6 +154,7 @@ ORDER = (
     PageKeyword,
     DismissedPage,
     DismissedIdea,
+    SavedReport,
     PageScore,
     KeywordBrief,
     PageLink,

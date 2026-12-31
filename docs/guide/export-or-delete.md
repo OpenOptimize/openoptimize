@@ -28,8 +28,9 @@ The download is a zip file. It holds:
 - its sites, their pages and what was read from each (`sites.json`,
   `pages.json`), the links on each page (`page-links.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
-  Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), and pages' content scores
-  (`page-scores.json`) with what they were scored against (`keyword-briefs.json`);
+  Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), saved reports
+  (`saved-reports.json`), and pages' content scores (`page-scores.json`) with
+  what they were scored against (`keyword-briefs.json`);
 - the websites drafts are sent to, each brief's post there and every send
   (`publish-connections.json`, `publications.json`, `publish-attempts.json`);
 - the Search Console figures imported for its sites (the files that start with

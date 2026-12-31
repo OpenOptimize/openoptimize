@@ -334,10 +334,12 @@ def figures_by_page(
 
 
 def some(
-    workspace, site_id, pages: Collection[UUID], periods: list[Period], last: date, source: Source
+    workspace, site_id, pages: Collection[UUID], periods: list[Period], last: date | None, source: Source
 ) -> dict[UUID, Row]:
     """Those of the pages the site has, with their figures from one kind of search."""
     rows = {row.id: row for row in everything(workspace, site_id, None, last) if row.id in pages}
+    if not periods:
+        return rows
     found = figures_by_page(workspace, site_id, periods, source, list(rows))
     none = query.answers(defaultdict(lambda: None), periods)
     for row in rows.values():

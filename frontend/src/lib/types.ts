@@ -637,3 +637,56 @@ export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: n
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
 export type Linkers = { state: 'no_site' | 'no_words' | 'ready'; matches: Linker[]; read: number; listed: number }
+
+// --- reports (decision 0150) -------------------------------------------------------------------
+
+/** Every value a report's setting can have. */
+export type SettingValue = number | string
+export type ReportSetting = {
+  kind: 'number' | 'choice'
+  name: string
+  label: string
+  help: string
+  default: SettingValue
+  least: number | null
+  most: number | null
+  whole: boolean | null
+  options: [string, string][]
+}
+export type ReportKind = 'count' | 'change' | 'position' | 'percent' | 'text' | 'date'
+export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; settings: ReportSetting[] }
+export type SavedReport = { id: string; report: string; name: string; settings: Record<string, SettingValue>; range: string }
+export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
+/** Its headline figure and one sentence. No value is unknown, which is never 0. */
+export type ReportCard = { value: number | null; kind: ReportKind; label: string; sentence: string }
+export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string }
+export type ReportRow = {
+  name: string
+  on: 'query' | 'page'
+  values: Record<string, number | string | null>
+  /** Of the page, or of the page that got the most from the search. */
+  address: string
+  why: string
+  /** Null when that isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type ReportAnswer = {
+  report: ReportInfo
+  settings: Record<string, SettingValue>
+  search: SiteSearch | null
+  /** Null until there are figures to make it from. */
+  card: ReportCard | null
+  columns: ReportColumn[]
+  rows: ReportRow[]
+  total: number
+  page: number
+  page_size: number
+  sort: string
+  direction: 'asc' | 'desc'
+  how: string[]
+  left_out: string[]
+  empty: string
+  offer: { label: string; settings: Record<string, SettingValue> } | null
+  cost: number
+  cost_paid: number
+}
