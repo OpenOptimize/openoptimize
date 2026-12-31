@@ -81,7 +81,15 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
-from googleindex.models import IndexChange, IndexDay, PageIndex, SiteShare
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -419,6 +427,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     IndexChange.objects.create(**stood, seen=when)
     IndexDay.objects.create(workspace=workspace, site=site, day=when.date(), pages=1, checked=1, indexed=1)
+    sitemap = Sitemap.objects.create(
+        workspace=workspace,
+        site=site,
+        site_url=prop.site_url,
+        address=f"https://{tag}.example/sitemap.xml",
+        key=f"{tag}-sitemap",
+    )
+    SitemapPage.objects.create(workspace=workspace, sitemap=sitemap, page=page)
+    SitemapCheck.objects.create(workspace=workspace, site=site, tried=when)
     SiteShare.objects.create(
         workspace=workspace, site=site, site_url=prop.site_url, key=f"{tag}-key", day=when.date()
     )

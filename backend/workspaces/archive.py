@@ -79,7 +79,15 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
-from googleindex.models import IndexChange, IndexDay, PageIndex, SiteShare
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -156,6 +164,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageIndex: "index-pages.json",
     IndexChange: "index-changes.json",
     IndexDay: "index-days.json",
+    Sitemap: "index-sitemaps.json",
+    SitemapPage: "index-sitemap-pages.json",
     Schedule: "schedules.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
@@ -185,6 +195,7 @@ LEFT_OUT: dict[type[models.Model], str] = {
     ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
     SiteShare: "How the day's checks of a property are shared out. It is worked out again each time.",
+    SitemapCheck: "When Search Console was last asked for a site's sitemaps. It is asked again each day.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",
@@ -644,6 +655,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (PageIndex, ("page",), INDEX_WORDS),
             (IndexChange, ("page",), INDEX_WORDS),
             (IndexDay, ("site",), ()),
+            (Sitemap, ("site",), ("key", "within", "kind")),
+            (SitemapPage, ("sitemap", "page"), ()),
             (Schedule, (), ("kind",)),
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)

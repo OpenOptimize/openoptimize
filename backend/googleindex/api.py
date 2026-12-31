@@ -18,7 +18,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from googledata import connections, properties
 
-from . import allowance, checking, chosen, listing
+from . import allowance, checking, chosen, listing, sitemaps
 
 router = Router(auth=django_auth)
 
@@ -187,6 +187,41 @@ class PageOut(Schema):
     history: list[ChangeOut]
 
 
+class SitemapOut(Schema):
+    id: UUID
+    address: str
+    # The index it is in, if it isn't one submitted on its own.
+    within: UUID | None
+    index: bool
+    kind: str
+    pending: bool
+    submitted: datetime | None
+    downloaded: datetime | None
+    warnings: int
+    errors: int
+    # How many pages Google found in it.
+    google_pages: int | None
+    # When its file was last read here, why it couldn't be the last time, and what it held. None
+    # until it has been read.
+    read: datetime | None
+    error: str
+    holds: int | None
+    # The site's pages in it, by what Google last said of each.
+    indexed: int | None
+    not_indexed: int | None
+    unknown: int | None
+    link: str
+
+
+class SitemapsOut(Schema):
+    connected: bool
+    reading: bool
+    # When Search Console last answered for the whole site.
+    checked: datetime | None
+    problem: Literal["", "connect", "reconnect", "keys", "api-off", "no-access", "quota", "unreachable"]
+    sitemaps: list[SitemapOut]
+
+
 def _site(workspace, site_id: UUID) -> None:
     try:
         properties._site(workspace, site_id)
@@ -245,6 +280,7 @@ def list_pages(
     status: Literal["", "indexed", "not-indexed", "unknown"] = "",
     reason: Annotated[str, Field(max_length=300)] = "",
     need: Literal["", listing.Need] = "",
+    sitemap: UUID | None = None,
     sort: listing.Sort | None = None,
     direction: Literal["", "asc", "desc"] = "",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -257,7 +293,10 @@ def list_pages(
     has_figures = any(row.clicks is not None for row in everything)
     sort = sort or ("clicks" if has_figures else "title")
     descending = direction == "desc" if direction else sort not in listing.FIRST_UP
-    rows = listing.ordered(listing.narrowed(everything, q, status, reason, need, now), sort, descending)
+    # One that has gone holds no page.
+    among = sitemaps.members(workspace, site_id).get(sitemap, set()) if sitemap else None
+    narrowed = listing.narrowed(everything, q, status, reason, need, now, among)
+    rows = listing.ordered(narrowed, sort, descending)
     # The last page when the one asked for has gone, as rows leave a filtered list.
     page = min(page, max(1, -(-len(rows) // PAGE_SIZE)))
     shown = rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
@@ -307,3 +346,29 @@ def get_page(request: HttpRequest, site_id: UUID, page_id: UUID):
     if found is None:
         raise HttpError(404, PAGE_GONE)
     return found
+
+
+@router.get("/sites/{site_id}/google-index/sitemaps", response=SitemapsOut)
+def get_sitemaps(request: HttpRequest, site_id: UUID):
+    """The sitemaps Search Console knows of, and how the pages in each stand."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    _site(workspace, site_id)
+    return sitemaps.standing(workspace, site_id)
+
+
+@router.post("/sites/{site_id}/google-index/sitemaps", response={202: SitemapsOut})
+def read_sitemaps(request: HttpRequest, site_id: UUID):
+    """Ask Search Console for the site's sitemaps again, and read each."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    try:
+        sitemaps.start(workspace, request.user.pk, site_id)
+    except properties.Gone:
+        raise HttpError(404, GONE) from None
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    except checking.NoProperty:
+        raise HttpError(400, NO_PROPERTY) from None
+    except sitemaps.Busy:
+        # What was asked for is under way.
+        pass
+    return Status(202, sitemaps.standing(workspace, site_id))

@@ -3,6 +3,7 @@ is made up. Google is a stand-in on httpx's own transport, answering in the shap
 
 import json
 from datetime import UTC, datetime, timedelta
+from urllib.parse import unquote
 from uuid import UUID
 
 import httpx
@@ -59,8 +60,14 @@ class FakeIndex(FakeConsole):
         self.answers: dict[str, dict] = {}
         self.inspected: list[tuple[str, str]] = []
         self.on_inspect = lambda address: None
+        # What each property's sitemaps are, and each index's, as Google lists them.
+        self.sitemaps: dict[str, list[dict]] = {}
+        self.lists: list[str] = []
+        self.on_list = lambda site_url: None
 
     def answer(self, transport, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path.endswith("/sitemaps"):
+            return self.list_sitemaps(request)
         if str(request.url) != inspection.URL:
             return super().answer(transport, request)
         if request.headers["authorization"] != "Bearer ya29.sentinel" or not self.live:
@@ -73,6 +80,19 @@ class FakeIndex(FakeConsole):
             return refused
         found = self.answers.get(body["inspectionUrl"], answer())
         return httpx.Response(200, json={"inspectionResult": found})
+
+    def list_sitemaps(self, request: httpx.Request) -> httpx.Response:
+        if request.headers["authorization"] != "Bearer ya29.sentinel" or not self.live:
+            return httpx.Response(401, json={"error": {"code": 401}})
+        site_url = unquote(str(request.url).removeprefix(console.BASE + "/").split("/sitemaps")[0])
+        asked = request.url.params.get("sitemapIndex") or site_url
+        self.lists.append(asked)
+        refused = self.on_list(asked)
+        if refused is not None:
+            return refused
+        # Google leaves the list out when there is none.
+        found = self.sitemaps.get(asked)
+        return httpx.Response(200, json={"sitemap": found} if found else {})
 
     @property
     def order(self) -> list[str]:

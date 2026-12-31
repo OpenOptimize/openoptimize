@@ -40,7 +40,16 @@ from googledata.properties import GOOGLE_ZONE, domain_of, google_today, of_site
 from sites.models import Page, Site, SitePage
 
 from . import allowance, inspection
-from .models import STATE, IndexChange, IndexDay, PageIndex, SiteShare
+from .models import (
+    STATE,
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 
 log = logging.getLogger(__name__)
 
@@ -302,7 +311,10 @@ class _Turn:
 
     def take(self) -> datetime | None:
         """Check what there is to check, and say when to go on, if not at the next turn."""
+        from . import sitemaps
+
         self.alive()
+        sitemaps.start_if_due(self.workspace, self.site_id)
         found = by_property(of_site(self.workspace, self.site_id), candidates(self.workspace, self.site_id))
         shares = _keep_shares(self.job, self.site_id, found)
         waits: list[datetime] = []
@@ -578,7 +590,10 @@ def switch(workspace: Workspace, user_id, site_id: UUID, on: bool) -> None:
 def leave(workspace: Workspace, site_id: UUID) -> None:
     """Take out what is kept for a site that is being deleted, in the caller's transaction."""
     schedules.drop(workspace.id, JOB, site_id)
-    for model in (SiteShare, IndexDay):
+    lists = Sitemap._base_manager.filter(workspace_id=workspace.id, site_id=site_id)
+    held = SitemapPage._base_manager.filter(workspace_id=workspace.id, sitemap_id__in=lists.values("id"))
+    held._raw_delete(held.db)
+    for model in (SiteShare, IndexDay, Sitemap, SitemapCheck):
         rows = model._base_manager.filter(workspace_id=workspace.id, site_id=site_id)
         rows._raw_delete(rows.db)
 

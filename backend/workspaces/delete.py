@@ -49,7 +49,15 @@ from googledata.models import (
     SiteProperty,
     WorkspaceConnection,
 )
-from googleindex.models import IndexChange, IndexDay, PageIndex, SiteShare
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -151,6 +159,9 @@ ORDER = (
     Property,
     SiteShare,
     IndexDay,
+    SitemapPage,
+    Sitemap,
+    SitemapCheck,
     IndexChange,
     PageIndex,
     SitePage,

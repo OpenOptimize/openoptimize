@@ -55,8 +55,13 @@ class Refused(Exception):
 
 
 def waiting() -> bool:
-    """Whether someone's own check is waiting for a worker, in any workspace: the queue is shared."""
-    return Job.objects.filter(kind=JOB, status=Job.Status.QUEUED, run_after__lte=timezone.now()).exists()
+    """Whether what someone may be watching for is waiting for a worker, in any workspace: the queue
+    is shared. That is their own check, and a site's sitemaps, which are read once a day."""
+    from .sitemaps import JOB as SITEMAPS
+
+    return Job.objects.filter(
+        kind__in=(JOB, SITEMAPS), status=Job.Status.QUEUED, run_after__lte=timezone.now()
+    ).exists()
 
 
 def start(workspace: Workspace, user_id, site_id: UUID, page_ids: list[UUID]) -> None:

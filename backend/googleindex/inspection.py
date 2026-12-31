@@ -87,11 +87,13 @@ def state(answer: dict) -> dict:
 def crawl(answer: dict) -> tuple[datetime | None, str]:
     """When Google last crawled it, and as what."""
     status = answer.get("indexStatusResult")
+    return when(_said(status, "lastCrawlTime")), _named(status, "crawledAs", 40)
+
+
+def when(value: object) -> datetime | None:
+    """One of Google's times. It gives the start of 1970 for what has never happened."""
     try:
-        at = parse_datetime(_said(status, "lastCrawlTime"))
+        at = parse_datetime(value) if isinstance(value, str) else None
     except ValueError:
-        at = None
-    # Google gives the start of 1970 for one it has never crawled.
-    if at is not None and (is_naive(at) or at.year < 1990):
-        at = None
-    return at, _named(status, "crawledAs", 40)
+        return None
+    return at if at is not None and not is_naive(at) and at.year >= 1990 else None

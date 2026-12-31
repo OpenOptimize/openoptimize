@@ -12,7 +12,7 @@ from accounts.models import Membership
 from briefs import jobs
 from briefs.models import Job
 from googledata.properties import google_today
-from googleindex import allowance, checking, chosen, listing, reasons
+from googleindex import allowance, checking, chosen, listing, reasons, sitemaps
 from googleindex.models import Allowance, IndexChange, IndexDay, PageIndex
 from sites.models import Page, SitePage
 
@@ -298,7 +298,7 @@ def test_it_is_for_owners_and_admins_of_the_workspace(owner, fake, site):
 
 
 def test_every_kind_of_check_shares_the_thread():
-    assert set(jobs.INSPECT_KINDS) == {checking.JOB, chosen.JOB}
+    assert set(jobs.INSPECT_KINDS) == {checking.JOB, chosen.JOB, sitemaps.JOB}
 
 
 # --- needs attention ------------------------------------------------------------------------

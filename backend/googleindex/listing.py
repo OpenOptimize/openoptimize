@@ -176,7 +176,13 @@ def by_reason(rows: list[Row]) -> list[dict]:
 
 
 def narrowed(
-    rows: list[Row], search: str, status: str, reason: str, need: str = "", now: datetime | None = None
+    rows: list[Row],
+    search: str,
+    status: str,
+    reason: str,
+    need: str = "",
+    now: datetime | None = None,
+    among: set[UUID] | None = None,
 ) -> list[Row]:
     words = search.casefold().split()
     return [
@@ -185,6 +191,7 @@ def narrowed(
         if all(any(w in row.value(text) for text in WORDS) for w in words)
         and (not status or row.status == status)
         and (not reason or row.reason == reason)
+        and (among is None or row.id in among)
         and (not need or need in row.needs(now or timezone.now()))
     ]
 

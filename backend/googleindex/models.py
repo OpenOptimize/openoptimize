@@ -100,19 +100,24 @@ class IndexDay(WorkspaceOwned):
         constraints = [models.UniqueConstraint(fields=["site", "day"], name="googleindex_day_unique")]
 
 
+class Problem(models.TextChoices):
+    """Why Google can't be asked, or doesn't answer."""
+
+    NONE = ""
+    CONNECT = "connect"
+    RECONNECT = "reconnect"
+    KEYS = "keys"
+    API_OFF = "api-off"
+    NO_ACCESS = "no-access"
+    QUOTA = "quota"
+    UNREACHABLE = "unreachable"
+
+
 class SiteShare(WorkspaceOwned):
     """What a site has to check through one Search Console property, and how that goes. The sites
     using a property share its allowance by these rows."""
 
-    class Problem(models.TextChoices):
-        NONE = ""
-        CONNECT = "connect"
-        RECONNECT = "reconnect"
-        KEYS = "keys"
-        API_OFF = "api-off"
-        NO_ACCESS = "no-access"
-        QUOTA = "quota"
-        UNREACHABLE = "unreachable"
+    Problem = Problem
 
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
     # As Google names it, and its hash. No foreign key: a property can be deleted on its own.
@@ -149,3 +154,61 @@ class Allowance(models.Model):
     in_minute = models.IntegerField(default=0)
     # Until when Google wants no more, as it said its own limit was reached.
     paused_until = models.DateTimeField(null=True, blank=True)
+
+
+class Sitemap(WorkspaceOwned):
+    """A sitemap Search Console knows of, and what we last read of its file (docs/decisions/0198)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    # The property it was found through, as Google names it.
+    site_url = models.CharField(max_length=2000)
+    address = models.CharField(max_length=ADDRESS_MAX)
+    # The hash of its address, and of the index it is in. Empty for one submitted on its own.
+    key = models.CharField(max_length=64)
+    within = models.CharField(max_length=64, blank=True, default="")
+    # Google's name for what it is, and whether it lists other sitemaps.
+    kind = models.CharField(max_length=40, blank=True, default="")
+    index = models.BooleanField(default=False)
+    pending = models.BooleanField(default=False)
+    submitted = models.DateTimeField(null=True, blank=True)
+    downloaded = models.DateTimeField(null=True, blank=True)
+    warnings = models.BigIntegerField(default=0)
+    errors = models.BigIntegerField(default=0)
+    # How many web pages Google found in it.
+    pages = models.BigIntegerField(null=True, blank=True)
+    # When we last tried its file and last read it, how many pages it had then, and what went
+    # wrong the last time, if anything.
+    tried = models.DateTimeField(null=True, blank=True)
+    read = models.DateTimeField(null=True, blank=True)
+    holds = models.IntegerField(null=True, blank=True)
+    error = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "key", "within"], name="googleindex_sitemap_unique"),
+        ]
+
+
+class SitemapPage(WorkspaceOwned):
+    """One of our pages that a sitemap has."""
+
+    sitemap = models.ForeignKey(Sitemap, on_delete=models.CASCADE, related_name="+", db_index=False)
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sitemap", "page"], name="googleindex_sitemap_page_unique"),
+        ]
+
+
+class SitemapCheck(WorkspaceOwned):
+    """When Google was last asked for a site's sitemaps, and what was in the way."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    tried = models.DateTimeField()
+    # The last time every property of the site answered.
+    checked = models.DateTimeField(null=True, blank=True)
+    problem = models.CharField(max_length=12, choices=Problem.choices, blank=True, default="")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["site"], name="googleindex_sitemap_check_unique")]
