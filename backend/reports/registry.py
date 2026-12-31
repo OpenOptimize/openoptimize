@@ -138,7 +138,8 @@ class Turns:
     # The first day, as `2026-12-31`.
     start: str
     addresses: list[str]
-    # By day, a number into `addresses`. None on a day none of them was.
+    # By day, a number into `addresses`, or one past the last for some other page. None on a day it wasn't
+    # shown, or that hasn't come in for one of them.
     led: list[int | None]
 
 
