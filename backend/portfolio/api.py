@@ -26,7 +26,7 @@ from googledata.sitepages_api import Compare, NumbersOut, PeriodOut, PointOut, R
 from googledata.sites_api import GONE
 from sites.models import Site
 
-from . import attention, counting, groups, moves, reading, totals
+from . import across, attention, counting, groups, moves, reading, totals
 from .models import SiteChoice
 
 router = Router(auth=django_auth)
@@ -278,6 +278,96 @@ def needs_attention(request: HttpRequest, group: UUID | None = None):
             for fall in found.falls
         ],
         "seasonal": found.seasonal,
+    }
+
+
+class OfSiteOut(Schema):
+    site_id: UUID
+    now: NumbersOut
+    before: NumbersOut | None
+
+
+class ChangedOut(Schema):
+    name: str
+    now: int
+    before: int
+    # The sites with clicks from it on either dates, the one that changed most first.
+    sites: list[OfSiteOut]
+
+
+class SharedOut(Schema):
+    name: str
+    # Google's three letters for it.
+    country: str
+    clicks: int
+    impressions: int
+    # Those with a real share of it, the one shown most first.
+    sites: list[OfSiteOut]
+
+
+class AcrossOut(Schema):
+    dates: DatesOut | None
+    group: str | None
+    # The searches or pages that changed, or the searches the sites compete for.
+    moved: list[ChangedOut]
+    shared: list[SharedOut]
+    page: int
+    size: int
+    total: int
+    counted: list[UUID]
+    left: list[LeftOut]
+    # Whether both dates are as long as each other. Nothing rose or fell otherwise.
+    even: bool
+    # Searches left out as the sites that share them are all near the top.
+    top: int
+    partial: bool
+    counting: bool
+
+
+@router.get("/all-sites/across", response=AcrossOut)
+def across_sites(
+    request: HttpRequest,
+    asked: Query[AskedIn],
+    what: Literal["searches", "pages", "competing"] = "searches",
+    way: Literal["fell", "rose"] = "fell",
+    q: str = Query("", max_length=200),
+    page: int = Query(1, ge=1, le=100_000),
+):
+    """The searches and pages that changed most in all the sites taken together, or in those of a group,
+    and the searches two of them compete for. Sites this person hides are left out, except in a group."""
+    place = allowed(request, Action.MANAGE)
+    group = None
+    if asked.group:
+        group = next((g for g in _groups(place, request.user.pk) if g["id"] == asked.group), None)
+        if group is None:
+            raise HttpError(404, NO_GROUP)
+    try:
+        with query.answering():
+            answer = reading.answer(
+                place.workspace, asked.range, asked.compare, set(group["sites"]) if group else None
+            )
+            if group:
+                sites = group["sites"]
+            else:
+                hidden = {c.site_id for c in _choices(place.workspace, request.user.pk) if c.hidden}
+                sites = [row.id for row in answer.rows if row.id not in hidden]
+            if what == "competing":
+                found = across.competing(place.workspace, sites, answer, page, q.strip())
+            else:
+                found = across.moved(place.workspace, sites, answer, what, way, page, q.strip())
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    said = vars(found)
+    rows = said.pop("rows")
+    return {
+        **said,
+        "dates": _dates(answer),
+        "group": group["name"] if group else None,
+        "moved": [] if what == "competing" else rows,
+        "shared": rows if what == "competing" else [],
+        "page": page,
+        "size": across.SIZE,
+        "counting": answer.counting,
     }
 
 
