@@ -204,7 +204,9 @@ def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner,
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"]) == ([5, 0, None], True)
     said = of(get(owner, range=f"{D2}_{D3}", compare=f"{D1 - DAY}_{D1}"), two)
-    assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
+    # The first of these two was quiet, and nothing is known of the second.
+    assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (0, True, [0, None])
+    assert (said["before"], said["unfair"]) == (None, "stopped")
     Property.objects.update(imported_at=timezone.now() + DAY)
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"], said["unfair"]) == ([5, 0, 0], False, "")
@@ -212,7 +214,9 @@ def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner,
     said = of(get(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"]) == ([5, None, None], True)
     said = of(get(owner, range=f"{D3}_{D3}", compare=f"{D1}_{D1}"), two)
-    assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
+    # The first of these two was quiet, and nothing is known of the second.
+    assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (0, True, [0, None])
+    assert (said["before"], said["unfair"]) == (None, "stopped")
     said = of(get(owner, range=f"{D1}_{D2}", compare=f"{D1}_{D1}"), two)
     assert (said["now"]["clicks"], said["before"], said["unfair"]) == (5, None, "stopped")
 
