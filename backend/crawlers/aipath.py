@@ -1,7 +1,7 @@
 """How far each of a site's pages got with AI tools. See docs/decisions/0189.
 
-A page can only be used in an AI answer once an AI crawler has been given it, so the pages that
-never were are the ones to look at first.
+A log shows whether an AI crawler was given a page. It can't show whether the page was then used in an
+answer.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from django.db.models.functions import Concat
 
 from sites.models import PageUrl
 
-from .figures import NAMED, Asked, Period, _own_pages, _page_rows, _within, bare
+from .figures import NAMED, Asked, Period, _own_pages, _page_rows, _within, _words
 from .models import CrawlerLog
 
 AI = ("ai", "ai-answers", "ai-training")
@@ -98,7 +98,7 @@ def steps(found: list[Row]) -> dict[str, int]:
 
 
 def chosen(found: list[Row], *, step: str, search: str, sort: str, down: bool) -> list[Row]:
-    words = bare(search).casefold().split()
+    words = [word.casefold() for word in _words(search)]
     kept = [
         row
         for row in found
