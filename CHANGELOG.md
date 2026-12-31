@@ -19,6 +19,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   Worker, a WordPress plugin or a script that follows your server's log. Each comes with your site's details filled in (decisions 0187 and 0188).
 - See which pages AI crawlers were given, were turned away from, or never asked for (decision 0189).
 - See the addresses crawlers asked for that were never there, with the closest page you have (decision 0190).
+- The public API and the MCP server can say what crawlers did on a site (decision 0191).
 - **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
   as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).

@@ -388,16 +388,18 @@ def pages(
     down: bool = True,
     size: int,
     page: int = 1,
+    offset: int | None = None,
     only: Only | None = None,
 ) -> tuple[list[Row], int, int]:
     """The addresses asked for in these dates, how many there are, and which page of them this is:
-    the last, when there are fewer than it was asked for."""
+    the last, when there are fewer than it was asked for. With an offset, those from there on."""
     rows = _asked_for(log, asked, periods, search, status)
     rows = only(rows) if only else rows
     summed = _summed(rows, periods, sort, down)
     total = summed.count()
     page = min(max(page, 1), max(1, -(-total // size)))
-    found = list(summed[(page - 1) * size : page * size])
+    start = (page - 1) * size if offset is None else offset
+    found = list(summed[start : start + size])
     ids = [row["address_id"] for row in found]
     addresses = CrawledAddress.objects.in_workspace(log.workspace_id).in_bulk(ids) if ids else {}
     details = _details(rows.filter(_within(periods[0])), ids)
@@ -489,6 +491,7 @@ def missed(
     search: str = "",
     size: int | None = None,
     page: int = 1,
+    offset: int | None = None,
 ) -> tuple[list[Missed], int, int, int]:
     """The pages in the site's sitemaps nobody asked for, how many, which page of them this is, and how
     many pages the site has. One asked for by any address it is known by was asked for."""
@@ -503,7 +506,8 @@ def missed(
     if size:
         page = min(max(page, 1), max(1, -(-total // size)))
     rows = rows.order_by("address", "id").values_list("id", "address", "title", "h1")
-    found = list(rows[(page - 1) * size : page * size] if size else rows)
+    start = (page - 1) * (size or 0) if offset is None else offset
+    found = list(rows[start : start + size] if size else rows)
     last = last_asked(log, asked, [row[0] for row in found])
     return (
         [Missed(i, a, " ".join((t or h).split()), last.get(i)) for i, a, t, h in found],

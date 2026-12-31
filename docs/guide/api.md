@@ -76,6 +76,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| See which crawlers read a site | `GET /api/v1/sites/{id}/crawlers`, as [below](#see-what-crawlers-did) |
+| List what they asked for | `GET /api/v1/sites/{id}/crawlers/pages`, `/ai`, `/not-visited` or `/not-found` |
+| See who asked for one page | `GET /api/v1/sites/{id}/crawlers/page?address=https://example.com/page` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -495,13 +498,49 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## See what crawlers did
+
+Once a site [sends its requests here](crawlers.md), ask which search engines and AI tools read it. The
+token has to be made by an owner or admin. For the AI crawlers of November, beside the days before:
+
+```text
+GET /api/v1/sites/{id}/crawlers?start=2026-11-01&end=2026-11-30&kind=ai&compare=previous
+```
+
+| Address | What it gives |
+| --- | --- |
+| `/crawlers` | Requests by kind over time, each crawler with how many of its requests were checked, and the status codes given |
+| `/crawlers/pages` | Pages asked for, with who asked, the last visit and the answer |
+| `/crawlers/ai` | Every page in your sitemaps, and whether an AI crawler was given it (`read`), was turned away (`asked`) or never came (`never`) |
+| `/crawlers/not-visited` | Pages in your sitemaps no crawler asked for |
+| `/crawlers/not-found` | Addresses that were never there, each with your closest page |
+| `/crawlers/page` | Who asked for the page at `address`, and the newest single requests |
+
+| Field | What it takes | Where |
+| --- | --- | --- |
+| `start`, `end` | Days in UTC. Left out, the 28 up to yesterday | All |
+| `crawler` | One crawler, by an id from `known` | All but `page` |
+| `kind` | `search`, `ai`, `ai-answers`, `ai-training`, `seo`, `preview` or `other` | All but `page` |
+| `check` | `not_failed` (the default) leaves out requests shown to be someone else's. Or `verified`, `failed`, `all` | All but `page` |
+| `compare` | `previous`, `last_year`, or two days as `2026-10-01_2026-10-31` | The summary, `pages`, `not-found` |
+| `files` | `true` for pictures, scripts and the like too | The summary, `pages`, `not-found` |
+| `q`, `limit`, `offset` | Words to look for, and up to 1,000 rows at a time | The lists |
+| `sort`, `descending` | `requests`, `last`, `crawlers` or `address`. For `ai`: `reads`, `last` or `address` | The lists but `not-visited` |
+| `status` | `404`, `4` for all that start with it, or `errors` | `pages` |
+| `step` | `read`, `asked` or `never` | `ai` |
+
+**Read `notes` first.** They say in words what is left out. `missing` lists the days nothing came in for: what
+crawlers did then isn't known, so figures for such days are null and not 0. A field that isn't for that address gets a
+400 that names it.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, with a token. It is in
+WordPress site, and answer questions from your Search Console figures and about
+the crawlers that read your site, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -529,6 +568,11 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+
+With a site's requests sent here, ask it things like:
+
+- "Which of our pages have AI crawlers never read?"
+- "What do crawlers keep asking for that isn't there, and where should each go?"
 
 It is told what the figures leave out, so that it can pass that on.
 

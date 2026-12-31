@@ -239,6 +239,11 @@ your own server.
 An address that worked at any time in your log isn't here. Choose **404** under
 **Status codes** to see those too.
 
+## Ask from a script or an AI agent
+
+All of this is in the [public API](api.md#see-what-crawlers-did), and an AI agent can
+[ask for it too](api.md#use-it-from-an-ai-agent-mcp).
+
 ## Is it really Googlebot?
 
 Anyone can send a request that says it is Googlebot. Each one is checked the way
