@@ -43,7 +43,10 @@ def find(
     wanted = _named(workspace, pages, page_id, draft)
     if page_id is not None and wanted is None:
         return Found("not_listed", coverage=coverage)
-    target = scorer.inbound_target(wanted, pages) if wanted else None
+    # An imported or published draft is on the site already, and its name is not shared with itself.
+    theirs = {key for address in own if (key := _key(address))} if page_id is None else set()
+    others = [p for p in pages if _key(p["address"]) not in theirs] if theirs else pages
+    target = scorer.inbound_target(wanted, others) if wanted else None
     if target is None:
         return Found("no_words", coverage=coverage)
     sources = _sources(workspace, site, page_id, own)

@@ -56,7 +56,7 @@ class PageLinksOut(Schema):
 
 
 # The dates impressions are given for.
-RANGE = "3m"
+RANGE = "91"
 
 
 class LinkerOut(Schema):
@@ -88,6 +88,12 @@ def figures_of(workspace, site_id: UUID, only: list[UUID]) -> dict[UUID, dict] |
     if stand.first is None or stand.last is None:
         return None
     periods = sitepages.dates(stand.first, stand.last, RANGE, "none").periods
+    if stand.importing:
+        # An import lists days before it reads them, and a page would show 0 impressions until then.
+        start, end = periods[0]
+        missing = sitepages.left_out(workspace, site_id, periods[:1])["missing"]
+        if len(missing) * 4 > (end - start).days + 1:
+            return None
     return sitepages.figures_by_page(workspace, site_id, periods, only=only)
 
 
