@@ -5,7 +5,7 @@ Nothing here knows any one report: what each needs and answers is in `registry.p
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
