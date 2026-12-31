@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { searchPicture } from '../src/components/site/ChartPicture'
-import { fileName, LOOK, PALETTES, PENS, readLook, spoken, titleFor } from '../src/lib/picture'
+import { fileName, LOOK, PALETTES, PENS, place, readLook, spoken, titleFor, wrap, type PictureFigure } from '../src/lib/picture'
 import type { ChartPoint, Numbers } from '../src/lib/types'
 
 const n = (clicks: number, impressions: number, position: number | null): Numbers => ({ clicks, impressions, ctr: clicks / impressions, position })
@@ -44,9 +44,40 @@ describe('a picture of a chart', () => {
     }
     expect(fileName(titleFor(picture, false), picture, LOOK)).toBe('cafe-example-gutter-cleaning-by-example-2026-11-03-to-2026-11-04.png')
   })
+  it('says when a point is a week, and when one is too low', () => {
+    const week = (day: string, end: string, part: boolean): ChartPoint => ({ ...point(day, n(4, 90, 4)), end, part })
+    const said = (points: ChartPoint[]) => searchPicture(subject, { ...figures, points, measures: ['clicks'] }, false).notes
+    expect(said([week('2026-11-02', '2026-11-08', false), week('2026-11-09', '2026-11-15', true)])).toEqual(['Each point is a week.', 'Some weeks lack days and are low.'])
+    expect(said([week('2026-11-02', '2026-11-02', true)])).toEqual([])
+    expect(said(figures.points)).toEqual(['Gaps have no figures.'])
+  })
   it('keeps what was chosen last, and nothing it does not know', () => {
     expect(readLook('{"shape":"tall","mark":false,"theme":"dark"}')).toEqual({ ...LOOK, shape: 'tall', mark: false, theme: 'dark' })
     expect(readLook('{"shape":"round","style":"toString"}')).toEqual(LOOK)
     expect(readLook('nonsense')).toEqual(LOOK)
+  })
+})
+
+// Every letter is half as wide as the font is high.
+const ctx = { font: '', measureText(text: string) { return { width: [...text].length * Number(/(\d+(?:\.\d+)?)px/.exec(this.font)?.[1]) * 0.5 } } } as unknown as CanvasRenderingContext2D
+
+describe('setting text in a picture', () => {
+  it('breaks a title with no spaces between letters, and cuts only the last line', () => {
+    ctx.font = '700 20px x'
+    expect(wrap(ctx, 'あ'.repeat(15), 100, 2)).toEqual(['あ'.repeat(10), 'あ'.repeat(5)])
+    expect(wrap(ctx, 'あ'.repeat(25), 100, 2)).toEqual(['あ'.repeat(10), `${'あ'.repeat(9)}…`])
+    expect(wrap(ctx, 'one two three four', 100, 2)).toEqual(['one two', 'three four'])
+    expect(wrap(ctx, 'short', 100, 2)).toEqual(['short'])
+  })
+  it('never cuts a number short', () => {
+    const figure = (value: string, was: string): PictureFigure => ({ name: 'Clicks', value, tone: 'brand', change: { by: was, up: true, better: true, was } })
+    for (const value of ['1', '123,456', '4,567,890', '1,234,567,890']) {
+      for (const [width, height] of [[528, 300], [324, 125], [688, 300]] as const) {
+        const figures = Array.from({ length: 4 }, () => figure(value, value))
+        const set = place(ctx, figures, width, height, 40, 240)
+        expect(value.length * set.size * 0.5, `${value} in ${width}`).toBeLessThanOrEqual(set.across)
+        expect(set.row * Math.ceil(4 / set.columns)).toBeLessThanOrEqual(height)
+      }
+    }
   })
 })

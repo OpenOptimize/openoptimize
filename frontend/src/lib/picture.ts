@@ -39,6 +39,8 @@ export type Picture = {
   /** How many points at the end may still change. */
   changing: number
   source: string
+  /** What to know before reading anything into the lines, each a sentence. */
+  notes: string[]
 }
 
 export const SHAPES = {
@@ -115,22 +117,70 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
   return `${letters.slice(0, low).join('').trimEnd()}…`
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
+/** The most letters of `text` that fit, and what is left. At least one, or it would never end. */
+function cut(ctx: CanvasRenderingContext2D, text: string, width: number): [string, string] {
+  const letters = [...text]
+  let n = 1
+  while (n < letters.length && ctx.measureText(letters.slice(0, n + 1).join('')).width <= width) n++
+  return [letters.slice(0, n).join(''), letters.slice(n).join('')]
+}
+
+/** In lines. A word too long for one, or a language without spaces, breaks between letters. Only the last is cut short. */
+export function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
+  const wide = (line: string) => ctx.measureText(line).width > width
   const words = text.trim().split(/\s+/)
   const lines: string[] = []
-  while (words.length && lines.length < most) {
+  while (words.length && lines.length < most - 1) {
     let line = words.shift()!
-    if (lines.length === most - 1) line = [line, ...words.splice(0)].join(' ')
-    else while (words.length && ctx.measureText(`${line} ${words[0]}`).width <= width) line += ` ${words.shift()}`
-    lines.push(fit(ctx, line, width))
+    if (wide(line)) {
+      const [here, rest] = cut(ctx, line, width)
+      line = here
+      words.unshift(rest)
+    } else while (words.length && !wide(`${line} ${words[0]}`)) line += ` ${words.shift()}`
+    lines.push(line)
   }
+  if (words.length) lines.push(fit(ctx, words.join(' '), width))
   return lines
 }
+
+export type Placed = { columns: number; across: number; size: number; row: number; was: boolean }
+const NAMED = 16
+const LEAST = 20
+/** How far under a figure its change is set, clear of the tails of its commas. */
+const below = (size: number) => 12 + size * 0.2
+const rowOf = (size: number) => Math.ceil(NAMED + size * 0.86 + below(size) + 9)
+const CHANGE = '600 13px'
+
+/** How to set several figures so that none is ever cut short: a number with letters missing is another number.
+ * Smaller first, then in fewer columns, and only then without what it was before. */
+export function place(ctx: CanvasRenderingContext2D, figures: PictureFigure[], width: number, height: number, size: number, cap: number): Placed {
+  const widest = (font: string, of: (f: PictureFigure) => string) => {
+    ctx.font = `${font} ${font.startsWith('700') ? DISPLAY : UI}`
+    return Math.max(0, ...figures.map((f) => ctx.measureText(of(f)).width))
+  }
+  // Too little height is the lesser trouble: the plot gives way.
+  for (const room of [height, Infinity]) {
+    for (const was of [true, false]) {
+      const moved = widest(CHANGE, (f) => (f.change ? changeText(f.change, was) : ''))
+      for (const columns of [figures.length, 2, 1].filter((n, i) => !i || n < figures.length)) {
+        const across = Math.min(width / columns, cap)
+        for (let now = size; now >= LEAST; now -= 2) {
+          const row = rowOf(now)
+          if (row * Math.ceil(figures.length / columns) <= room && Math.max(moved, widest(`700 ${now}px`, (f) => f.value)) <= across - 10) return { columns, across, size: now, row, was }
+        }
+      }
+    }
+  }
+  return { columns: 1, across: width, size: LEAST, row: rowOf(LEAST), was: false }
+}
+
+const changeText = ({ better, up, by, was }: NonNullable<PictureFigure['change']>, whole: boolean) =>
+  [better === null ? '' : `${up ? '↑' : '↓'} ${by}`, whole || better === null ? `was ${was}` : ''].filter(Boolean).join('  ')
 
 type Box = { x: number; y: number; width: number; height: number }
 
 /** Draws the whole picture, at the size its shape asks for. `icon` is the site's, or null for its first letter. */
-export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string, look: Look, icon: CanvasImageSource | null): void {
+export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string, look: Look, icon: HTMLImageElement | null): void {
   const { width, height } = SHAPES[look.shape]
   const colors = PALETTES[look.theme]
   const muted = colors['muted-foreground']
@@ -171,12 +221,17 @@ export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string,
   // --- the foot: where the figures are from, and the mark
   const foot = all.y + all.height
   const mark = look.mark ? drawMark(ctx, all.x + all.width, foot, colors.foreground, muted) : 0
-  const gaps = picture.lines.some((l) => l.values.slice(0, l.values.length - picture.changing || undefined).includes(null))
-  ctx.font = `400 12.5px ${UI}`
-  say(fit(ctx, `${picture.source}${gaps ? '. Gaps have no figures.' : ''}`, all.width - mark - 24), all.x, foot, `400 12.5px ${UI}`, muted)
+  const wideSide = Math.round(all.width * 0.36)
+  // Under the plot when that has a side to itself, so the figures have the whole height.
+  const footAt = wide ? all.x + wideSide + 36 : all.x
+  const footFont = `400 12.5px ${UI}`
+  ctx.font = footFont
+  const said = wrap(ctx, [picture.source, ...picture.notes].join('. ').replace(/\.\./g, '.'), all.x + all.width - footAt - mark - 24, 3)
+  said.forEach((line, n) => say(line, footAt, foot - 17 * (said.length - 1 - n), footFont, muted))
+  const bottom = foot - 34 - 17 * (said.length - 1)
 
   // --- the head: the site, the title, and the dates, which are also the key to the lines
-  const side = wide ? { ...all, width: Math.round(all.width * 0.36) } : all
+  const side = wide ? { ...all, width: wideSide } : all
   let y = side.y
   if (!look.hide) {
     drawIcon(ctx, picture.site.name, icon, side.x, y, 26, colors)
@@ -193,7 +248,7 @@ export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string,
   }
   const small = `400 14px ${UI}`
   if (picture.about.length) {
-    y += 19
+    y += 21
     ctx.font = small
     say(fit(ctx, picture.about.join(', '), side.width), side.x, y, small, muted)
   }
@@ -204,7 +259,7 @@ export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string,
     ...(picture.compared ? [{ text: daysName(picture.compared.start, picture.compared.end), color: old, dash: one ? [] : DASH, dim: !one }] : []),
     ...(picture.changing ? [{ text: 'May still change', color: one ? colors[picture.lines[0]!.tone] : colors.foreground, dash: DOTS }] : []),
   ]
-  y += 22
+  y += 23
   let at = side.x
   for (const key of keys) {
     ctx.font = small
@@ -222,37 +277,37 @@ export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string,
 
   // --- the figures
   y += wide ? 20 : 26
-  const several = picture.figures.length > 1
-  const big = !several ? (look.style === 'bold' ? 68 : 52) : wide ? 28 : look.style === 'bold' ? 40 : 34
-  const columns = side.width / picture.figures.length >= 132 ? picture.figures.length : Math.min(2, picture.figures.length)
-  const across = Math.min(side.width / columns, wide ? side.width : 240)
-  const row = (several ? 16 : 0) + big + 24
-  picture.figures.forEach((figure, n) => {
-    const x = side.x + across * (n % columns)
-    let down = y + row * Math.floor(n / columns)
-    if (several) {
-      rounded(x, down + 3, 10, 10, 3, colors[figure.tone])
-      say(figure.name, x + 16, down + 12, `500 13px ${UI}`, muted)
-      down += 16
-    }
-    down += big * 0.86
+  const { figures } = picture
+  const alone = figures.length === 1
+  const big = alone ? (look.style === 'bold' ? 68 : 52) : wide ? 28 : look.style === 'bold' ? 40 : 34
+  // The plot keeps at least this much.
+  const most = (wide ? foot + 5 : bottom - 124) - y
+  let set = place(ctx, figures, side.width, most, big, wide || alone ? side.width : 240)
+  // Beside one large figure there is room for its change on the same line.
+  const only = figures[0]?.change
+  let beside = false
+  if (alone && only) {
     ctx.font = `700 ${big}px ${DISPLAY}`
-    // One figure has the whole width to itself.
-    const space = several ? across : side.width
-    const value = fit(ctx, figure.value, space - 8)
-    const said = say(value, x, down, `700 ${big}px ${DISPLAY}`, colors.foreground)
+    const own = ctx.measureText(figures[0]!.value).width + 14
+    ctx.font = `600 17px ${UI}`
+    beside = own + ctx.measureText(changeText(only, true)).width <= side.width
+    if (beside) set = { columns: 1, across: side.width, size: big, row: NAMED + big + 10, was: true }
+  }
+  figures.forEach((figure, n) => {
+    const x = side.x + set.across * (n % set.columns)
+    const down = y + set.row * Math.floor(n / set.columns)
+    rounded(x, down + 3, 10, 10, 3, colors[figure.tone])
+    say(figure.name, x + 16, down + 12, `500 13px ${UI}`, muted)
+    const line = down + NAMED + set.size * 0.86
+    const width = say(figure.value, x, line, `700 ${set.size}px ${DISPLAY}`, colors.foreground)
     if (!figure.change) return
     const { by, up, better, was } = figure.change
-    // Beside one large figure there is room for it on the same line.
-    const [left, base] = several ? [x, down + 19] : [x + said + 14, down - 3]
-    const large = several ? 13 : 17
+    const [left, base, large] = beside ? [x + width + 14, line - 3, 17] : [x, line + below(set.size), 13]
     const moved = better === null ? 0 : say(`${up ? '↑' : '↓'} ${by}`, left, base, `600 ${large}px ${UI}`, better ? colors.good : colors.over) + 8
-    ctx.font = `400 ${large}px ${UI}`
-    say(fit(ctx, `was ${was}`, Math.max(0, x + space - left - moved)), left + moved, base, `400 ${large}px ${UI}`, muted)
+    if (set.was || better === null) say(`was ${was}`, left + moved, base, `400 ${large}px ${UI}`, muted)
   })
-  const under = y + row * Math.ceil(picture.figures.length / columns) - (several || !picture.figures.length ? 0 : 14)
+  const under = y + set.row * Math.ceil(figures.length / set.columns)
 
-  const bottom = foot - 34
   drawPlot(ctx, picture, wide
     ? { x: side.x + side.width + 36, y: all.y, width: all.width - side.width - 36, height: bottom - all.y }
     : { x: all.x, y: under + 14, width: all.width, height: bottom - under - 14 }, look, colors)
@@ -367,7 +422,7 @@ function dot(ctx: CanvasRenderingContext2D, [x, y]: [number, number], color: str
 }
 
 /** The site's icon on white, or the first letter of its name, as in the menu. */
-function drawIcon(ctx: CanvasRenderingContext2D, name: string, icon: CanvasImageSource | null, x: number, y: number, size: number, colors: (typeof PALETTES)[Look['theme']]) {
+function drawIcon(ctx: CanvasRenderingContext2D, name: string, icon: HTMLImageElement | null, x: number, y: number, size: number, colors: (typeof PALETTES)[Look['theme']]) {
   ctx.beginPath()
   ctx.roundRect(x, y, size, size, 6)
   ctx.fillStyle = icon ? '#ffffff' : colors.foreground
@@ -376,7 +431,11 @@ function drawIcon(ctx: CanvasRenderingContext2D, name: string, icon: CanvasImage
     ctx.strokeStyle = colors.border
     ctx.lineWidth = 1
     ctx.stroke()
-    ctx.drawImage(icon, x + 4, y + 4, size - 8, size - 8)
+    // Not every icon is square.
+    const room = size - 8
+    const [wide, high] = [icon.naturalWidth || room, icon.naturalHeight || room]
+    const by = Math.min(room / wide, room / high)
+    ctx.drawImage(icon, x + (size - wide * by) / 2, y + (size - high * by) / 2, wide * by, high * by)
     return
   }
   ctx.font = `600 ${size * 0.58}px ${UI}`
@@ -422,7 +481,7 @@ function drawMark(ctx: CanvasRenderingContext2D, right: number, base: number, in
 }
 
 /** Everything `draw` needs that has to be waited for: the fonts for these letters, and the icon. */
-export async function prepare(text: string, src: string | undefined): Promise<CanvasImageSource | null> {
+export async function prepare(text: string, src: string | undefined): Promise<HTMLImageElement | null> {
   const fonts = [`700 32px ${DISPLAY}`, `400 14px ${UI}`, `600 14px ${UI}`]
   // A font that won't load leaves the system's own, which still makes a picture.
   await Promise.all(fonts.map((font) => document.fonts.load(font, `${text} OpenOptimize 0123456789`).catch(() => [])))

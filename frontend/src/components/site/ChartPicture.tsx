@@ -30,6 +30,7 @@ export function searchPicture({ title, hidden, site, about = [] }: Subject, { me
   return {
     title, hidden, site, about, period, compared, changing,
     source: 'Google Search Console',
+    notes: notesOn(points, changing),
     days: points.map((p) => p.start),
     figures: measures.map((m) => {
       const change = before && moved(now, before, m)
@@ -47,6 +48,17 @@ export function searchPicture({ title, hidden, site, about = [] }: Subject, { me
       return { name: MEASURES[m], tone: tone(m), values, before: was, top: down ? low : high, bottom: down ? high : low, tick: (n) => (m === 'ctr' ? `${n}%` : n.toLocaleString('en-AU')) }
     }),
   }
+}
+
+/** What the tooltip says on the screen, for a picture that has none. */
+function notesOn(points: ChartPoint[], changing: number): string[] {
+  const weekly = points.some((p) => p.start !== p.end)
+  const settled = points.slice(0, points.length - changing)
+  return [
+    ...(weekly ? ['Each point is a week.'] : []),
+    ...(settled.some((p) => !p.now) ? ['Gaps have no figures.'] : []),
+    ...(settled.some((p) => p.part && p.start !== p.end) ? ['Some weeks lack days and are low.'] : []),
+  ]
 }
 
 export function SearchPicture({ subject, ...figures }: { subject: Subject } & Figures) {
@@ -151,7 +163,7 @@ function Maker({ picture }: { picture: Picture }) {
             {canCopy && <button type="button" className="btn h-9! flex-1 justify-center max-sm:h-10!" disabled={!ready} onClick={() => void copy()}><Copy aria-hidden className="size-3.5" />Copy</button>}
             <button type="button" className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40 max-sm:h-10" disabled={!ready} onClick={download}><Download aria-hidden className="size-3.5" />Download</button>
           </div>
-          {!canCopy && <p className="text-[12.5px] text-muted-foreground">Copying needs OpenOptimize to be on https.</p>}
+          {!canCopy && <p className="text-[12.5px] text-muted-foreground">{window.isSecureContext ? 'This browser can’t copy pictures.' : 'Copying needs OpenOptimize to be on https.'}</p>}
           <div aria-live="polite">{said && (said.bad ? <Notice tone="over">{said.text}</Notice> : <p className="text-[12.5px] text-muted-foreground">{said.text}</p>)}</div>
         </div>
       </div>
