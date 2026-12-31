@@ -24,7 +24,7 @@ from briefs import jobs
 from briefs.models import Job
 from sites.models import Site
 
-from . import registry
+from . import news, registry
 from .models import Alert, SiteCheck
 from .registry import Check, Found, subject_of
 
@@ -170,11 +170,12 @@ def _run(
     seen = _state(row)
     answer: _Answer | None = None
     unsure = ""
+    stopped = False
     if not is_on(check, row) or (day is None and not waiting and not check.every_look):
         # Turned off, or its source is gone, so nothing would ever say its alerts are over.
         if not live(workspace, site.id, check.name).exists():
             return
-        answer = _Answer({}, set(), None)
+        answer, stopped = _Answer({}, set(), None), True
     elif waiting and not check.every_look:
         unsure = waiting
     elif (
@@ -199,7 +200,7 @@ def _run(
             # With one it can't say anything about, the day isn't done and is asked about again.
             own.day = own.day if answer.unsure else answer.day
             own.unsure = SOME_UNSURE if answer.unsure else ""
-            _write(workspace, site, check, answer)
+            _write(workspace, site, check, answer, told=not stopped)
         own.save()
 
 
@@ -302,17 +303,21 @@ def _content(found: Found) -> dict:
     }
 
 
-def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer) -> None:
+def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer, told: bool) -> None:
+    """`told` is False when its alerts end only because nothing looks any more, which isn't news."""
     now = timezone.now()
     here = Alert.objects.in_workspace(workspace).filter(site=site, check_name=check.name)
     recent = here.filter(Q(over=None) | Q(over__gt=now - SAME))
     held = list(recent.select_for_update().order_by("id"))
     # Of several for one subject the last is kept: the live one, or else the one over most recently.
+    was = {a.id: news.shown(a) for a in held}
+    kept = list(held)
     by_subject = {a.subject: a for a in sorted(held, key=lambda a: (a.over is None, a.over or now))}
     for subject, (content, began) in answer.found.items():
         alert = by_subject.get(subject)
         if alert is None:
             alert = Alert(workspace=workspace, site=site, check_name=check.name, subject=subject, changed=now)
+            kept.append(alert)
         else:
             _still(alert, now)
         if answer.day is not None:
@@ -329,6 +334,8 @@ def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer) -> N
         if alert.over is None and alert.subject not in answer.found and alert.subject not in answer.unsure:
             end(alert, now)
             alert.save()
+    if told:
+        news.note(workspace, site.id, [(a, was.get(a.id)) for a in kept])
 
 
 def _still(alert: Alert, now: datetime) -> None:

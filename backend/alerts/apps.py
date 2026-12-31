@@ -7,6 +7,9 @@ class AlertsConfig(AppConfig):
     def ready(self) -> None:
         from briefs import jobs
 
-        from . import runs
+        from . import news, runs, tell
 
         jobs.HANDLERS[runs.JOB_KIND] = runs.run
+        jobs.HANDLERS[news.JOB_KIND] = tell.run
+        if tell.tick not in jobs.HOUSEKEEPING:
+            jobs.HOUSEKEEPING.append(tell.tick)

@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from briefs import linktokens
 from briefs.models import WorkspaceOwned
 from sites.models import Site
 
@@ -118,3 +119,81 @@ class OwnAlert(WorkspaceOwned):
 
     class Meta:
         indexes = [models.Index(fields=["site", "created"], name="alerts_ownalert_listed")]
+
+
+class Destination(WorkspaceOwned):
+    """Somewhere the news of alerts goes: one person's email, a Slack channel or a webhook. See
+    docs/decisions/0214."""
+
+    class Kind(models.TextChoices):
+        EMAIL = "email", "Email"
+        SLACK = "slack", "Slack"
+        WEBHOOK = "webhook", "Webhook"
+
+    class When(models.TextChoices):
+        NOW = "now", "Right away"
+        DAILY = "daily", "Daily"
+        WEEKLY = "weekly", "Weekly"
+
+    # None for every site there is, those added later too.
+    site = models.ForeignKey(Site, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    person = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    webhook = models.ForeignKey(
+        "publicapi.Webhook", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    # A Slack address lets anyone who has it post. Kept sealed, and opened only to send.
+    address_sealed = models.CharField(max_length=1000, blank=True, default="", editable=False)
+    # What a Slack address is called here, as it is never shown again.
+    name = models.CharField(max_length=OWN_NAME_MAX, blank=True, default="")
+    # Any of `Alert.Severity`.
+    levels = models.JSONField(default=list)
+    on = models.BooleanField(default=True)
+
+    when = models.CharField(max_length=8, choices=When.choices, default=When.NOW)
+    # For daily and weekly: the hour, the day from Monday as 0, and where that hour is.
+    hour = models.PositiveSmallIntegerField(default=8)
+    weekday = models.PositiveSmallIntegerField(default=0)
+    zone = models.CharField(max_length=64, default="UTC")
+    due = models.DateTimeField(null=True, blank=True)
+
+    # Who last saved it. Nothing is sent once they may no longer see alerts.
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    # The address they had this app open at, for links in what is sent.
+    base = models.CharField(max_length=300, blank=True, default="")
+    created = models.DateTimeField(auto_now_add=True)
+    sent = models.DateTimeField(null=True, blank=True)
+    # Why the last message didn't go, and how many times in a row it has been tried.
+    problem = models.CharField(max_length=300, blank=True, default="")
+    tries = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        indexes = [models.Index(fields=["due"], condition=Q(on=True), name="alerts_destination_due")]
+
+    def seal(self, address: str) -> None:
+        # Its id goes inside, so a copy in another row doesn't open.
+        self.address_sealed = linktokens.seal(f"{self.id}:{address}", purpose=linktokens.SLACK_PURPOSE)
+
+    def unseal(self) -> str | None:
+        """The Slack address, or None when this server no longer has the key it was sealed with."""
+        opened = linktokens.unseal(self.address_sealed, purpose=linktokens.SLACK_PURPOSE)
+        row, _, address = (opened or "").partition(":")
+        return address if row == str(self.id) else None
+
+
+class Untold(WorkspaceOwned):
+    """News of an alert a destination hasn't had yet. Deleted once told."""
+
+    class News(models.TextChoices):
+        NEW = "new"
+        OVER = "over"
+
+    destination = models.ForeignKey(Destination, on_delete=models.CASCADE, related_name="+")
+    alert = models.ForeignKey(Alert, on_delete=models.CASCADE, related_name="+")
+    news = models.CharField(max_length=4, choices=News.choices)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["destination", "alert"], name="alerts_untold_once")]

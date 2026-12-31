@@ -9,28 +9,30 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Case, Count, Q, QuerySet, Value, When
 from django.db.models.fields.json import KT
 from django.http import HttpRequest
 from django.utils import timezone
-from ninja import Field, Query, Router, Schema
+from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 
-from accounts import access
+from accounts import access, mail
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from googledata import keywords, ownalerts, query, sitepages
 from googledata.sitepages_api import RowOut, _row, market
 from googledata.sites_api import GONE
+from publicapi.models import Webhook
 from sites import scoring
 from sites.models import Site
 from usage import budget
 
-from . import changes, registry, runs
-from .models import OWN_NAME_MAX, Alert, OwnAlert, SiteCheck
+from . import changes, registry, runs, tell
+from .models import OWN_NAME_MAX, Alert, Destination, OwnAlert, SiteCheck
 
 router = Router(auth=django_auth)
 
@@ -549,7 +551,7 @@ def _save_own(request: HttpRequest, site_id: UUID, own_id: UUID | None, given: O
 
 @router.post("/sites/{site_id}/alerts/own", response={201: OwnOut})
 def add_own(request: HttpRequest, site_id: UUID, payload: OwnIn):
-    return 201, _save_own(request, site_id, None, payload)
+    return Status(201, _save_own(request, site_id, None, payload))
 
 
 @router.put("/sites/{site_id}/alerts/own/{own_id}", response=OwnOut)
@@ -564,4 +566,149 @@ def remove_own(request: HttpRequest, site_id: UUID, own_id: UUID):
             ownalerts.remove(workspace, site_id, own_id)
         except changes.Gone:
             raise HttpError(404, OWN_GONE) from None
-    return 204, None
+    return Status(204, None)
+
+
+# --- where alerts go ---------------------------------------------------------------------
+
+
+class DestinationOut(Schema):
+    id: UUID
+    all_sites: bool
+    kind: str
+    person: UUID | None
+    webhook: UUID | None
+    # The person's email, what the Slack address is called, or the webhook's address.
+    title: str
+    name: str
+    levels: list[str]
+    on: bool
+    when: str
+    hour: int
+    weekday: int
+    zone: str
+    sent: datetime | None
+    # Why nothing goes there now, or why the last message didn't.
+    problem: str
+
+
+class PersonOut(Schema):
+    id: UUID
+    email: str
+
+
+class HookOut(Schema):
+    id: UUID
+    url: str
+
+
+class DestinationsOut(Schema):
+    places: list[DestinationOut]
+    # What a new one can be: those who can see alerts, and the webhooks that are on.
+    people: list[PersonOut]
+    webhooks: list[HookOut]
+    mail: bool
+
+
+class DestinationIn(Schema):
+    all_sites: bool = False
+    kind: Literal["email", "slack", "webhook"]
+    person: UUID | None = None
+    webhook: UUID | None = None
+    # A Slack address. Left out when changing one, it keeps the one it has.
+    address: str = Field("", max_length=600)
+    name: str = Field("", max_length=OWN_NAME_MAX)
+    levels: list[Literal["look", "watch", "good"]] = Field(min_length=1)
+    on: bool = True
+    when: Literal["now", "daily", "weekly"] = "now"
+    hour: int = Field(8, ge=0, le=23)
+    weekday: int = Field(0, ge=0, le=6)
+    zone: str = Field("UTC", max_length=64)
+
+
+class TestedOut(Schema):
+    # What went wrong. Empty when it went.
+    problem: str
+
+
+PLACE_GONE = "This was deleted."
+
+
+def _destination(to: Destination) -> dict[str, Any]:
+    K = Destination.Kind
+    if to.kind == K.EMAIL:
+        title = to.person.email if to.person else ""
+    elif to.kind == K.WEBHOOK:
+        title = to.webhook.url if to.webhook else ""
+    else:
+        title = to.name or "Slack"
+    kept = ("id", "kind", "name", "levels", "on", "when", "hour", "weekday", "zone", "sent")
+    return {name: getattr(to, name) for name in kept} | {
+        "all_sites": to.site_id is None,
+        "person": to.person_id,
+        "webhook": to.webhook_id,
+        "title": title,
+        "problem": tell.stopped(to) or to.problem,
+    }
+
+
+def _destinations(workspace: Workspace, site: Site) -> QuerySet[Destination]:
+    rows = Destination.objects.in_workspace(workspace).filter(Q(site=site) | Q(site=None))
+    return rows.select_related("person", "webhook", "workspace", "site")
+
+
+@router.get("/sites/{site_id}/alerts/places", response=DestinationsOut)
+def list_places(request: HttpRequest, site_id: UUID):
+    workspace = _place(request)
+    site = _site(workspace, site_id)
+    hooks = Webhook.objects.in_workspace(workspace).filter(revoked=None).order_by("created", "id")
+    return {
+        "places": [_destination(to) for to in _destinations(workspace, site).order_by("created", "id")],
+        "people": tell.people(workspace),
+        "webhooks": list(hooks),
+        "mail": settings.MAIL_CONFIGURED,
+    }
+
+
+def _save_place(
+    request: HttpRequest, site_id: UUID, place_id: UUID | None, given: DestinationIn
+) -> dict[str, Any]:
+    base = mail.install_address(request)
+    with _changing(request) as workspace:
+        try:
+            to = tell.save(workspace, site_id, place_id, given.dict(), request.user, base)
+        except changes.Gone:
+            raise HttpError(404, PLACE_GONE if place_id else GONE) from None
+        except changes.Refused as e:
+            raise HttpError(400, str(e)) from None
+    return _destination(to)
+
+
+@router.post("/sites/{site_id}/alerts/places", response={201: DestinationOut})
+def add_place(request: HttpRequest, site_id: UUID, payload: DestinationIn):
+    return Status(201, _save_place(request, site_id, None, payload))
+
+
+@router.put("/sites/{site_id}/alerts/places/{place_id}", response=DestinationOut)
+def change_place(request: HttpRequest, site_id: UUID, place_id: UUID, payload: DestinationIn):
+    return _save_place(request, site_id, place_id, payload)
+
+
+@router.delete("/sites/{site_id}/alerts/places/{place_id}", response={204: None})
+def remove_place(request: HttpRequest, site_id: UUID, place_id: UUID):
+    with _changing(request) as workspace:
+        try:
+            tell.remove(workspace, site_id, place_id)
+        except changes.Gone:
+            raise HttpError(404, PLACE_GONE) from None
+    return Status(204, None)
+
+
+@router.post("/sites/{site_id}/alerts/places/{place_id}/test", response=TestedOut)
+def test_place(request: HttpRequest, site_id: UUID, place_id: UUID):
+    """Send a test message there now."""
+    workspace = _place(request)
+    to = _destinations(workspace, _site(workspace, site_id)).filter(id=place_id).first()
+    if to is None:
+        raise HttpError(404, PLACE_GONE)
+    return {"problem": tell.test(to)}

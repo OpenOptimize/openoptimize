@@ -1459,8 +1459,7 @@ def make_webhook(request: HttpRequest, payload: WebhookIn):
         except webhooks.Refused as e:
             raise HttpError(400, str(e)) from e
         events = list(dict.fromkeys(payload.events))
-        if not events:
-            raise HttpError(400, "Choose at least one event")
+        # None at all is fine: Alerts can send to one of its own accord (decision 0214).
         if any(e not in EVENTS for e in events):
             raise HttpError(400, "Unknown event")
         secret = Webhook.new_secret()

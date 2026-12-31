@@ -1,0 +1,173 @@
+"""What a message about alerts says, as an email, for Slack and for a webhook. See docs/decisions/0214.
+
+Nothing here reads or writes anything."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from uuid import UUID
+
+from sites.models import Site
+
+from .models import Alert, Destination, Untold
+
+# More than this and the rest are counted. All of them are in the app.
+LISTED = 20
+LEVELS = dict(Alert.Severity.choices)
+OVER = "Over"
+_ORDER = {Alert.Severity.LOOK: 0, Alert.Severity.WATCH: 1, Alert.Severity.GOOD: 2}
+
+
+@dataclass(frozen=True)
+class Line:
+    """One alert, or the end of one."""
+
+    label: str
+    title: str
+    what: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Part:
+    heading: str
+    lines: list[Line]
+
+
+@dataclass(frozen=True)
+class Message:
+    subject: str
+    parts: list[Part]
+    # Why it came, and how to stop it.
+    footer: str
+    stop_url: str
+    intro: str = ""
+    more: int = 0
+    more_url: str = ""
+    body: dict = field(default_factory=dict)
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def alerts_url(base: str, site_id: UUID, more: str = "") -> str:
+    return f"{base}/sites/{site_id}/alerts{more}"
+
+
+def footer(to: Destination, site: Site) -> str:
+    whose = f"alerts for {site.name}" if to.site_id else "alerts for all sites"
+    return f"OpenOptimize sends {one_line(whose)} here. To stop or change this, open Where alerts go:"
+
+
+def stop_url(base: str, site: Site) -> str:
+    return alerts_url(base, site.id, "?tab=settings#where")
+
+
+def news(to: Destination, rows: list[Untold], base: str) -> Message:
+    """One message for them all, by site, with the most serious first and those over last."""
+    S = Untold.News
+    order = sorted(
+        rows,
+        key=lambda r: (r.news == S.OVER, _ORDER.get(r.alert.severity, 9), r.alert.created, str(r.alert_id)),
+    )
+    new = [r for r in order if r.news == S.NEW]
+    sites = {r.alert.site_id: r.alert.site for r in order}
+    where = next(iter(sites.values())).name if len(sites) == 1 else f"{len(sites)} sites"
+    if len(order) == 1:
+        first = order[0]
+        said = first.alert.title if new else f"Over: {first.alert.title}"
+    elif new:
+        said = f"{len(new)} new alert{'' if len(new) == 1 else 's'}"
+    else:
+        said = f"{len(order)} alerts are over"
+    kept = order[:LISTED]
+    parts = []
+    for site in sorted(sites.values(), key=lambda s: (s.name.lower(), str(s.id))):
+        lines = [_line(r, base) for r in kept if r.alert.site_id == site.id]
+        if lines:
+            parts.append(Part(one_line(site.name), lines))
+    only = next(iter(sites.values()))
+    return Message(
+        subject=one_line(f"{said}: {where}"),
+        parts=parts,
+        footer=footer(to, only),
+        stop_url=stop_url(base, only),
+        more=len(order) - len(kept),
+        more_url=alerts_url(base, only.id) if len(sites) == 1 else f"{base}/alerts",
+        body={"alerts": [_body(r, base) for r in order]},
+    )
+
+
+def test(to: Destination, site: Site, base: str) -> Message:
+    whose = site.name if to.site_id else "all sites"
+    return Message(
+        subject=one_line(f"Test: alerts for {whose}"),
+        parts=[],
+        footer=footer(to, site),
+        stop_url=stop_url(base, site),
+        intro=one_line(f"This is a test. Alerts for {whose} will come here."),
+        body={"test": True, "alerts": []},
+    )
+
+
+def _line(row: Untold, base: str) -> Line:
+    alert = row.alert
+    over = row.news == Untold.News.OVER
+    return Line(
+        label=OVER if over else LEVELS.get(alert.severity, ""),
+        title=one_line(alert.title),
+        what="" if over else one_line(alert.what),
+        url=alerts_url(base, alert.site_id, f"?open={alert.id}{'&status=resolved' if over else ''}"),
+    )
+
+
+def _body(row: Untold, base: str) -> dict:
+    alert = row.alert
+    return {
+        "id": str(alert.id),
+        "news": row.news,
+        "site": {"id": str(alert.site_id), "name": alert.site.name, "address": alert.site.home},
+        "check": alert.check_name,
+        "severity": alert.severity,
+        "title": alert.title,
+        "what": alert.what,
+        "figures": alert.figures,
+        "began": str(alert.began) if alert.began else None,
+        "day": str(alert.day) if alert.day else None,
+        "url": _line(row, base).url,
+    }
+
+
+def as_email(message: Message) -> str:
+    blocks = [message.intro] if message.intro else []
+    for part in message.parts:
+        blocks.append(f"{part.heading}\n{'-' * min(len(part.heading), 60)}")
+        for line in part.lines:
+            blocks.append("\n".join(x for x in (f"{line.label}: {line.title}", line.what, line.url) if x))
+    if message.more:
+        blocks.append(f"And {message.more} more:\n{message.more_url}")
+    blocks.append(f"-- \n{message.footer}\n{message.stop_url}")
+    return "\n\n".join(blocks) + "\n"
+
+
+def plain(text: str) -> str:
+    """Text Slack shows as it is: these three are all it asks to have escaped, and without them no one's
+    search can call a channel or make a link."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def as_slack(message: Message) -> dict:
+    blocks = [f"*{plain(message.subject)}*"]
+    if message.intro:
+        blocks.append(plain(message.intro))
+    for part in message.parts:
+        if len(message.parts) > 1:
+            blocks.append(f"*{plain(part.heading)}*")
+        for line in part.lines:
+            head = f"{plain(line.label)}: <{line.url}|{plain(line.title)}>"
+            blocks.append(f"{head}\n{plain(line.what)}" if line.what else head)
+    if message.more:
+        blocks.append(f"<{message.more_url}|And {message.more} more>")
+    blocks.append(f"{plain(message.footer)} <{message.stop_url}|settings>")
+    return {"text": "\n\n".join(blocks)}

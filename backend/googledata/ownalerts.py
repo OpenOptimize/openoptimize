@@ -13,6 +13,7 @@ from datetime import date
 from typing import Literal, Self
 from uuid import UUID
 
+from django.utils import timezone
 from ninja import Field, Schema
 from pydantic import ValidationError, model_validator
 
@@ -437,15 +438,25 @@ def save(
     own.name, own.severity, own.on = name.strip(), severity, on
     own.save()
     runs.anew(workspace, site_id, NAME)
+    _end(workspace, site_id, own.id, but=subject(own) if on else "")
     return own
 
 
 def remove(workspace: Workspace, site_id: UUID, own_id: UUID) -> None:
-    """Its open alert ends with the run this queues."""
     if not runs.hold_site(workspace.id, site_id):
         raise Gone
     _held(workspace, site_id, own_id).delete()
     runs.anew(workspace, site_id, NAME)
+    _end(workspace, site_id, own_id)
+
+
+def _end(workspace: Workspace, site_id: UUID, own_id: UUID, but: str = "") -> None:
+    """End its alerts for a rule that is no more. Here and not in the next run, which would take it for
+    the problem being over, and tell people so. The caller holds the check's row."""
+    here = runs.live(workspace, site_id, NAME).filter(subject__startswith=f"{own_id}.").exclude(subject=but)
+    for alert in here.select_for_update().order_by("id"):
+        runs.end(alert, timezone.now())
+        alert.save()
 
 
 def _held(workspace: Workspace, site_id: UUID, own_id: UUID) -> OwnAlert:

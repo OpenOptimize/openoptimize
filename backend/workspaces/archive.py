@@ -29,7 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
-from alerts.models import Alert, OwnAlert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Untold
 from briefs.models import (
     Brief,
     BriefTag,
@@ -178,6 +178,8 @@ LEFT_OUT: dict[type[models.Model], str] = {
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
     ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
     Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
+    Destination: "Where alerts go holds Slack addresses. Set them up again where you take the data.",
+    Untold: "News of alerts still to be sent goes with where it was to be sent.",
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
     ConnectAttempt: "Someone part way through connecting Google. It works only in their browser.",
     OrganisationConnection: "A Google connection is a credential. Connect again where you take the data.",
@@ -781,6 +783,6 @@ guests.json        Which guests each brief is assigned to.
 manifest.json      When this was made and how many of each there are.
 
 Not included: passwords (your websites' included), sign-in sessions, access tokens, webhooks and their
-secrets, share link and invite tokens, reset links, the work queue, and the
+secrets, where alerts are sent, share link and invite tokens, reset links, the work queue, and the
 install's search provider keys.
 """

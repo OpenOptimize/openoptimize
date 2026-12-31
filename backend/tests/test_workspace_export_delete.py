@@ -31,7 +31,7 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
-from alerts.models import Alert, OwnAlert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Untold
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -361,6 +361,12 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         brief_id=brief.id,
         payload={"id": str(brief.id)},
     )
+    slack = Destination(workspace=workspace, site=site, kind="slack", name=f"{tag} channel", by=author)
+    slack.seal(f"https://hooks.slack.com/services/T0/B0/{tag}secret")
+    slack.save()
+    Destination.objects.create(workspace=workspace, kind="webhook", webhook=webhook, by=author)
+    for alert in Alert.objects.filter(workspace=workspace):
+        Untold.objects.create(workspace=workspace, destination=slack, alert=alert, news="new")
     old = WorkspaceExport.objects.create(
         workspace=workspace, requested_by=author, status=WorkspaceExport.Status.FAILED
     )
