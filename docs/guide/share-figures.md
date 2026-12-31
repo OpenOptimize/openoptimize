@@ -1,6 +1,6 @@
 ---
 title: Share a site's figures
-description: Turn any chart into a picture for a slide, a document or a message.
+description: Turn any chart into a picture, and any list into a spreadsheet.
 ---
 
 ## Copy a chart as a picture
@@ -29,3 +29,24 @@ or one query.
 Your choices are kept in this browser for next time. The picture is made in your browser, and nothing is sent anywhere.
 
 Copying needs OpenOptimize to be on https or on your own computer. Anywhere else, use **Download**.
+
+## Export a list
+
+**Export** gives you a whole list as a file for a spreadsheet: every row that matches your search and filters, not only the page of them on screen.
+
+| List | Where to find it |
+| --- | --- |
+| Queries, pages, countries, devices and dates | **Export** on Search Console |
+| Every page of the site | The three dots on Pages |
+| Pages to optimize, and content ideas | **Export** on Opportunities |
+| Every query one page is found for | **Export** in the page's panel |
+
+- **Excel** has the list on one sheet, ready to sort and filter, and an **About** sheet with the site, the dates, your filters and anything that is missing.
+- **CSV** opens anywhere. The same details are under the rows, after an empty line.
+
+With a comparison on, each figure has a second column for the earlier dates. An empty cell means the figure isn't known. It never means 0.
+
+In a CSV, an apostrophe is put before text that starts like a formula, such as `=` or `-`, so that a spreadsheet can't run it.
+
+There is no export straight to Google Sheets. That would need more access to your Google account than OpenOptimize asks for. In Google
+Sheets, choose **File**, then **Import**, and pick the Excel file.

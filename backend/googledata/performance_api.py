@@ -408,7 +408,8 @@ def _export_table(request: HttpRequest, site_id: UUID, given: TableIn, as_: tabl
     sheet = tables.Sheet(
         TITLES[given.by],
         [first, *exports.figures(placed, compared)],
-        (cells(row) for row in found["rows"]),
+        # As on the screen: a split that isn't all in would pass for the whole of it.
+        (cells(row) for row in ([] if found["absent"] else found["rows"])),
         exports.facts(
             site,
             asked.periods,

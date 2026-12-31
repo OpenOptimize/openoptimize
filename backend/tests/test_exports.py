@@ -8,11 +8,14 @@ from xml.etree import ElementTree
 
 import pytest
 
+from accounts.models import Workspace
+from googledata import ideas
+from googledata.models import SearchPart
 from sharing import tables
 from sharing.tables import Column, Sheet
-from sites.models import DismissedIdea, Page
+from sites.models import DismissedIdea
 
-from .test_performance_screen import fake, site  # noqa: F401 - fixtures
+from .test_performance_screen import GUIDE, fake, own_page, site  # noqa: F401 - fixtures
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
@@ -39,7 +42,20 @@ def cells(file: bytes, sheet: int = 1) -> list[list[str]]:
 
 @pytest.mark.parametrize(
     "text",
-    ["=1+1", "+1", "-1", "@SUM(A1)", " =1+1", "\t=1", "\r=1", "\n=1", "\u200b=1", "\u00a0=1", "＝1+1", "\ttab"],
+    [
+        "=1+1",
+        "+1",
+        "-1",
+        "@SUM(A1)",
+        " =1+1",
+        "\t=1",
+        "\r=1",
+        "\n=1",
+        "\u200b=1",
+        "\u00a0=1",
+        "＝1+1",
+        "\ttab",
+    ],
 )
 def test_text_that_would_run_never_does(text):
     assert tables.safe(text) == f"'{text}"
@@ -87,8 +103,8 @@ def test_a_file_name_is_plain():
 # --- the tables ---------------------------------------------------------------------------
 
 
-def lines(client, site, path, **asked) -> list[str]:
-    said = client.get(f"/api/sites/{site}/{path}", asked)
+def lines(client, site_id, path, **asked) -> list[str]:
+    said = client.get(f"/api/sites/{site_id}/{path}", asked)
     assert said.status_code == 200, said.content
     return said.content.decode("utf-8-sig").splitlines()
 
@@ -119,6 +135,7 @@ def test_a_file_says_what_was_asked_and_what_is_missing(owner, site):  # noqa: F
 
 @pytest.mark.django_db(transaction=True)
 def test_figures_google_never_gave_are_not_0(owner, site):  # noqa: F811
+    SearchPart.objects.filter(kind__in=("own-query-split", "query-split")).delete()
     text = lines(owner, site, "performance.csv", by="queries", country="aus", device="mobile")
     assert text[1] == ""
     assert "That isn’t 0." in text[-1]
@@ -126,7 +143,7 @@ def test_figures_google_never_gave_are_not_0(owner, site):  # noqa: F811
 
 @pytest.mark.django_db(transaction=True)
 def test_every_list_of_the_site_can_be_exported(owner, site):  # noqa: F811
-    page = Page.objects.order_by("address").first()
+    page = own_page(site, GUIDE)
     heads = {
         "pages": "Title,Address,Target keyword",
         "opportunities": "Title,Address,Target keyword,Keyword position,Why,Potential clicks",
@@ -142,13 +159,9 @@ def test_every_list_of_the_site_can_be_exported(owner, site):  # noqa: F811
 @pytest.mark.django_db(transaction=True)
 def test_every_idea_is_in_the_file_not_only_a_page_of_them(owner, site, monkeypatch):  # noqa: F811
     monkeypatch.setattr("googledata.ideas_api.PAGE_SIZE", 1)
-    from googledata import ideas
-
     made = [ideas.Idea(f"idea {n}", 10 + n, 12.0, None) for n in range(3)]
     monkeypatch.setattr(ideas, "found", lambda *a: list(made))
-    DismissedIdea.objects.create(
-        workspace_id=Page.objects.first().workspace_id, site_id=site, keyword="idea 0"
-    )
+    DismissedIdea.objects.create(workspace=Workspace.objects.get(), site_id=site, keyword="idea 0")
     text = lines(owner, site, "ideas.csv")
     assert [row.split(",")[0] for row in text[1 : text.index("")]] == ["idea 2", "idea 1"]
     assert lines(owner, site, "ideas.csv", dismissed="true")[1].startswith("idea 0,")
