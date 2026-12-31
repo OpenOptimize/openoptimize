@@ -153,6 +153,10 @@ def test_a_key_is_checked_sealed_and_never_sent_back(owner, fake):
 
 
 def test_an_import_stores_every_list_and_says_nothing_about_the_key(owner, fake, caplog):
+    # The key travels in the address, which httpx logs at INFO unless it is held back.
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+    assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
+    caplog.set_level(logging.DEBUG)
     caplog.set_level(logging.DEBUG, logger="bing")
     caplog.set_level(logging.DEBUG, logger="briefs")
     site = connected(owner)
