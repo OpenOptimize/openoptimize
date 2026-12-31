@@ -634,6 +634,8 @@ export type HiddenSearches = {
   days_missing: number
   days_cut: number
   pages_days: number
+  counted: 'property' | 'page'
+  pages_why: string
   why: string
 }
 /** `filters` is as the address writes them. */

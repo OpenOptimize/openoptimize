@@ -10,7 +10,7 @@ type Of = 'clicks' | 'impressions'
 const hiddenOf = (amount: HiddenAmount, of: Of) => amount[`hidden_${of}`]
 /** Out of 100, or null when there is nothing for it to be a share of. */
 const share = (amount: HiddenAmount | null, of: Of) => (amount && amount[of] > 0 ? (hiddenOf(amount, of) / amount[of]) * 100 : null)
-const said = (n: number | null) => (n === null ? '–' : n > 0 && n < 1 ? 'under 1%' : `${Math.round(n)}%`)
+const said = (n: number | null) => (n === null ? '–' : n > 0 && n < 1 ? 'under 1%' : n < 100 && n > 99 ? 'over 99%' : `${Math.round(n)}%`)
 
 export function Hidden({ site, asked, show, fed }: { site: Site; asked: string; /** Goes up as an import brings days in. */ fed: number; show: (address: string) => void }) {
   const [of, setOf] = useState<Of>('clicks')
@@ -28,20 +28,20 @@ export function Hidden({ site, asked, show, fed }: { site: Site; asked: string; 
       <span role="group" aria-label="Figure" className="seg">{(['clicks', 'impressions'] as const).map((m) => <button key={m} aria-pressed={of === m} className="max-sm:h-9!" onClick={() => setOf(m)}>{MEASURES[m]}</button>)}</span>
       {error ? <div className="flex items-center gap-3"><span>{error.message}</span><button className="btn" onClick={() => void reload()}>Try again</button></div>
         : !data ? <p className="text-muted-foreground">Loading…</p>
-          : !now ? <p>{data.why}</p>
+          : !now ? <p className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>{data.why}</p>
             : (
               <div className={`grid gap-4 @min-[900px]:grid-cols-2 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
                 <section aria-label="Hidden searches" className="min-w-0 rounded-[12px] border p-4">
                   <h3 className="font-semibold">Hidden searches</h3>
                   <p className="mt-1 text-[12.5px] text-muted-foreground">Google counts rare searches in the totals but doesn’t name them, to protect people’s privacy.</p>
                   <p className="mt-3"><b className="text-[22px] font-semibold tabular-nums">{said(part)}</b> <span className="text-muted-foreground">of {things}, {count(hiddenOf(now, of))} of {count(now[of])}{before !== null && `. It was ${said(before)} before`}</span></p>
-                  {part !== null && <p className="mb-3 mt-1 text-[12.5px] text-muted-foreground">Lists of queries and filters on them cover the other {part > 0 && part < 1 ? 'more than 99%' : `${100 - Math.round(part)}%`}.</p>}
-                  <Lines of="ctr" label={`Share of ${things} hidden`} days={data.points} format={said} lines={[{ name: 'Hidden', color: 'var(--brand)', values: data.points.map((p) => share(p.now, of)) }]} />
+                  {part !== null && <p className="mb-3 mt-1 text-[12.5px] text-muted-foreground">Lists of queries and filters on them cover the other {part < 1 || part > 99 ? said(100 - part) : `${100 - Math.round(part)}%`}.{data.counted === 'page' && ' Counted by page, so a search that showed two pages counts for each.'}</p>}
+                  <Lines of="ctr" label={`Share of ${things} hidden`} days={data.points} format={said} gap={(n) => (data.points[n]?.now ? `No ${things}` : '')} lines={[{ name: 'Hidden', color: 'var(--brand)', values: data.points.map((p) => share(p.now, of)) }]} />
                   {out.length > 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">Measured on {data.days} of {plural(data.days_asked, 'day')}. Left out: {out.join(' and ')}.</p>}
                 </section>
                 <section aria-label="Pages with the most hidden" className="min-w-0 rounded-[12px] border p-4">
                   <h3 className="font-semibold">Pages with the most hidden</h3>
-                  {data.pages.length === 0 ? <p className="mt-3 text-muted-foreground">{data.pages_days ? `No page has hidden ${things}.` : 'No day of these has both figures for pages.'}</p> : (
+                  {data.pages.length === 0 ? <p className="mt-3 text-muted-foreground">{data.pages_days ? `No page has hidden ${things}.` : data.pages_why}</p> : (
                     <>
                       <div className="mt-2 max-h-[420px] overflow-y-auto">
                         <table className="ev-table table-fixed">

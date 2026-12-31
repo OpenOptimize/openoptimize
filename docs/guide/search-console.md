@@ -262,11 +262,12 @@ Google counts rare searches in your totals but doesn't name them. To see how man
 
 - **The share** is the part of your clicks or impressions with no search named. At 40%, lists of queries and filters on queries
   cover the other 60%. The higher it is, the less those lists say about the site as a whole. Totals and page figures aren't affected.
-- **The chart** shows the share over time. It breaks on days that can't be measured, because a part isn't imported or Google gave only the
-  top rows. Those are counted under the chart and never as hidden.
-- **Pages with the most hidden** are the ones whose lists of queries leave out the most. Select one to open it.
+- **The chart** shows the share over time. It breaks on days with no clicks to share, and on days that can't be measured because a part isn't imported or Google
+  gave only the top rows. Those last are counted under the chart and never as hidden.
+- **Pages with the most hidden** are the ones whose lists of queries leave out the most. Select one to find it in the list of pages.
 
-Clear any country, device or filter on queries first. Google leaves hidden searches out of the total when you choose one.
+Clear any filter on queries first, because it only finds searches Google names. With a country or a device chosen, there is no answer for single
+pages: Google leaves hidden searches out of those figures.
 
 ## Stop importing, or delete the history
 
