@@ -15,9 +15,11 @@ later could mislead. Opportunities and Content ideas couldn't be exported at all
 - **Every row that matches**, in the order on screen. There is no limit. Excel holds 1,048,576 rows on a sheet, so more go on another.
 - **In a CSV, the details come after the rows**, below an empty line. Above them, the first line would no longer be the heading, which is what other programs
   read. A program that can't take the extra lines should use the API.
-- **An unknown figure is an empty cell**, never 0. A split Google hasn't given has no rows, and says so.
+- **An unknown figure is an empty cell**, never 0. A split Google hasn't given has no rows, and says so. The notes are of the list itself, which can
+  lack days that the site's totals have.
 - **Text can't run.** In a CSV, an apostrophe goes before text that starts with `=`, `+`, `-` or `@`, in full width too, and whatever spaces, tabs or
-  unseen letters come first. Text with a comma, a semicolon, a tab or a line break is quoted, so no part of it starts a cell of its own. This follows
+  unseen letters come first. The same goes after a semicolon, a tab or a line break inside a text: where a
+  spreadsheet parts cells there, quotes don't always hold the text together. This follows
   [OWASP's advice](https://owasp.org/www-community/attacks/CSV_Injection). In Excel, text is stored as text, which is never run.
 - **[XlsxWriter](https://github.com/jmcnamara/XlsxWriter) writes the Excel files.** It is BSD-2-Clause and needs nothing else. It writes a row at a time, so a
   long list needs little memory.

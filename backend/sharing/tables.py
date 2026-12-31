@@ -24,6 +24,8 @@ Format = Literal["csv", "xlsx"]
 _RUN = ("=", "+", "-", "@", "＝", "＋", "－", "＠")
 # What a spreadsheet may drop before it looks at how a cell starts.
 _SKIPPED = ("Cc", "Cf", "Zs", "Zl", "Zp")
+# Where some spreadsheets part cells, whatever the quotes around the text say.
+_PARTS = re.compile(r"([;\t\r\n]+)")
 # Excel's own limits. A sheet's first row is its heading.
 ROWS_MAX = 1_048_575
 CELL_MAX = 32_767
@@ -55,8 +57,19 @@ class Sheet:
 
 
 def safe(text: str) -> str:
-    """Text that a spreadsheet will show and never run."""
+    """Text that a spreadsheet will show and never run. In much of the world a spreadsheet parts a CSV
+    at `;`, and then heeds quotes only where a line or a `;` comes just before them. So each piece of the
+    text is made safe as if it had a cell of its own."""
+    first, *rest = _PARTS.split(text)
+    # A quote right after a `;` opens a text, and the one it is doubled with closes it again.
+    rest = [part if n % 2 == 0 else _still(part, '"') for n, part in enumerate(rest)]
+    return _still(first + "".join(rest))
+
+
+def _still(text: str, passed: str = "") -> str:
     for n, letter in enumerate(text):
+        if letter in passed:
+            continue
         if letter in _RUN:
             return f"'{text}"
         if unicodedata.category(letter) not in _SKIPPED:
@@ -92,7 +105,6 @@ def _cell(value: Any) -> str:
         return ""
     if isinstance(value, str):
         text = safe(value)
-        # Quoted for `;` too: where that parts cells, the rest of the text would start one of its own.
         return '"' + text.replace('"', '""') + '"' if re.search(r'[",;\t\r\n]', text) else text
     if isinstance(value, datetime):
         value = value.date()

@@ -60,6 +60,7 @@ BY_PAGE = (
     "in Search Console’s own chart."
 )
 RARE = "Google leaves rare searches out, so these rows add up to less than the site’s total."
+SOME = "Google leaves some figures out of this list, so it can add up to less than the site’s total."
 AI = "These figures are part of the overall ones for this kind of search. Never add the two up."
 ABSENT = "Google hasn’t given these figures, or they aren’t in yet. That isn’t 0."
 ESTIMATE = (
@@ -123,8 +124,9 @@ def _filter(f: Any, name: str) -> str:
     )
 
 
-def left_out(search: dict | None) -> list[str]:
-    """What a screen says above its figures when some are missing."""
+def left_out(search: dict | None, listed: dict | None = None) -> list[str]:
+    """What a screen says above its figures when some are missing. `listed` is a list from
+    `performance.table`, which can lack days that the site's totals have."""
     if search is None:
         return []
     if search["state"] == "connect":
@@ -136,7 +138,11 @@ def left_out(search: dict | None) -> list[str]:
         said.append(search["problem"])
     if search["importing"]:
         said.append("Figures were still being imported, so they can be too low.")
-    if missing := search["missing"]:
+    missing, partial = search["missing"], search["partial"]
+    if listed is not None:
+        days, partial = listed["missing"], listed["partial"]
+        missing = {"first": days[0], "last": days[-1], "days": len(days)} if days else None
+    if missing:
         first, last, count = missing["first"], missing["last"], missing["days"]
         if count == 1:
             said.append(f"{day(first)} is missing, so figures can be too low.")
@@ -144,6 +150,6 @@ def left_out(search: dict | None) -> list[str]:
             said.append(
                 f"{count} days between {day(first)} and {day(last)} are missing, so figures can be too low."
             )
-    elif search["partial"]:
-        said.append("Google left some pages out, so figures can be too low.")
+    elif partial:
+        said.append(SOME if listed else "Google left some pages out, so figures can be too low.")
     return said

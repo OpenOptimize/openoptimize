@@ -438,9 +438,9 @@ def _narrowed_by(given: TableIn, even: bool) -> list[tuple[str, str]]:
 def _notes(by: str, source: Source, found: dict, search: dict) -> list[str]:
     if found["absent"]:
         return [exports.ABSENT]
-    said = exports.left_out(search)
+    said = exports.left_out(search, found)
     if by == "queries":
-        said.append(exports.RARE)
+        said = [note for note in said if note != exports.SOME] + [exports.RARE]
     if found["counted"]:
         said.append(exports.BY_PAGE if found["counted"] == Counted.PAGE else exports.BY_PROPERTY)
     if source.endswith("-ai"):

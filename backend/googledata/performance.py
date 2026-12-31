@@ -33,7 +33,7 @@ PAGES_SHOWN = 10
 EVERY = 10**9
 # A split Google refuses reads as one that isn't there, and never as nought.
 NOT_GIVEN = {"partial": True, "absent": True}
-NO_ROWS = {"rows": [], "total": 0, "clicks": 0, "counted": "", **NOT_GIVEN}
+NO_ROWS = {"rows": [], "total": 0, "clicks": 0, "counted": "", "missing": [], **NOT_GIVEN}
 
 
 @dataclass(frozen=True)
@@ -257,6 +257,7 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
         "counted": said["counted"],
         "absent": _absent(said),
         "partial": said["partial"],
+        "missing": sorted(_missing(said)),
     }
 
 
@@ -289,6 +290,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         "counted": said["counted"],
         "absent": _absent(said),
         "partial": said["partial"],
+        "missing": sorted(_missing(said)),
     }
 
 

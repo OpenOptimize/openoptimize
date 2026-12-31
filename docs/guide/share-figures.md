@@ -44,9 +44,9 @@ Copying needs OpenOptimize to be on https or on your own computer. Anywhere else
 - **Excel** has the list on one sheet, ready to sort and filter, and an **About** sheet with the site, the dates, your filters and anything that is missing.
 - **CSV** opens anywhere. The same details are under the rows, after an empty line.
 
-With a comparison on, each figure has a second column for the earlier dates. An empty cell means the figure isn't known. It never means 0.
+With a comparison on, clicks, impressions, CTR and position have a second column for the earlier dates. The queries of a single page come without one. An empty cell means the figure isn't known. It never means 0.
 
-In a CSV, an apostrophe is put before text that starts like a formula, such as `=` or `-`, so that a spreadsheet can't run it.
+In a CSV, an apostrophe is put before text that starts like a formula, such as `=` or `-`, and after a semicolon inside a text when that comes next. A spreadsheet can't run it then.
 
 There is no export straight to Google Sheets. That would need more access to your Google account than OpenOptimize asks for. In Google
 Sheets, choose **File**, then **Import**, and pick the Excel file.
