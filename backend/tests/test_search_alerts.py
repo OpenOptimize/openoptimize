@@ -453,6 +453,38 @@ def test_a_page_that_is_only_months_old_can_lose_clicks(make):
     assert len(made.look("pages-losing")) == 1
 
 
+def test_a_page_back_from_one_good_month_is_not_losing(make):
+    made = make(200)
+    made.page("spike", lambda n: (9, 100) if 28 <= n < 56 else (4, 100))
+    assert made.look("pages-losing") == []
+
+
+def test_a_page_a_little_under_last_years_low_season_is_not_losing(make):
+    # Its best was five months ago, which Google no longer has for last year.
+    made = make(420)
+    made.page("season", lambda n: (3, 100) if n < 28 else (4, 100) if n >= 364 else (n // 28 * 7, 300))
+    assert made.look("pages-losing") == []
+
+
+def test_a_page_that_is_back_is_not_losing_for_the_weeks_it_was_away(make):
+    made = make(140)
+    made.page("guide", lambda n: (0, 0) if 8 <= n < 22 else (10, 100))
+    look_each_day(made, 15, 9, 4, 0)
+    (gone,) = Alert.objects.filter(check_name__contains="pages")
+    assert (gone.check_name, gone.status) == ("search.pages-gone", "resolved")
+
+
+def test_a_run_of_short_days_now_is_not_how_the_site_is_counted(make):
+    made = make(130)
+    made.page("guide", since(9, (1, 10), (10, 100)))
+    SearchDay.objects.filter(day__gt=TODAY - 9 * DAY).update(short=1)
+    with pytest.raises(CannotSay):
+        made.look("clicks-fell")
+    # It was so before as well, now and then: then it is.
+    SearchDay.objects.filter(day__in=[TODAY - n * DAY for n in range(30, 118, 7)]).update(short=1)
+    assert len(made.look("clicks-fell")) == 1
+
+
 def test_a_page_that_fades_and_then_vanishes_keeps_its_alert(make):
     made = make(120)
     # Too few in the last weeks to be said to have stopped appearing.
@@ -508,7 +540,7 @@ def test_a_chart_leaves_out_days_that_are_not_known(make):
         (found,) = made.look(name)
         points = {p.day: p.value for p in found.series}
         assert points[TODAY - 60 * DAY] is None and points[TODAY - 85 * DAY] is None
-        assert points[TODAY - 50 * DAY] == 2 if name == "pages-rising" else 100
+        assert points[TODAY - 50 * DAY] == (2 if name == "pages-rising" else 100)
 
 
 def test_a_search_that_vanished_stays_lost_for_eight_weeks_with_its_old_figures(make):
@@ -545,8 +577,6 @@ def test_a_day_cut_short_is_not_compared(make):
 def test_no_new_figures_is_said_though_imports_finish(make, monkeypatch):
     made = make(1)
     monkeypatch.setattr(upkeep, "warnings", lambda *_: {made.prop.id: upkeep.BEHIND.format(day="1 June")})
-    monkeypatch.setattr(upkeep, "behind", lambda *_: True)
-    Property.objects.update(status="done")
     assert made.look("imports")[0].title == "No new figures from Google"
 
 
