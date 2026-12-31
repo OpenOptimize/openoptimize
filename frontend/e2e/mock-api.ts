@@ -403,6 +403,9 @@ export class MockApi {
   /** Every alert there is, what was asked of them, and what was done with them. */
   alerts: AlertRow[] = []
   alertsAsked: Record<string, string>[] = []
+  /** So many on a page of the list, and what marking is refused with. */
+  alertsPage = 50
+  alertsRefused = ''
   alertsMarked: { alerts: string[]; status: AlertStatus; until?: string }[] = []
   alertChecks: AlertCheck[] = []
   alertChecksSent: { name: string; on: boolean; limits: Record<string, number> }[] = []
@@ -874,8 +877,9 @@ export class MockApi {
     }
     if (method === 'POST' && path === '/alerts/mark') {
       const said = route.request().postDataJSON() as MockApi['alertsMarked'][number]
+      if (this.alertsRefused) return json({ detail: this.alertsRefused }, 500)
       this.alertsMarked.push(said)
-      for (const a of this.alerts) if (said.alerts.includes(a.id)) Object.assign(a, { status: said.status, snoozed_until: said.until ?? null, changed_by: 'Sam' })
+      for (const a of this.alerts) if (said.alerts.includes(a.id)) Object.assign(a, { status: said.status, snoozed_until: said.until ?? null, changed_by: said.status === 'open' ? '' : 'Sam', changed: new Date().toISOString() })
       return json({ changed: said.alerts.length })
     }
     if (method === 'GET' && path === '/alerts') {
@@ -883,11 +887,14 @@ export class MockApi {
       this.alertsAsked.push(asked)
       const of = this.alerts.filter((a) => !asked.site || a.site === asked.site)
       const rows = of.filter((a) => a.status === asked.status && (!asked.severity || a.severity === asked.severity) && (!asked.check || a.check === asked.check))
+      const size = this.alertsPage
+      const at = Math.min(Number(asked.page ?? 1), Math.max(1, Math.ceil(rows.length / size)))
+      const named = new Set(of.map((a) => a.check))
       const n = (status: AlertStatus) => of.filter((a) => a.status === status).length
       return json({
-        rows, total: rows.length, page: 1, page_size: 50, counts: { open: n('open'), resolved: n('resolved'), dismissed: n('dismissed'), snoozed: n('snoozed') },
-        checks: Object.fromEntries(this.alertChecks.map((c) => [c.name, c.title])), checked: asked.site && this.alertChecks.length ? day(0) : null,
-        waiting: asked.site ? this.alertChecks.filter((c) => c.on && c.unsure).map((c) => ({ title: c.title, why: c.unsure })) : [],
+        rows: rows.slice((at - 1) * size, at * size), total: rows.length, page: at, page_size: size, counts: { open: n('open'), resolved: n('resolved'), dismissed: n('dismissed'), snoozed: n('snoozed') },
+        checks: Object.fromEntries(this.alertChecks.filter((c) => named.has(c.name)).map((c) => [c.name, c.title])), checked: asked.site && this.alertChecks.length ? day(0) : null,
+        waiting: this.alertChecks.filter((c) => c.on && c.unsure).map((c) => ({ site: asked.site ?? this.sites[0]!.id, title: c.title, why: c.unsure })),
       })
     }
     if (method === 'GET' && path.startsWith('/alerts/')) {

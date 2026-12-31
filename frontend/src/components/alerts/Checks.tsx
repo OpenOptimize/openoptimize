@@ -41,13 +41,13 @@ function CheckRow({ site, check, marked, saved }: { site: Site; check: AlertChec
   const [limits, setLimits] = useState(() => typed(check))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const send = async (on: boolean, next: Record<string, string>) => {
+  const send = async (on: boolean, next: Record<string, string>, keep = false) => {
     setBusy(true)
     setProblem('')
     try {
       const said = await api.put<AlertCheck>(`/sites/${site.id}/alerts/checks/${check.name}`, { on, limits: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Number(v)])) })
       saved(said)
-      setLimits(typed(said))
+      if (!keep) setLimits(typed(said))
       void loadCounts()
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
@@ -66,7 +66,7 @@ function CheckRow({ site, check, marked, saved }: { site: Site; check: AlertChec
           {check.unsure && <p className="mt-1 text-[12.5px]"><span className="font-medium">Waiting.</span> {check.unsure}</p>}
         </div>
         {/* What was typed but not saved stays typed: the switch sends only what is stored. */}
-        <button type="button" role="switch" aria-checked={check.on} aria-labelledby={title} disabled={busy} className="toggle mt-0.5" onClick={() => void send(!check.on, typed(check))} />
+        <button type="button" role="switch" aria-checked={check.on} aria-labelledby={title} disabled={busy} className="toggle mt-0.5" onClick={() => void send(!check.on, typed(check), true)} />
       </div>
       {check.on && check.limits.length > 0 && (
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">

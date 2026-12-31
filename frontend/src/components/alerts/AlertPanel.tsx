@@ -14,9 +14,10 @@ import { AlertChart } from './Chart'
 
 const FIRST = 10
 
-export function AlertPanel({ id, sites, one, changed, over, busy, mark, close }: { id: string; sites: Site[]; one: boolean; changed: number; over: boolean; busy: boolean; mark: Mark; close: () => void }) {
+export function AlertPanel({ id, sites, one, changed, over, busy, problem, mark, close }: { id: string; sites: Site[]; one: boolean; changed: number; over: boolean; busy: boolean; /** Why marking it failed, for when this covers the list. */ problem: string; mark: Mark; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
-  useEffect(() => closer.current?.focus({ preventScroll: true }), [id])
+  // Also after marking it, which takes away the button that was used.
+  useEffect(() => closer.current?.focus({ preventScroll: true }), [id, changed])
   const { data, error, fresh, reload } = useLoad(() => api.get<AlertDetail>(`/alerts/${id}`), [id, changed])
   const alert = data?.id === id ? data : null
   const site = sites.find((s) => s.id === alert?.site)
@@ -40,6 +41,7 @@ export function AlertPanel({ id, sites, one, changed, over, busy, mark, close }:
           {!alert && !error && <p className="text-muted-foreground">Loading…</p>}
           {alert && !error && (
             <>
+              {over && problem && <Notice tone="over">{problem}</Notice>}
               <div className="flex flex-wrap gap-2"><Actions status={alert.status} over={alert.over} busy={busy} mark={mark} /></div>
               <div className="space-y-2">
                 <p className="wrap-anywhere">{alert.what} <About alert={alert} /></p>
@@ -77,6 +79,9 @@ function About({ alert }: { alert: AlertDetail }) {
   )
 }
 
+/** As it is stored, which is what Pages looks in. */
+const pathOf = (address: string) => (URL.canParse(address) ? new URL(address).pathname : address)
+
 const HEADS: Record<AlertItem['kind'], string> = { page: 'Pages', search: 'Searches', other: 'Behind it' }
 
 function Behind({ alert, site }: { alert: AlertDetail; site: Site | undefined }) {
@@ -93,7 +98,7 @@ function Behind({ alert, site }: { alert: AlertDetail; site: Site | undefined })
       <ul className="divide-y">
         {shown.map((item) => {
           const { address, title } = named(item)
-          const to = item.page ? `/sites/${alert.site}/pages?${new URLSearchParams({ q: address, open: item.page.id })}`
+          const to = item.page ? `/sites/${alert.site}/pages?${new URLSearchParams({ q: pathOf(item.name), open: item.page.id })}`
             : item.kind === 'search' ? `/sites/${alert.site}/search-console?${new URLSearchParams({ q: item.name, open: item.name })}` : ''
           const look = 'line-clamp-2 wrap-anywhere font-medium'
           return (

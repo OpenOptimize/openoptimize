@@ -11,12 +11,12 @@ export const day = (n: number) => new Date(Date.UTC(2026, 10, 30) - n * DAY).toI
 export const alert = (n: number, more: Partial<AlertRow> = {}): AlertRow => ({
   id: `a0000000-0000-4000-8000-00000000000${n}`, site: 's1', check: 'search.pages-losing', severity: 'look', status: 'open', title: `${n + 1} pages losing clicks`,
   what: 'Fewer clicks in the 28 days to 30 November 2026 than in the best 28 days of the 24 weeks before, by more than the time of year explains.',
-  figure: { name: 'Clicks', now: 120, before: 410, unit: '' }, began: day(9), since: day(0), day: day(0), created: WHEN, changed: WHEN, changed_by: '', snoozed_until: null, over: false, returned: 0, names: [1, 2, 3].map((n) => `https://www.example.com/guides/gutter-guide-${n}/`), items_total: 14, ...more,
+  figure: { name: 'Clicks', now: 120, before: 410, unit: '' }, began: day(9), since: day(0), day: day(0), created: WHEN, changed: WHEN, changed_by: '', snoozed_until: null, over: false, returned: 0, names: [1, 2, 3].map((n) => `https://www.example.com/guides/gutter-guide-${n}/`), kind: 'page', items_total: 14, ...more,
 })
 export const ROWS: AlertRow[] = [
   alert(1, { check: 'search.clicks-fell', title: 'Clicks fell 34%', what: 'Clicks from 24 November 2026 to 30 November 2026: 812. A usual week before that had 1,230.', figure: { name: 'Clicks in a week', now: 812, before: 1230, unit: '' } }),
   alert(2),
-  alert(3, { severity: 'watch', check: 'search.searches-lost', title: '2 searches left the top 10', names: ['gutter guard cost', 'how to clean a very high gutter without going up a ladder'], items_total: 2, began: day(3), since: day(3), what: 'Average position in the 14 days to 30 November 2026, against the 28 days before they left.', figure: { name: 'Searches', now: 2, before: null, unit: '' } }),
+  alert(3, { severity: 'watch', check: 'search.searches-lost', title: '2 searches left the top 10', kind: 'search', names: ['gutter: guard cost', 'how to clean a very high gutter without going up a ladder'], items_total: 2, began: day(3), since: day(3), what: 'Average position in the 14 days to 30 November 2026, against the 28 days before they left.', figure: { name: 'Searches', now: 2, before: null, unit: '' } }),
   alert(4, { severity: 'good', check: 'search.pages-rising', title: '1 page rising fast', names: ['https://www.example.com/guides/gutter-guide-1/'], items_total: 1, what: 'More clicks in the 14 days to 30 November 2026 than in either 14 days before.', figure: { name: 'Clicks', now: 96, before: 31, unit: '' } }),
   alert(5, { status: 'dismissed', title: '1 page losing clicks', changed_by: 'Sam' }),
 ]

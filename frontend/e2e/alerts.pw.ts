@@ -158,3 +158,56 @@ test('a member has no Alerts', async ({ page, api }) => {
   await expect(page.getByRole('heading', { name: 'Only owners and admins can see Alerts' })).toBeVisible()
   await expect(page.getByRole('link', { name: /^Alerts/ })).toHaveCount(0)
 })
+
+test('a search is named whole, and what stopped is explained in the list', async ({ page, api }) => {
+  api.alerts[3] = { ...api.alerts[3]!, title: 'Figures stopped coming in', severity: 'look', kind: 'other', names: ['https://www.example.com/'], what: 'Sign in to Google again.' }
+  await open(page)
+  await expect(row(page, '2 searches left')).toContainText('gutter: guard cost')
+  await expect(row(page, 'Figures stopped')).toContainText('Sign in to Google again.')
+})
+
+test('another page of the list starts with nothing selected', async ({ page, api }) => {
+  api.alertsPage = 2
+  await open(page)
+  await page.getByRole('checkbox', { name: 'Select Clicks fell 34%' }).check()
+  await expect(page.getByText('1 selected')).toBeVisible()
+  await page.getByRole('button', { name: /next/i }).click()
+  await expect(row(page, '1 page rising fast')).toBeVisible()
+  await expect(page.getByText('1 selected')).toHaveCount(0)
+})
+
+test('the keyboard still has somewhere to be after an alert is dealt with', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await row(page, 'Clicks fell 34%').click()
+  await panel(page).getByRole('button', { name: 'Dismiss' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Close' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: 'Alerts' })).toBeFocused()
+})
+
+test('on a phone, a refusal is shown where the button is', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  api.alertsRefused = 'The server is busy.'
+  await open(page)
+  await row(page, 'Clicks fell 34%').click()
+  await panel(page).getByRole('button', { name: 'Resolve' }).click()
+  await expect(panel(page).getByText('The server is busy.')).toBeVisible()
+})
+
+test('turning a check off keeps what was typed and not saved', async ({ page }) => {
+  await open(page, '?tab=settings')
+  await page.getByLabel('Fewest clicks lost in a week').fill('33')
+  const fell = page.getByRole('switch', { name: 'Clicks fell' })
+  await fell.click()
+  await expect(fell).not.toBeChecked()
+  await fell.click()
+  await expect(page.getByLabel('Fewest clicks lost in a week')).toHaveValue('33')
+})
+
+test('a link to an alert still opens it when there is one site, and a bad filter is left out', async ({ page }) => {
+  await page.goto(`/alerts?open=a0000000-0000-4000-8000-000000000001&severity=nonsense&site=gone`)
+  await expect(page).toHaveURL(/\/sites\/s1\/alerts\?/)
+  await expect(panel(page)).toContainText('Clicks fell 34%')
+  await expect(row(page, 'Clicks fell 34%')).toBeVisible()
+})

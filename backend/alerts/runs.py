@@ -83,7 +83,7 @@ def _clear(workspace: Workspace, site_id: UUID, sources: Collection[str]) -> Non
     )
     rows = SiteCheck.objects.in_workspace(workspace).filter(site_id=site_id, check_name__in=checks)
     held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
-    rows.filter(id__in=held).update(day=None, ran=timezone.now())
+    rows.filter(id__in=held).update(day=None, unsure="", ran=timezone.now())
 
 
 def run(job: Job) -> None:
