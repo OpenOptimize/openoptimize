@@ -21,9 +21,9 @@ A note is plain text and is never read as HTML.
 
 The report says the day its fixed figures are from. A section added later is worked out for the same dates and says its own, later day. A list made shorter is cut from the one kept.
 
-**What rose and what fell needs two sets of dates of the same length.** Without them the section says so and lists nothing. A comparison that never came in is unknown, not zero.
+**What rose and what fell needs two sets of dates of the same length.** Without them the section says so and lists nothing. A comparison that never came in is unknown, not zero. With more than one day in ten missing from either set it lists nothing too, as almost everything would seem to have moved.
 
-**What was published** is pages sent to WordPress from here that are public now and on this site. A page taken down since goes from reports with fixed figures too: privacy comes before keeping them as they were. It says that this is all it knows. It never names the brief or who sent it.
+**What was published** is pages sent to WordPress from here that are public now and on this site. A page taken down since goes from reports with fixed figures too: privacy comes before keeping them as they were. So does one whose brief is deleted, as nothing here then says whether it is still public. It says that this is all it knows. It never names the brief or who sent it.
 
 **A report is shared with a link like any other**, with the same password, end date, limits and list. The link shows the report and nothing else: the screens' addresses
 answer as though they weren't there. Changing a report changes what its links show. Deleting it deletes them. Only owners and admins can build, read or share one.

@@ -3,7 +3,7 @@ a link to one never shows. Every address, query and number is made up."""
 
 import json
 import threading
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.db import connection
@@ -16,7 +16,7 @@ from googledata import query
 from googledata.models import OwnQueryDay, PropertyDay, SearchDay, SearchPart
 from publishing import holds as publish_holds
 from publishing.models import Publication, PublishAttempt, PublishConnection
-from sharing import reports
+from sharing import reports, sections
 from sharing.models import SiteLink, SiteReport
 from sharing.sections import SECTIONS
 from sites.models import Site, SiteScope
@@ -372,6 +372,43 @@ def test_an_edit_of_what_someone_else_changed_is_refused(owner, site):  # noqa: 
     mine = body(sections=[{"kind": "chart"}]) | {"updated": report["updated"]}
     assert send(owner, "put", at, mine).status_code == 200
     assert send(owner, "put", at, mine).status_code == 409
+
+
+def test_a_page_taken_down_stays_out_once_its_brief_is_deleted(owner, site):  # noqa: F811
+    row = published(site, f"{WWW}gone")
+    kept = write(owner, site, fixed=True, sections=[{"kind": "published"}])
+    link = share(owner, site, kept)
+    assert part(seen(link, "/report"), "published")["total"] == 1
+    Publication.objects.filter(id=row.id).update(post_status="private")
+    assert part(seen(link, "/report"), "published")["rows"] == []
+    assert send(owner, "delete", f"/api/briefs/{row.brief_id}").status_code == 204
+    assert not Publication.objects.exists()
+    assert part(seen(link, "/report"), "published")["rows"] == []
+
+
+def test_a_post_found_there_and_linked_is_updated_and_not_new(owner, site):  # noqa: F811
+    row = published(site, f"{WWW}years-old", action="update")
+    first = PublishAttempt.objects.get()
+    # The first try asked to make one, and stopped because a post was there already.
+    PublishAttempt.objects.create(
+        workspace=first.workspace,
+        publication=row,
+        connection=first.connection,
+        action="create",
+        asked="exists",
+        status="draft",
+        finished=first.finished - timedelta(hours=1),
+    )
+    said = part(read(owner, write(owner, site, sections=[{"kind": "published"}])), "published")
+    assert [found["updated"] for found in said["rows"]] == [True]
+
+
+def test_nothing_is_said_to_have_moved_when_most_days_are_missing():
+    day, start = timedelta(days=1), date(2026, 11, 1)
+    now, before = (start + day * 28, start + day * 55), (start, start + day * 27)
+    assert not sections._lopsided([now, before], [start, start + day])
+    assert sections._lopsided([now, before], [start + day * n for n in range(27)])
+    assert sections._lopsided([now, before], [now[0] + day * n for n in range(3)])
 
 
 def test_a_report_with_nothing_to_say_can_still_be_opened(owner, site, monkeypatch):  # noqa: F811
