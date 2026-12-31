@@ -19,6 +19,7 @@ from engine import pagerecord
 from googledata.properties import GOOGLE_ZONE
 from sites.models import Page, Site, SitePage
 
+from . import moves
 from .marks import Asked, Mark, key_of
 from .models import PageVersion
 
@@ -214,7 +215,9 @@ def marks(asked: Asked) -> list[Mark]:
                 pages=_named([version.address]),
                 at=version.found,
             )
-            for version in rows.filter(page_id=asked.page).defer("text", "links", "headings")
+            for version in rows.filter(
+                page_id__in=[asked.page, *moves.leads(asked.workspace, now=[asked.page])]
+            ).defer("text", "links", "headings")
         ]
     counts = rows.order_by().values("day").annotate(pages=Count("page_id", distinct=True))
     pages = dict(counts.order_by("day").values_list("day", "pages"))

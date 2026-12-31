@@ -75,6 +75,11 @@ RECORDERS: list[Callable[[Site, Page, Outcome, datetime], None]] = []
 UNREAD: list[Callable[[Page], bool]] = []
 # Told once a run someone started has read the site, in the transaction that ends it.
 READ: list[Callable[[Site], None]] = []
+# Told that a page redirects, before its addresses change hands: the page, the page that has the new address
+# if one does, the new address and its key, and now. In the transaction that writes it, the pages held.
+MOVED: list[Callable[[Page, object | None, str, str, datetime], None]] = []
+# Whether someone said the page at one key isn't the one another key, or this other page, is.
+APART: list[Callable[[object, str, str, object | None], bool]] = []
 
 
 class NotAllowed(Exception):
@@ -601,12 +606,21 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             mark = ""
             etag, last_modified = out.etag, out.last_modified
             held = pages.get(other) if target is not None and other is not None else None
-            if held is not None and other != page.id and not _allowed(rules, held.address):
-                # It leads to a page this site may not read: only marked, never replaced by it.
+            apart = (
+                target is not None
+                and own is not None
+                and other != page.id
+                and any(said(workspace_id, own[0], target[1], other) for said in APART)
+            )
+            if apart or (held is not None and other != page.id and not _allowed(rules, held.address)):
+                # It leads to a page this site may not read, or to one someone said it isn't: only marked,
+                # never replaced by it.
                 mark = Mark.REDIRECTED if moved else Mark.CANONICAL
             elif target is not None and other is not None and other != page.id:
                 # Another page already has the address this one leads to: this one's addresses
                 # become that page's aliases, and this page is kept, marked.
+                for told in MOVED if moved else ():
+                    told(page, other, target[0], target[1], now)
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
                 PageUrl.objects.in_workspace(workspace_id).filter(page_id=page.id).update(
                     page_id=other, kind=kind
@@ -620,6 +634,8 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
                 mark = Mark.CANONICAL
             elif target is not None:
                 # The address it leads to is this page's own from now on, and the old one an alias.
+                for told in MOVED if moved and other is None else ():
+                    told(page, None, target[0], target[1], now)
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
                 PageUrl.objects.in_workspace(workspace_id).filter(page_id=page.id).exclude(
                     key=target[1]

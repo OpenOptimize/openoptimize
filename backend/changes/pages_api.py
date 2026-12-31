@@ -20,9 +20,9 @@ from accounts.models import Workspace, hold_workspace
 from briefs import schedules
 from sites import api as sites_api
 from sites import indexing
-from sites.models import Site
+from sites.models import Page, Site
 
-from . import marks, pagelog, rereading
+from . import marks, moves, pagelog, rereading
 from .api import PageOut, _site
 from .models import PageVersion
 
@@ -96,8 +96,15 @@ class RereadingIn(Schema):
     on: bool
 
 
-def _row(version: PageVersion) -> dict:
-    page = version.page
+def _rows(workspace: Workspace, versions: list[PageVersion]) -> list[dict]:
+    """Each under the page it is now."""
+    leads = moves.leads(workspace, was={v.page_id for v in versions})
+    pages = Page.objects.in_workspace(workspace).filter(id__in=leads.values())
+    now = {page.id: page for page in pages.only("id", "title", "h1", "address")}
+    return [_row(v, now.get(leads.get(v.page_id), v.page)) for v in versions]
+
+
+def _row(version: PageVersion, page: Page) -> dict:
     return {
         "page": {"id": page.id, "title": marks.name_of(page), "address": page.address},
         **{name: getattr(version, name) for name in PageChangeOut.model_fields if name != "page"},
@@ -113,7 +120,7 @@ def list_page_changes(
     site = _site(workspace, site_id)
     rows = pagelog.of_site(workspace, site)
     if page_id is not None:
-        rows = rows.filter(page_id=page_id)
+        rows = rows.filter(page_id__in=[page_id, *moves.leads(workspace, now=[page_id])])
     if what:
         rows = rows.filter(changed__contains=[what])
     total = rows.count()
@@ -124,7 +131,7 @@ def list_page_changes(
         .defer("text", "links", "headings", "page__text", "page__profile", "page__headings")
     )
     return {
-        "rows": [_row(version) for version in shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]],
+        "rows": _rows(workspace, list(shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
         "total": total,
         "page": page,
         "page_size": PAGE_SIZE,
@@ -143,7 +150,7 @@ def page_change(request: HttpRequest, site_id: UUID, change_id: UUID):
     was = pagelog.before(pagelog.earlier(version))
     if was is None:
         raise HttpError(404, CHANGE_GONE)
-    return _row(version) | {
+    return _rows(workspace, [version])[0] | {
         "was": was,
         "now": {name: getattr(version, name) for name in SaidOut.model_fields},
     }

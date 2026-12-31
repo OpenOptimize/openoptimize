@@ -99,7 +99,7 @@ export function useMarks(points: DayRange[], step: number) {
 }
 
 const days = (m: Mark) => ` ${m.end === null ? `since ${daysName(m.start, m.start)}` : daysName(m.start, m.end)}`
-const named = (m: Mark) => ({ note: 'Note', send: 'Sent', update: 'Google', page: 'Pages', test: 'SEO test' })[m.kind]
+const named = (m: Mark) => ({ note: 'Note', send: 'Sent', update: 'Google', page: 'Pages', test: 'SEO test', move: 'Moved' })[m.kind]
 
 /** Which pages it is about. Nothing for one about the whole site. */
 const about = (m: Mark) => (m.pages.length > 1 ? `, on ${count(m.pages.length)} pages` : m.pages[0] ? `, on ${m.pages[0].title || m.pages[0].address}` : '')
@@ -111,6 +111,7 @@ export function Shape({ kind, x = 5, y = 5 }: { kind: MarkKind; x?: number; y?: 
   if (kind === 'update') return <path d={`M${x} ${y - 5}L${x + 5} ${y}L${x} ${y + 5}L${x - 5} ${y}Z`} {...paint} />
   if (kind === 'page') return <rect x={x - 4} y={y - 4} width="8" height="8" {...paint} />
   if (kind === 'test') return <path d={`M${x - 5} ${y - 4}H${x + 5}L${x} ${y + 5}Z`} {...paint} />
+  if (kind === 'move') return <path d={`M${x - 5} ${y - 5}L${x + 5} ${y}L${x - 5} ${y + 5}Z`} {...paint} />
   return <circle cx={x} cy={y} r="4" {...paint} />
 }
 const Icon = ({ kind }: { kind: MarkKind }) => <svg aria-hidden width="10" height="10" className="flex-none overflow-visible"><Shape kind={kind} /></svg>

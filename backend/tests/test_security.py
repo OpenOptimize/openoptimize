@@ -159,6 +159,9 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/notes"): {"text": "mine", "start": "2026-11-10"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "mine", "start": "2026-11-10"},
     ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
+    ("POST", "/api/sites/{site_id}/moves"): {
+        "moves": [{"old": "https://example.com/a", "new": "https://example.com/b"}]
+    },
     ("POST", "/api/sites/{site_id}/seo-tests"): {
         "name": "x",
         "weeks": 4,

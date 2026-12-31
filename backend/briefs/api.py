@@ -33,6 +33,7 @@ from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from changes import api as changes_api
+from changes import moves_api
 from changes import pages_api as page_changes_api
 from changes import tests_api as seo_tests_api
 from changes import updates_api as search_updates_api
@@ -2640,5 +2641,6 @@ api.add_router("", overview_api.router)
 api.add_router("", changes_api.router)
 api.add_router("", page_changes_api.router)
 api.add_router("", seo_tests_api.router)
+api.add_router("", moves_api.router)
 api.add_router("", search_updates_api.router)
 api.add_router("/publishing", publishing_api.router)

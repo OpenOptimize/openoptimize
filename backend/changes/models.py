@@ -158,3 +158,37 @@ class SeoTestPage(WorkspaceOwned):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["test", "key"], name="changes_testpage_unique")]
+
+
+class Move(WorkspaceOwned):
+    """An old address whose page is at a new one, so the two are one page with one history. The join
+    itself is `sites.PageUrl`: this says how it came about and how to undo it (docs/decisions/0174)."""
+
+    class How(models.TextChoices):
+        REDIRECT = "redirect"
+        PERSON = "person"
+
+    old = models.CharField(max_length=ADDRESS_MAX)
+    old_key = models.CharField(max_length=ADDRESS_MAX)
+    new = models.CharField(max_length=ADDRESS_MAX)
+    new_key = models.CharField(max_length=ADDRESS_MAX)
+    # The page the old address had to itself. None when it had none, or it was the same one all along.
+    was = models.ForeignKey(Page, null=True, on_delete=models.SET_NULL, related_name="+")
+    # [key, kind] of every address that came with it, as they were. A kind of "" is one no page had.
+    keys = models.JSONField(default=list)
+    how = models.CharField(max_length=10, choices=How.choices)
+    # As Google counts days: when it moved, or when a read first saw it. None for one from before this
+    # was recorded.
+    day = models.DateField(null=True)
+    # Someone said they are two pages. Kept, or the next read would join them again.
+    apart = models.BooleanField(default=False)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["workspace", "old_key"], name="changes_move_old"),
+            models.Index(fields=["workspace", "new_key"], name="changes_move_new"),
+        ]

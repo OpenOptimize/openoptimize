@@ -19,7 +19,7 @@ from publishing.models import PublishAttempt
 from publishing.send import LIVE
 from sites.models import Page, PageUrl, Site, SitePage
 
-from . import effect, updates
+from . import effect, moves, updates
 from . import marks as every
 from .marks import Asked, Mark
 from .models import PageVersion, SeoTest, SeoTestPage
@@ -259,12 +259,14 @@ def _changed_or_seen(
     """Pages that can't be compared with, as they changed too, and those known not to have."""
     first, last = plan.before[0], plan.after[1]
     own = PageVersion.objects.in_workspace(workspace)
-    out: set[UUID] = set()
+    leads = moves.leads(workspace)
+    # A page whose address changed was changed.
+    out: set[UUID] = {*moves.moved(workspace, first, last)}
     # It changed at some time between two reads, so it is out if any of that is in these weeks.
     changes = own.exclude(changed=[]).filter(found__gte=_google_span(plan)[0])
     for page_id, since, found in changes.values_list("page_id", "since", "found"):
         if google_day(found) >= first and google_day(since or found) <= last:
-            out.add(page_id)
+            out.add(leads.get(page_id, page_id))
     keys = {
         key
         for mark in every.find(Asked(workspace, test.site, first, last), ["send"])
@@ -289,12 +291,18 @@ def _other_changes(
     """When the tested pages changed besides, in the weeks compared."""
     first, last = plan.before[0], plan.after[1]
     found: set[tuple[date, UUID]] = set()
-    own = PageVersion.objects.in_workspace(workspace).filter(page_id__in=tested).exclude(changed=[])
+    leads = moves.leads(workspace, now=tested)
+    own = (
+        PageVersion.objects.in_workspace(workspace).filter(page_id__in={*tested, *leads}).exclude(changed=[])
+    )
+    for page_id, day in moves.moved(workspace, first, last).items():
+        if page_id in tested and day != test.changed:
+            found.add((day, page_id))
     for page_id, since, at in own.values_list("page_id", "since", "found"):
         day, before = google_day(at), google_day(since or at)
         # The read that first saw the change being tested is no other change.
         if first <= day <= last and not before <= test.changed <= day:
-            found.add((day, page_id))
+            found.add((day, leads.get(page_id, page_id)))
     page_of = dict(
         PageUrl.objects.in_workspace(workspace).filter(page_id__in=tested).values_list("key", "page_id")
     )

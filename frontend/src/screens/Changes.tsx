@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Foot, primary, SiteHead } from '@/components/site/bits'
 import { PageLink, pageName, Shape } from '@/components/site/Marks'
+import { MovedPages } from '@/components/site/MovedPages'
 import { NoteDialog } from '@/components/site/NoteDialog'
 import { PageChanges } from '@/components/site/PageChanges'
 import { SeoTests } from '@/components/site/SeoTests'
@@ -18,6 +19,8 @@ import type { ChangeList, DayRange, Mark, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const NAMED = 3
+/** The chosen kind can be off the edge of a phone. */
+const inSight = (button: HTMLButtonElement | null) => button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 
 /** What changed on a site and when, the newest first (decision 0170). */
 export function Changes() {
@@ -36,7 +39,7 @@ function List({ site }: { site: Site }) {
   const all = data ? Object.values(data.kinds).reduce((a, b) => a + b, 0) : 0
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Changes" count={data && kind !== 'page' && kind !== 'update' && kind !== 'test' ? count(data.total) : undefined}>{all > 0 && kind !== 'test' && add}</SiteHead>
+      <SiteHead site={site} title="Changes" count={data && kind !== 'page' && kind !== 'update' && kind !== 'test' && kind !== 'move' ? count(data.total) : undefined}>{all > 0 && kind !== 'test' && kind !== 'move' && add}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -46,11 +49,12 @@ function List({ site }: { site: Site }) {
             {error && <div className="mb-4"><Notice tone="over">{error.message}</Notice></div>}
             <div className="max-w-full overflow-x-auto">
               <span role="group" aria-label="Show" className="seg">
-                {([['', 'All'], ...MARK_KINDS.map((k) => [k.kind, k.label])] as [string, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} className="max-sm:h-9!" onClick={() => change({ kind: value, open: '', what: '', of: '', page: '' })}>{label}</button>)}
+                {([['', 'All'], ...MARK_KINDS.map((k) => [k.kind, k.label])] as [string, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} ref={kind === value ? inSight : undefined} className="max-sm:h-9!" onClick={() => change({ kind: value, open: '', what: '', of: '', to: '', page: '' })}>{label}</button>)}
               </span>
             </div>
           </div>
-          {kind === 'test' ? <SeoTests site={site} open={params.get('open') ?? ''} page={page} change={change} reload={() => void reload()} />
+          {kind === 'move' ? <MovedPages site={site} to={params.get('to')} page={page} change={change} reload={() => void reload()} />
+            : kind === 'test' ? <SeoTests site={site} open={params.get('open') ?? ''} page={page} change={change} reload={() => void reload()} />
             : kind === 'page' ? <PageChanges site={site} params={params} change={change} />
             : kind === 'update' && can('manage') ? <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 max-sm:px-4"><Updates site={site} open={params.get('open') ?? ''} set={(open) => change({ open })} /></div>
               : all === 0 && !kind ? <Blank title="Nothing has changed yet"><p className="max-w-[44ch] text-muted-foreground">Notes, pages sent to WordPress from here, Google’s search updates and changes to your pages are listed here.</p>{add}</Blank>
@@ -85,10 +89,11 @@ function Row({ site, mark, edit }: { site: Site; mark: Mark; edit?: () => void }
           : mark.brief ? <Link to={`/briefs/${mark.brief}`} title="Open the brief" className="block font-medium hover:underline">{mark.title}</Link>
             : mark.kind === 'update' && can('manage') ? <Link to={`/sites/${site.id}/changes?${new URLSearchParams({ kind: 'update', open: mark.id })}`} title="See what it did" className="block font-medium hover:underline">{mark.title}</Link>
               : mark.kind === 'test' ? <Link to={`/sites/${site.id}/changes?${new URLSearchParams({ kind: 'test', open: mark.id })}`} title="See the test" className="block font-medium hover:underline">{mark.title}</Link>
+              : mark.kind === 'move' ? <Link to={`/sites/${site.id}/changes?kind=move`} title="See which pages moved" className="block font-medium hover:underline">{mark.title}</Link>
               : mark.kind === 'page' ? <Link to={`/sites/${site.id}/changes?kind=page`} title="See what changed" className="block font-medium hover:underline">{mark.title}</Link>
                 : <span className="block font-medium wrap-anywhere">{mark.title}</span>}
         <span className="mt-0.5 flex flex-wrap gap-x-3 text-muted-foreground">
-          {mark.kind === 'update' ? <span>Google update</span> : mark.kind === 'page' && mark.whole_site ? <span>Found when the pages were read</span> : mark.whole_site ? <span>Whole site</span> : about.map((page) => <PageLink key={page.address} site={site} page={page} />)}
+          {mark.kind === 'update' ? <span>Google update</span> : mark.kind === 'page' && mark.whole_site ? <span>Found when the pages were read</span> : mark.kind === 'move' && mark.whole_site ? <span>Now at new addresses</span> : mark.whole_site ? <span>Whole site</span> : about.map((page) => <PageLink key={page.address} site={site} page={page} />)}
           {mark.pages.length > NAMED && <span title={mark.pages.slice(NAMED).map((p) => pageName(p, site)).join('\n')}>and {count(mark.pages.length - NAMED)} more</span>}
         </span>
       </div>

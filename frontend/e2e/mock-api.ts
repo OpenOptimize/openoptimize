@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { ChangeList, Mark, MarkKind, MarkList, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult, SearchUpdates, PageChangeDetail, PageChangeList, Rereading, NamedPage } from '../src/lib/types.ts'
+import type { ChangeList, Mark, MarkKind, MarkList, Joined, Move, MoveList, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult, SearchUpdates, PageChangeDetail, PageChangeList, Rereading, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -408,6 +408,10 @@ export class MockApi {
   seoTests: SeoTest[] = []
   testResults: Record<string, SeoTestResult> = {}
   testsStarted: Record<string, unknown>[] = []
+  moves: Move[] = []
+  movesAsked: Record<string, unknown>[] = []
+  /** Old addresses the server won't join, and why. */
+  movesRefused: Record<string, string> = {}
   /** The update that could be tested, or null when there is none. */
   testOffer: SeoTestOffer | null = null
   pageChanges: PageChangeDetail[] = []
@@ -887,7 +891,7 @@ export class MockApi {
       const kind = url.searchParams.get('kind')
       const rows = this.marks.filter((m) => !kind || m.kind === kind)
       const of = (k: MarkKind) => this.marks.filter((m) => m.kind === k).length
-      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update'), page: of('page'), test: of('test') }, page: 1, page_size: 50 } satisfies ChangeList)
+      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update'), page: of('page'), test: of('test'), move: of('move') }, page: 1, page_size: 50 } satisfies ChangeList)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/page-changes$/.test(path)) {
       const [what, of] = [url.searchParams.get('what'), url.searchParams.get('page_id')]
@@ -906,6 +910,24 @@ export class MockApi {
     if (method === 'GET' && /^\/sites\/[^/]+\/page-names$/.test(path)) {
       const q = (url.searchParams.get('q') ?? '').toLowerCase()
       return json(this.pageNames.filter((p) => `${p.title} ${p.address}`.toLowerCase().includes(q)))
+    }
+    if (/^\/sites\/[^/]+\/moves$/.test(path)) {
+      if (method === 'GET') {
+        const of = url.searchParams.get('page_id')
+        const rows = this.moves.filter((m) => !of || (m.page.id === of && !m.apart))
+        return json({ rows, total: rows.length, page: 1, page_size: 50 } satisfies MoveList)
+      }
+      const body = request.postDataJSON() as { moves: { old: string; new: string }[]; day?: string }
+      this.movesAsked.push(body)
+      const problems = body.moves.filter((m) => this.movesRefused[m.old]).map((m) => ({ ...m, why: this.movesRefused[m.old]! }))
+      const joined = body.moves.filter((m) => !this.movesRefused[m.old])
+      this.moves = [...joined.map((m, i): Move => ({ id: `n${this.moves.length + i}`, old: new URL(m.old, 'https://example.com').href, page: this.pageNames[0]!, how: 'person', day: body.day ?? null, by: 'Sam', apart: false })), ...this.moves]
+      return json({ joined: joined.length, problems } satisfies Joined)
+    }
+    const moved = /^\/sites\/[^/]+\/moves\/([^/]+)\/(apart|together)$/.exec(path)
+    if (moved) {
+      this.moves = this.moves.map((m) => (m.id === moved[1] ? { ...m, apart: moved[2] === 'apart' } : m))
+      return json(this.moves.find((m) => m.id === moved[1]))
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) return json({ rows: this.seoTests, total: this.seoTests.length, page: 1, page_size: 20 } satisfies SeoTestList)
     if (method === 'POST' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) {

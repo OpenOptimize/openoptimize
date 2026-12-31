@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **A page that moves keeps its history.** When a page redirects to a new address, or you say it moved, the old and new addresses are one page everywhere figures are shown. **Changes → Moved pages** lists them, joins one or
+  a pasted list, and undoes any of them, redirects from before this too. Two you separate stay apart, whatever the redirect says (decision 0174).
 - **Test what a change does.** Pick the pages you changed and the day, and **Changes → SEO tests** compares their clicks before and after with similar pages on your site that didn't change. It gives a range, not one
   figure, and says when it is too early or there is too little data. After updating a live page from OpenOptimize you can start one in a click, with its content score before and after (decision 0173).
 - **See how your pages change.** Each read of a site is compared with the last: titles, descriptions, headings, text, links, canonicals, robots rules, status and redirects. **Changes → Page changes** shows what was

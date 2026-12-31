@@ -44,7 +44,7 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
-from changes.models import Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -168,6 +168,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SeoTest: "seo-tests.json",
     SeoTestPage: "seo-test-pages.json",
     PageVersion: "page-versions.json",
+    Move: "page-moves.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -605,6 +606,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (SeoTest, ("site_id", "changed", "id")),
             (SeoTestPage, ("test_id", "key")),
             (PageVersion, ("page_id", "found")),
+            (Move, ("old_key", "new_key", "id")),
         ):
             said = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             rows = model.objects.in_workspace(workspace).order_by(*order)

@@ -45,7 +45,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from changes.models import Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -181,6 +181,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     NotePage.objects.create(workspace=workspace, note=note, key=f"{tag}.example.com/", address=page.address)
     PageVersion.objects.create(
         workspace=workspace, page=page, site=site, found=when, seen=when, title=f"{tag} title"
+    )
+    Move.objects.create(
+        workspace=workspace,
+        old=f"https://{tag}.example.com/old",
+        old_key=f"{tag}.example.com/old",
+        new=page.address,
+        new_key=f"{tag}.example.com/",
+        was=page,
+        how="person",
     )
     test = SeoTest.objects.create(
         workspace=workspace, site=site, name=f"{tag} test", changed="2026-12-01", weeks=2

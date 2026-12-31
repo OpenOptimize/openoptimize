@@ -8,6 +8,7 @@ export const MARK_KINDS: { kind: MarkKind; label: string }[] = [
   { kind: 'update', label: 'Google updates' },
   { kind: 'page', label: 'Page changes' },
   { kind: 'test', label: 'SEO tests' },
+  { kind: 'move', label: 'Moved pages' },
 ]
 
 /** Off until someone turns them on: a site's pages change most weeks. */

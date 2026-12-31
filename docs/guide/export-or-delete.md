@@ -39,6 +39,7 @@ The download is a zip file. It holds:
   `note-pages.json`);
 - SEO tests, with the pages each is of (`seo-tests.json`, `seo-test-pages.json`);
 - how its sites' pages changed, with what each said (`page-versions.json`);
+- which of its pages moved, and from where (`page-moves.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 

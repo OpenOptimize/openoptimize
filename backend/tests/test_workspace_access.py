@@ -314,6 +314,9 @@ OWN_BODIES = {
     ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
+    ("POST", "/api/sites/{site_id}/moves"): {
+        "moves": [{"old": "https://example.com/a", "new": "https://example.com/b"}]
+    },
     ("POST", "/api/sites/{site_id}/seo-tests"): {
         "name": "x",
         "weeks": 4,

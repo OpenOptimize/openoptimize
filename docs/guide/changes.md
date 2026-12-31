@@ -14,6 +14,7 @@ of the site's Search Console figures.
 | Diamond | An update to how Google ranks pages, with its days shaded |
 | Square | Pages that were different when they were read |
 | Upside-down triangle | The day of a change you are [testing](#test-a-change) |
+| Triangle pointing right | Pages that [moved](#when-a-page-moves) to a new address |
 
 A change that took several days has a line from its first day to its last. Point
 at a day on a chart to read what happened. With the keyboard, focus the chart and
@@ -147,6 +148,38 @@ similar pages together.
 
 Anyone who can edit can start a test. What it found is Search Console data, so owners and
 admins see it.
+
+## When a page moves
+
+When a page redirects to another address on your site, the two become one page. Its figures, charts, notes and
+tests have the clicks of both, so a move doesn't look like one page dying and another
+starting from nothing. This happens by itself when your pages are read.
+
+**Changes → Moved pages** lists every old address and the page it is now. The day is when
+the redirect was first seen, which can be after it was made. An address that only differs by a capital, a
+slash at the end or `www.` isn't listed.
+
+If a page moved without a redirect, say so:
+
+1. In **Changes → Moved pages**, press **Join pages**.
+2. Type the old address and the new one. For many at once, choose **A list** and
+   paste them, with an old and a new address on each line.
+3. Give the day it moved, if you know it, to have it marked on charts.
+
+The new address has to be one of the site's pages. The old one can be any address, such as
+one on a domain you used before. It adds figures only if that domain is one of the site's
+Search Console properties.
+
+To undo one, press **Separate**. Each address is its own page again, with its own figures.
+They stay apart even if one still redirects to the other. **Join again** puts them back.
+
+- In **Search Console**, the list of pages is by address, as Google counts them. Both
+  addresses are there, and both open the same page.
+- The old page's target keyword, content score and brief stay with it. The new
+  page's are used. They are back if you separate the two.
+- A page is the same on every site in the workspace, so joining two joins them on each.
+
+Owners and admins can join and separate pages.
 
 ## Choose what shows
 

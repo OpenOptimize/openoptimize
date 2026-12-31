@@ -632,7 +632,7 @@ export type PerformanceTable = {
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 /** What kind of change is marked on a chart (decision 0170). */
-export type MarkKind = 'note' | 'send' | 'update' | 'page' | 'test'
+export type MarkKind = 'note' | 'send' | 'update' | 'page' | 'test' | 'move'
 export type NamedPage = { id: string | null; title: string; address: string }
 export type Mark = {
   kind: MarkKind
@@ -666,6 +666,10 @@ export type SeoTest = {
   score: number | null
   score_before: number | null
 }
+/** An old address that is one page with a new one, or that someone took apart from it. */
+export type Move = { id: string; old: string; page: NamedPage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
+export type MoveList = { rows: Move[]; total: number; page: number; page_size: number }
+export type Joined = { joined: number; problems: { old: string; new: string; why: string }[] }
 export type SeoTestList = { rows: SeoTest[]; total: number; page: number; page_size: number }
 export type SeoTestPages = { page: NamedPage; now: Numbers; before: Numbers }[]
 export type SeoTestResult = {

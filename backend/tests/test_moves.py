@@ -1,0 +1,347 @@
+"""Pages that moved: an old address and a new one as one page, and undoing it (docs/decisions/0174).
+Every page and figure is made up. Nothing is fetched."""
+
+from __future__ import annotations
+
+import importlib
+from datetime import timedelta
+
+import httpx
+import pytest
+from django.apps import apps
+from django.db import connection
+from django.test import Client
+
+from changes.models import Move
+from googledata import sitepages
+from googledata.models import SearchAddress
+from sites.models import Page, PageUrl, SitePage
+
+from .helpers import send
+from .test_page_log import changes, ok
+from .test_search_console import D3, fake  # noqa: F401 - a fixture
+from .test_seo_tests import CHANGED, figured, result, start  # noqa: F401 - fixtures
+from .test_site_index import (  # noqa: F401 - fixtures
+    CARS,
+    HOTELS,
+    by_path,
+    fixture_site,
+    place,
+    read,
+    site_web,
+    web,
+)
+from .test_site_pages import find, make_site
+
+pytestmark = pytest.mark.django_db(transaction=True)
+AT = "https://example.com/au/"
+DAY = timedelta(days=1)
+
+
+def moves(client, site, **query) -> list[dict]:
+    said = client.get(f"/api/sites/{site}/moves", query)
+    assert said.status_code == 200, said.content
+    return said.json()["rows"]
+
+
+def join(client, site, *pairs, status=200, **more) -> dict:
+    body = {"moves": [{"old": old, "new": new} for old, new in pairs], **more}
+    said = send(client, "post", f"/api/sites/{site}/moves", body)
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def undo(client, site, move, to="apart", status=200) -> dict:
+    said = send(client, "post", f"/api/sites/{site}/moves/{move['id']}/{to}", {})
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def urls() -> dict[str, tuple[str, str]]:
+    """The page each address leads to, and how."""
+    rows = PageUrl.objects.values_list("key", "page__address", "kind")
+    return {key.removeprefix("example.com/au/"): (a.removeprefix(AT), kind) for key, a, kind in rows}
+
+
+def leads() -> dict[str, str]:
+    return {key: to for key, (to, _) in urls().items()}
+
+
+def listed(site) -> set[str]:
+    rows = SitePage.objects.filter(site_id=site).values_list("page__address", flat=True)
+    return {address.removeprefix(AT) for address in rows}
+
+
+def redirects(replies, old: str, new: str) -> None:
+    replies[f"/au/{old}"] = httpx.Response(301, headers={"location": f"/au/{new}"})
+
+
+# --- redirects --------------------------------------------------------------------------------
+
+
+def test_a_redirect_joins_two_pages_and_undoing_it_lasts(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    before = urls()
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    assert urls()["flights"] == ("hotels", "redirect") and listed(site) == {"hotels", "cars"}
+    [move] = moves(client, site)
+    assert (move["old"], move["page"]["address"], move["how"]) == (f"{AT}flights", f"{AT}hotels", "redirect")
+    assert move["day"] and not move["apart"] and move["by"] == ""
+    assert undo(client, site, move)["apart"]
+    assert urls() == before and listed(site) == {"flights", "hotels", "cars"}
+    # The redirect is still there, and is still seen for what it is.
+    read(client, made)
+    read(client, made)
+    assert urls() == before and "flights" in listed(site)
+    assert by_path("/au/flights").mark == "redirected"
+    assert [m["apart"] for m in moves(client, site)] == [True]
+    # Changed their mind.
+    assert not undo(client, site, move, "together")["apart"]
+    assert urls()["flights"][0] == "hotels" and Move.objects.count() == 1
+    assert moves(client, site)[0]["how"] == "redirect"
+
+
+def test_a_page_that_moves_to_an_address_nobody_knew_can_be_undone(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    page = by_path("/au/flights")
+    redirects(replies, "flights", "planes")
+    replies["/au/planes"] = ok(CARS)
+    read(client, made)
+    page.refresh_from_db()
+    assert page.address == f"{AT}planes" and urls()["flights"] == ("planes", "redirect")
+    [move] = moves(client, site)
+    undo(client, site, move)
+    assert urls()["flights"] == ("flights", "current") and urls()["planes"] == ("planes", "current")
+    assert Page.objects.count() == 4 and {"flights", "planes"} <= listed(site)
+    read(client, made)
+    assert urls()["flights"] == ("flights", "current")
+    undo(client, site, move, "together")
+    assert urls()["flights"][0] == "planes" and "flights" not in listed(site)
+
+
+def test_a_page_that_moves_twice_is_undone_one_step_at_a_time(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    redirects(replies, "hotels", "cars")
+    redirects(replies, "flights", "cars")
+    read(client, made)
+    assert {to for to, _ in urls().values()} == {"cars"}
+    second, first = moves(client, site)
+    assert (first["old"], second["old"]) == (f"{AT}flights", f"{AT}hotels")
+    assert first["page"]["address"] == f"{AT}cars"
+    undo(client, site, second)
+    assert leads() == {
+        "flights": "hotels",
+        "hotels": "hotels",
+        "cars": "cars",
+    }
+    undo(client, site, second, "together")
+    undo(client, site, first)
+    assert leads() == {
+        "flights": "flights",
+        "hotels": "cars",
+        "cars": "cars",
+    }
+    # It redirects straight there now, which is still the page it was taken apart from.
+    read(client, made)
+    assert urls()["flights"][0] == "flights"
+
+
+def test_a_redirect_turned_around_leaves_both_pages_whole(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    flights = replies["/au/flights"]
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    replies["/au/flights"] = flights
+    redirects(replies, "hotels", "flights")
+    read(client, made)
+    assert {to for key, (to, _) in urls().items() if key != "cars"} == {"flights"}
+    [move] = moves(client, site)
+    undo(client, site, move)
+    assert urls()["flights"][0] == "flights" and urls()["hotels"] == ("hotels", "current")
+
+
+def test_a_slash_or_a_capital_is_no_move(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    redirects(replies, "flights", "Flights/")
+    replies["/au/Flights/"] = ok(CARS)
+    read(client, made)
+    assert urls()["flights"][1] == "redirect" and moves(client, made["id"]) == []
+
+
+def test_a_canonical_is_no_move_and_does_not_undo_an_undoing(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    [move] = moves(client, site)
+    undo(client, site, move)
+    replies["/au/flights"] = ok(HOTELS.replace("</head>", '<link rel="canonical" href="/au/hotels"></head>'))
+    read(client, made)
+    assert urls()["flights"][0] == "flights" and by_path("/au/flights").mark == "canonical"
+    undo(client, site, move, "together")
+    replies["/au/cars"] = replies["/au/flights"]
+    read(client, made)
+    assert urls()["cars"] == ("hotels", "variant") and len(moves(client, site)) == 1
+
+
+# --- what someone says ---------------------------------------------------------------------------
+
+
+def test_someone_says_a_page_moved_and_reading_keeps_it(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    site = made["id"]
+    read(client, made)
+    before = urls()
+    said = join(client, site, ("/au/flights", f"{AT}hotels#top"), day="2026-11-02")
+    assert said == {"joined": 1, "problems": []}
+    assert urls()["flights"] == ("hotels", "former") and listed(site) == {"hotels", "cars"}
+    # The old address still answers, and is still in the sitemap.
+    find(client, made)
+    read(client, made)
+    assert urls()["flights"] == ("hotels", "former") and listed(site) == {"hotels", "cars"}
+    [move] = moves(client, site, page_id=str(by_path("/au/hotels").id))
+    assert (move["day"], move["how"]) == ("2026-11-02", "person") and move["by"]
+    marks = client.get(f"/api/sites/{site}/marks", {"start": "2026-11-01", "end": "2026-11-03"}).json()
+    [mark] = marks["marks"]
+    assert (mark["kind"], mark["title"], mark["start"]) == ("move", "1 page moved", "2026-11-02")
+    undo(client, site, move)
+    assert urls() == before and listed(site) == {"flights", "hotels", "cars"}
+    assert moves(client, site, page_id=str(by_path("/au/hotels").id)) == []
+
+
+def test_an_address_no_page_had_can_be_joined_and_undone(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    site = made["id"]
+    join(client, site, ("https://old.example/flights", "/au/flights"))
+    assert PageUrl.objects.get(key="old.example/flights").page == by_path("/au/flights")
+    [move] = moves(client, site)
+    assert move["day"] is None
+    undo(client, site, move)
+    assert not PageUrl.objects.filter(key="old.example/flights").exists() and Page.objects.count() == 3
+    undo(client, site, move, status=409)
+
+
+def test_a_list_joins_what_it_can_and_says_why_not_the_rest(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    pairs = [
+        ("/au/old", "/au/flights"),
+        ("/au/old", "/au/flights"),
+        ("/au/cars", "/au/cars"),
+        ("/au/cars", "/au/nowhere"),
+        ("ftp://example.com/a", "/au/cars"),
+    ]
+    said = join(client, made["id"], *pairs)
+    assert said["joined"] == 1
+    why = {(p["old"], p["new"]): p["why"] for p in said["problems"]}
+    assert why[pairs[0]] == "They are one page already"
+    assert why[pairs[2]] == "The two addresses are the same"
+    assert why[pairs[3]] == "The new address isn’t one of this site’s pages"
+    assert why[pairs[4]].startswith("Not an address")
+
+
+def test_every_site_that_lists_the_page_follows(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    also = make_site(client, name="Also", sitemaps=["https://example.com/sitemap.xml"])
+    find(client, also)
+    # One that covers the old page alone has nothing to list in its place.
+    narrow = make_site(client, name="Narrow", home="https://example.com/au/flights")
+    SitePage.objects.create(
+        workspace=by_path("/au/flights").workspace, site_id=narrow["id"], page=by_path("/au/flights")
+    )
+    join(client, made["id"], ("/au/flights", "/au/hotels"))
+    assert listed(also["id"]) == {"hotels", "cars"} and listed(narrow["id"]) == set()
+    undo(client, also["id"], moves(client, also["id"])[0])
+    assert listed(made["id"]) == listed(also["id"]) == {"flights", "hotels", "cars"}
+    assert listed(narrow["id"]) == {"flights"}
+
+
+def test_only_who_manages_sites_can_join_pages(fixture_site, place):  # noqa: F811
+    client, made, _, _ = fixture_site
+    site = made["id"]
+    join(client, site, ("/au/flights", "/au/hotels"))
+    member = Client()
+    member.force_login(place["people"]["member"])
+    [move] = moves(member, site)
+    join(member, site, ("/au/cars", "/au/hotels"), status=403)
+    undo(member, site, move, status=403)
+    other = make_site(client, name="Elsewhere", home="https://other.example/")
+    undo(client, other["id"], move, status=404)
+
+
+# --- one history -----------------------------------------------------------------------------------
+
+
+def clicks(site, page) -> int:
+    found = sitepages.figures_by_page(page.workspace, site, [(D3 - DAY * 27, D3)])
+    return found[page.id]["clicks"] if page.id in found else 0
+
+
+def test_figures_of_both_addresses_are_one_history_until_it_is_undone(figured):  # noqa: F811
+    client, site, pages = figured
+    old, new = pages[1], pages[2]
+    apart = clicks(site, old), clicks(site, new)
+    join(client, site, (old.address, new.address), day=CHANGED.isoformat())
+    assert (clicks(site, old), clicks(site, new)) == (0, sum(apart))
+    detail = client.get(f"/api/sites/{site}/pages/{new.id}", {"range": "28d"}).json()
+    assert detail["now"]["clicks"] == sum(apart)
+    rows = client.get(f"/api/sites/{site}/pages", {"range": "28d"}).json()["rows"]
+    assert old.address not in {r["address"] for r in rows}
+    assert next(r for r in rows if r["id"] == str(new.id))["now"]["clicks"] == sum(apart)
+    # Search Console's own list is by address, as Google has it. Both lead to the page.
+    table = client.get(f"/api/sites/{site}/performance/table", {"by": "pages", "range": "28d"}).json()
+    ids = {r["name"]: r["page_id"] for r in table["rows"]}
+    assert ids[old.address] == ids[new.address] == str(new.id)
+    assert SearchAddress.objects.filter(address=old.address).exists()
+    undo(client, site, moves(client, site)[0])
+    assert (clicks(site, old), clicks(site, new)) == apart
+
+
+def test_an_seo_test_follows_its_page_and_compares_with_none_that_moved(figured):  # noqa: F811
+    client, site, pages = figured
+    test = start(client, site, pages=[str(pages[0].id)])
+    before = result(client, site, test)
+    join(client, site, (pages[1].address, pages[2].address), day=CHANGED.isoformat())
+    join(client, site, (pages[0].address, pages[3].address), day=(CHANGED + DAY * 3).isoformat())
+    after = result(client, site, test)
+    assert [p["page"]["id"] for p in after["pages"]] == [str(pages[3].id)]
+    assert after["was"]["clicks"] > before["was"]["clicks"]
+    assert [c["day"] for c in after["changes"]] == [(CHANGED + DAY * 3).isoformat()]
+    assert {s["page"]["id"] for s in after["similar"]} == {str(p.id) for p in pages[4:]}
+
+
+def test_what_the_old_page_said_is_in_the_new_ones_changes(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    replies["/au/flights"] = ok(CARS)
+    read(client, made)
+    old, new = by_path("/au/flights"), by_path("/au/hotels")
+    join(client, site, ("/au/flights", "/au/hotels"))
+    [row] = changes(client, made, page_id=str(new.id))
+    assert "title" in row["changed"] and row["page"]["id"] == str(new.id)
+    undo(client, site, moves(client, site)[0])
+    assert changes(client, made, page_id=str(new.id)) == []
+    assert changes(client, made)[0]["page"]["id"] == str(old.id)
+
+
+def test_redirects_from_before_this_can_be_undone(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    Move.objects.all().delete()
+    importlib.import_module("changes.migrations.0005_moves").earlier(apps, connection.schema_editor())
+    [move] = moves(client, made["id"])
+    assert (move["old"], move["day"]) == (f"{AT}flights", None)
+    undo(client, made["id"], move)
+    assert urls()["flights"] == ("flights", "current") and Page.objects.count() == 3

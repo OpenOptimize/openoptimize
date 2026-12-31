@@ -32,7 +32,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from changes.models import Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -93,6 +93,7 @@ LOCK_ORDER = (
     PageLink,
     Note,
     NotePage,
+    Move,
     PageVersion,
     SeoTest,
     SeoTestPage,
@@ -154,6 +155,7 @@ ORDER = (
     Property,
     NotePage,
     Note,
+    Move,
     PageVersion,
     SeoTestPage,
     SeoTest,
