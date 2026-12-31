@@ -80,7 +80,7 @@ function About({ alert }: { alert: AlertDetail }) {
 }
 
 /** As it is stored, which is what Pages looks in. */
-const pathOf = (address: string) => (URL.canParse(address) ? new URL(address).pathname : address)
+const pathOf = (address: string) => address.replace(/^https?:\/\/[^/]+/i, '') || '/'
 
 const HEADS: Record<AlertItem['kind'], string> = { page: 'Pages', search: 'Searches', other: 'Behind it' }
 
@@ -98,7 +98,7 @@ function Behind({ alert, site }: { alert: AlertDetail; site: Site | undefined })
       <ul className="divide-y">
         {shown.map((item) => {
           const { address, title } = named(item)
-          const to = item.page ? `/sites/${alert.site}/pages?${new URLSearchParams({ q: pathOf(item.name), open: item.page.id })}`
+          const to = item.page ? `/sites/${alert.site}/pages?${new URLSearchParams({ q: pathOf(item.page.address), open: item.page.id })}`
             : item.kind === 'search' ? `/sites/${alert.site}/search-console?${new URLSearchParams({ q: item.name, open: item.name })}` : ''
           const look = 'line-clamp-2 wrap-anywhere font-medium'
           return (
