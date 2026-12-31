@@ -179,7 +179,7 @@ Days are in UTC and the dates end yesterday, as today isn't over. Under the list
 buttons it says how many days are missing, and when the last data was for if it has
 stopped.
 
-Under the chart are four lists:
+Under the chart are these lists:
 
 - **Crawlers**: who came, and how many of their requests were checked. Press one
   to see the pages it asked for.
@@ -191,9 +191,26 @@ Under the chart are four lists:
 - **Not visited**: pages of your site no crawler asked for on these dates, with
   the last time one did. Choose **AI, both kinds** first to see the pages no AI tool
   has read.
+- **Read by AI**: how far each page of your site got with AI tools. See
+  [below](#can-ai-tools-read-your-pages).
 
 With a status code chosen, **Pages** counts only those answers, and the last visit
 is the last one that got it.
+
+## Can AI tools read your pages?
+
+**Read by AI** puts each page of your site at one step:
+
+- **Read**: an AI crawler was given the page, and how many times.
+- **Asked for, not given**: AI crawlers asked, and none got it. Look at the answer
+  they were given: **403** often means a firewall or a setting that blocks AI
+  crawlers.
+- **Not asked for**: no AI crawler came for it on these dates. A link from a page
+  they do read, and a place in your sitemap, help them find it.
+
+An AI tool can only use a page it was given. Being read doesn't mean it was used:
+nothing in a log shows that. Choose **AI answers** to leave out crawlers that only
+collect pages to train models.
 
 ## Is it really Googlebot?
 

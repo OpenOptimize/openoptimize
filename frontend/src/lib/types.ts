@@ -665,6 +665,11 @@ export type CrawledAddress = { at: string; address: string; page: string | null;
 export type CrawledAddresses = { rows: CrawledAddress[]; total: number; page: number; page_size: number }
 export type MissedPage = { page: string; at: string; address: string; title: string; last: string | null }
 export type MissedPages = { rows: MissedPage[]; total: number; all: number; page: number; page_size: number }
+export type AiStep = 'read' | 'asked' | 'never'
+/** A page of the site, and whether an AI crawler was given it. `last` and `status` are of its last request. */
+export type AiRead = { page: string; address: string; title: string; step: AiStep; reads: number; asks: number; crawlers: CrawlerNamed[]; of: number; last: string | null; status: number | null }
+/** `steps` counts every page of the site, whatever is searched for. */
+export type AiReads = { rows: AiRead[]; total: number; steps: Record<AiStep, number> | null; page: number; page_size: number }
 export type CrawlerHistory = {
   dates: CrawlerDates
   points: CrawlerPoint[]

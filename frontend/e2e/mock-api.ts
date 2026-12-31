@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { AboutProperty, AiCheck, AiPage, Automation, BriefFull, BriefPage, BriefRow, Cost, Crawled, CrawledAddresses, CrawlerLog, DoneInfo, FoundPage, FoundPost, FoundWordPress, GoogleConnection, GoogleLevel, GoogleStatus, Group, Guest, IdeaList, KeptHistory, ListedPost, LogFile, Meta, MissedPages, MyBrief, OneCrawled, OpportunityList, OptimizeCost, People, Performance, PerformanceList, PerformanceTable, PropertiesBody, Publication, PublishConnection, PublishConnections, QueryDetail, Restored, Role, SearchFigures, SearchProperties, SearchProperty, SearchWarning, SeenPost, SendAhead, SendAttempt, SendChoice, SendingInfo, SentPost, Session, SharedBrief, ShareLink, Site, SitePageDetail, SitePageList, Sites, SiteSearchConsole, SiteSummary, SiteTerm, UnmatchedAddresses, UnsavedKept, Usage, VersionFull, VersionRow, WorkspaceExport, WorkspaceExports, WorkspaceProperties, WorkspaceSettings } from '../src/lib/types.ts'
+import type { AboutProperty, AiCheck, AiPage, Automation, BriefFull, BriefPage, BriefRow, Cost, Crawled, AiReads, CrawledAddresses, CrawlerLog, DoneInfo, FoundPage, FoundPost, FoundWordPress, GoogleConnection, GoogleLevel, GoogleStatus, Group, Guest, IdeaList, KeptHistory, ListedPost, LogFile, Meta, MissedPages, MyBrief, OneCrawled, OpportunityList, OptimizeCost, People, Performance, PerformanceList, PerformanceTable, PropertiesBody, Publication, PublishConnection, PublishConnections, QueryDetail, Restored, Role, SearchFigures, SearchProperties, SearchProperty, SearchWarning, SeenPost, SendAhead, SendAttempt, SendChoice, SendingInfo, SentPost, Session, SharedBrief, ShareLink, Site, SitePageDetail, SitePageList, Sites, SiteSearchConsole, SiteSummary, SiteTerm, UnmatchedAddresses, UnsavedKept, Usage, VersionFull, VersionRow, WorkspaceExport, WorkspaceExports, WorkspaceProperties, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -399,7 +399,8 @@ export class MockApi {
   crawledPages: CrawledAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
   missedPages: MissedPages = { rows: [], total: 0, all: 0, page: 1, page_size: 50 }
   oneCrawled: OneCrawled = { address: '', row: null, search: null, cost: 0, cost_paid: 0, history: null }
-  crawledAsked: Record<'top' | 'pages' | 'missed' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], one: [] }
+  aiReads: AiReads = { rows: [], total: 0, steps: { read: 0, asked: 0, never: 0 }, page: 1, page_size: 50 }
+  crawledAsked: Record<'top' | 'pages' | 'missed' | 'ai' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], ai: [], one: [] }
   crawlerLog: CrawlerLog = { on: false, path: '', address: '', public: true, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
   nextLogFile: LogFile | null = null
   logFilesSent: { name: string; body: string }[] = []
@@ -852,6 +853,7 @@ export class MockApi {
       this.crawledAsked[list].push(Object.fromEntries(url.searchParams))
       if (list === 'pages') return json(this.crawledPages)
       if (list === 'missed') return json(this.missedPages)
+      if (list === 'ai') return json(this.aiReads)
       if (list === 'one') return json(this.oneCrawled)
       return json(this.crawled ?? ({ state: 'none', dates: null, chart: null, crawlers: [], statuses: [], known: [], suspect: false, elsewhere: 0, lost: 0, counting: false, kept_at: null } satisfies Crawled))
     }

@@ -24,7 +24,7 @@ from sites import scoring
 from sites.models import Site
 from usage import budget
 
-from . import figures, logs
+from . import aipath, figures, logs
 from .api import GONE
 from .known import Kind, everyone
 from .models import CrawlerLog, CrawlerRequest
@@ -419,6 +419,105 @@ def get_address(
 def _costs() -> dict[str, float]:
     paid = budget.estimate_import()
     return {"cost": budget.estimate_build("build_brief", None) + paid, "cost_paid": paid}
+
+
+class AiIn(AskedIn):
+    q: str = ""
+    step: Literal["", "read", "asked", "never"] = ""
+    sort: Literal["reads", "last", "address"] = "reads"
+    direction: Literal["", "asc", "desc"] = ""
+
+    @property
+    def down(self) -> bool:
+        return (self.direction or ("asc" if self.sort == "address" else "desc")) == "desc"
+
+
+class AiPageOut(Schema):
+    page: UUID
+    address: str
+    title: str
+    # `read` once an AI crawler was given it, `asked` when none that asked was, or `never`.
+    step: Literal["read", "asked", "never"]
+    reads: int
+    asks: int
+    crawlers: list[NamedOut]
+    of: int
+    # When it was last asked for, and the answer.
+    last: datetime | None
+    status: int | None
+
+
+class StepsOut(Schema):
+    read: int
+    asked: int
+    never: int
+
+
+class AiPagesOut(Schema):
+    rows: list[AiPageOut]
+    total: int
+    # Every page of the site, whatever is searched for. None when nothing came in on the dates.
+    steps: StepsOut | None
+    page: int
+    page_size: int
+
+
+@router.get("/sites/{site_id}/crawlers/ai", response=AiPagesOut)
+def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int = 1):
+    """Each page of the site, and whether an AI crawler was given it."""
+    try:
+        with query.answering():
+            found, rows = _ai(request, site_id, given)
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    page = min(max(page, 1), max(1, -(-len(rows) // PAGE_SIZE)))
+    return {
+        "rows": [
+            {
+                "page": row.id,
+                "address": row.address,
+                "title": row.title,
+                "step": row.step,
+                "reads": row.reads,
+                "asks": row.asks,
+                "crawlers": [_named(c) for c in row.crawlers],
+                "of": len(row.by),
+                "last": row.last,
+                "status": row.status,
+            }
+            for row in rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "total": len(rows),
+        "steps": None if found is None else aipath.steps(found),
+        "page": page,
+        "page_size": PAGE_SIZE,
+    }
+
+
+def _ai(request: HttpRequest, site_id: UUID, given: AiIn) -> tuple[list[aipath.Row] | None, list[aipath.Row]]:
+    """Every page, and those asked for in their order."""
+    asked = given.asked()
+    log, chosen, anything = _needed(request, site_id, given)
+    if not anything:
+        return None, []
+    found = aipath.rows(log, asked, chosen.periods[0])
+    return found, aipath.chosen(found, step=given.step, search=given.q, sort=given.sort, down=given.down)
+
+
+@router.get("/sites/{site_id}/crawlers/ai.csv", response={200: None})
+def export_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
+    """The same list, whole. Times are in UTC."""
+    try:
+        with query.answering():
+            _found, rows = _ai(request, site_id, given)
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    head = ["Title", "Address", "Step", "Times read", "Times asked for", "Crawlers"]
+    return _csv(
+        "pages-read-by-ai",
+        [*head, "Last request", "Last status code"],
+        ([r.title, r.address, r.step, r.reads, r.asks, len(r.by), _time(r.last), r.status] for r in rows),
+    )
 
 
 def _latest(log: CrawlerLog, ids: list[int]) -> list[dict[str, Any]]:
