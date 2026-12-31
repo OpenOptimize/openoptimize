@@ -396,6 +396,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/bing/performance/one"): 404,  # nothing imported
     ("GET", "/api/sites/{site_id}/bing/performance.csv"): 404,
     ("GET", "/api/sites/{site_id}/bing/links/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/beside"): 404,
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet

@@ -721,3 +721,8 @@ export type BingIssue = { address: string; http_code: number | null; issues: str
 export type BingIssues = { rows: BingIssue[]; total: number; page: number; page_size: number }
 export type BingLinks = { rows: { address: string; count: number; page_id: string | null }[]; total: number; page: number; page_size: number }
 export type BingSources = { rows: { source: string; anchor: string; first_seen: string; last_seen: string }[]; total: number }
+
+/** Bing beside Google (decision 0183). */
+export type BingOnPage = { bing: { start: string; end: string; now: Numbers | null; searches: { query: string; now: Numbers }[] } | null }
+export type BingBesideRow = { query: string; bing: Numbers; google: Numbers }
+export type BingBeside = { start: string; end: string; google: boolean; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }

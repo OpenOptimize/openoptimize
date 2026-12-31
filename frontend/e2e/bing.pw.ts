@@ -119,6 +119,20 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
   })
 }
 
+for (const width of [PHONES[2], DESKTOPS[0].width]) {
+  test(`Bing beside Google fits at ${width}`, async ({ page, api }) => {
+    fillScreen(api)
+    const row = { query: 'starter', bing: figures(4, 300, 3.2), google: figures(1, 900, 24.6) }
+    api.bingBeside = { start: day(1), end: day(28), google: true, compared: 8, bing_only: 3, bing: [row], bing_total: 1, other: [], other_total: 0 }
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/sites/${SITE.id}/bing?view=google`)
+    await expect(page.getByRole('region', { name: 'Page one on Bing, not on Google' })).toContainText('24.6')
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'starter', exact: true }).click()
+    await expect(page.getByRole('complementary', { name: 'Details for starter' })).toBeVisible()
+  })
+}
+
 test('a site with no Bing site is told where to choose one', async ({ page, api }) => {
   fill(api)
   api.bingScreen = { search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', spans: {}, first: null, last: null, empty: [], period: null, before: null, missing: null, partial: false }, url: '', covers_more: false, lists_grain: '', chart: null }

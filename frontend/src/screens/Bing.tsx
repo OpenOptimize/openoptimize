@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
 import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
+import { BingBesideView } from '@/components/site/BingBeside'
 import { BingCrawlView, BingLinksView } from '@/components/site/BingCrawl'
 import { BingPanel, pageLink } from '@/components/site/BingPanel'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
@@ -88,7 +89,7 @@ function Figures({ site }: { site: Site }) {
     </th>
   )
   const search = data?.search
-  const view = get('view') === 'crawl' || get('view') === 'links' ? get('view') : ''
+  const view = ['crawl', 'links', 'google'].includes(get('view')) ? get('view') : ''
   const linked = !!data && data.search.state !== 'connect'
   const compared = chart?.before ? search?.before ?? null : null
 
@@ -97,17 +98,22 @@ function Figures({ site }: { site: Site }) {
       <SiteHead site={site} title="Bing">
         {linked && (
           <span role="group" aria-label="View" className="seg">
-            {[['', 'Search'], ['crawl', 'Crawl'], ['links', 'Links']].map(([v, label]) => <button key={v} aria-pressed={view === v} className="max-sm:h-9!" onClick={() => change({ view: v!, open: '', page: '' })}>{label}</button>)}
+            {[['', 'Search'], ['google', 'Beside Google'], ['crawl', 'Crawl'], ['links', 'Links']].map(([v, label]) => <button key={v} aria-pressed={view === v} className="max-sm:h-9!" onClick={() => change({ view: v!, open: '', page: '' })}>{label}</button>)}
           </span>
         )}
-        {data && !view && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '', page: '' })} />}
+        {data && (!view || view === 'google') && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '', page: '' })} />}
       </SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : data.search.state === 'connect' ? (
         <Blank title="See how this site does on Bing"><Link to="/settings/sites" className={primary}>Choose Bing site</Link></Blank>
-      ) : view ? (
+      ) : view === 'google' && chart ? (
+        <div className="flex min-h-0 flex-1">
+          <div className="min-w-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4"><BingBesideView site={site} asked={top.toString()} open={(name) => change({ open: name })} /></div>
+          {open && <BingPanel site={site} by="queries" name={open} asked={top.toString()} search={data.search} over={over} close={() => change({ open: '' })} />}
+        </div>
+      ) : view === 'crawl' || view === 'links' ? (
         <>
           {data.covers_more && <p className="px-6 pb-3 text-muted-foreground max-sm:px-4">For all of {data.url}, which takes in more than this site.</p>}
           {view === 'crawl' ? <BingCrawlView site={site} /> : <BingLinksView site={site} />}

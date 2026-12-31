@@ -17,7 +17,7 @@ from accounts.models import Workspace
 from googledata.sitepages_api import Compare, NumbersOut, PointOut, Range, SearchOut, _safe
 from sites.models import Site
 
-from . import crawl, linking, screen, state
+from . import beside, crawl, linking, screen, state
 from .api import _manage, _site
 from .importing import BUSY
 from .models import BingSite, CrawlIssue, LinkedPage
@@ -385,3 +385,65 @@ def link_sources(request: HttpRequest, site_id: UUID, address: str = ""):
     if found is None:
         raise HttpError(404, NONE_YET)
     return {"rows": found[0], "total": found[1]}
+
+
+# --- beside Google (docs/decisions/0183) -------------------------------------------------
+
+
+class SearchNumbersOut(Schema):
+    query: str
+    now: NumbersOut
+
+
+class OnPage(Schema):
+    start: date
+    end: date
+    # None when Bing didn't list the page on these dates.
+    now: NumbersOut | None
+    searches: list[SearchNumbersOut]
+
+
+class OnPageOut(Schema):
+    # None when the site has no Bing figures for pages.
+    bing: OnPage | None
+
+
+class BesideRowOut(Schema):
+    query: str
+    bing: NumbersOut
+    google: NumbersOut
+
+
+class BesideOut(Schema):
+    start: date
+    end: date
+    # Whether Google has queries for these dates.
+    google: bool
+    # Queries both list with a position, and those Google doesn't list.
+    compared: int
+    bing_only: int
+    # Bing has the site on its first page and Google lower down, and the other way round.
+    bing: list[BesideRowOut]
+    bing_total: int = 0
+    other: list[BesideRowOut]
+    other_total: int = 0
+
+
+@router.get("/sites/{site_id}/bing/pages/{page_id}", response=OnPageOut)
+def on_page(
+    request: HttpRequest, site_id: UUID, page_id: UUID, start: date | None = None, end: date | None = None
+):
+    workspace = _manage(request)
+    site = _site(workspace, site_id)
+    row = linking.linked(workspace, site.id)
+    given = (start, end) if start and end else None
+    return {"bing": beside.on_page(workspace, row, site.id, page_id, given) if row else None}
+
+
+@router.get("/sites/{site_id}/bing/beside", response=BesideOut)
+def beside_google(request: HttpRequest, site_id: UUID, given: Query[Asked]):
+    workspace = _manage(request)
+    site = _site(workspace, site_id)
+    row, periods = _needed(workspace, site, given)
+    found = beside.report(workspace, row, site.id, periods[0])
+    return {**found, "start": periods[0][0], "end": periods[0][1]}

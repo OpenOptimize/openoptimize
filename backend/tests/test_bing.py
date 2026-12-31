@@ -528,3 +528,33 @@ def test_crawling_and_links_are_shown_as_bing_gave_them(owner, fake):
     sources = owner.get(f"/api/sites/{site}/bing/links/one", {"address": PAGE}).json()
     assert [(r["source"], r["anchor"]) for r in sources["rows"]] == [(OTHER, "a starter")]
     assert owner.get(f"/api/sites/{site}/bing/links/one", {"address": OTHER}).status_code == 404
+
+
+def test_beside_google_only_what_both_list_is_compared(owner, fake, monkeypatch):
+    fake.answers["GetQueryStats"] = [
+        figure("well on bing", D2, position=3),
+        figure("well on google", D2, position=30),
+        figure("well on both", D2, position=2),
+        figure("google hides it", D2, position=2),
+    ]
+    said = {"clicks": 1, "impressions": 10, "ctr": 0.1}
+    rows = [
+        {"query": "Well on Bing", "position": 24.0, **said},
+        {"query": "well on google", "position": 4.0, **said},
+        {"query": "well on both", "position": 5.0, **said},
+    ]
+    monkeypatch.setattr("googledata.query.ask", lambda *args: {"rows": rows})
+    site = connected(owner)
+    work()
+    found = owner.get(f"/api/sites/{site}/bing/beside").json()
+    assert [r["query"] for r in found["bing"]] == ["well on bing"]
+    assert [r["query"] for r in found["other"]] == ["well on google"]
+    assert (found["compared"], found["bing_only"]) == (3, 1)
+    assert found["bing"][0]["google"]["position"] == 24
+
+
+def test_a_page_outside_the_site_says_nothing_of_bing(owner, fake):
+    site = connected(owner)
+    work()
+    found = owner.get(f"/api/sites/{site}/bing/pages/00000000-0000-0000-0000-000000000000")
+    assert found.json() == {"bing": None}

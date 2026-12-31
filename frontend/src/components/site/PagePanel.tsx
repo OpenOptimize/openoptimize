@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
 import type { SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { BingOnPage } from './BingOnPage'
 import { Change } from './bits'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
@@ -78,6 +79,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          {search && <BingOnPage site={site.id} page={row.id} period={search.period} />}
         </div>
       </aside>
     </>

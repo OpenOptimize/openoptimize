@@ -24,6 +24,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   and the queries and pages Bing listed, with what is rising and falling.
 - Bing's crawling of a site over time, the addresses it had trouble with, and the pages other
   sites link to, on the Bing screen.
+- Bing beside Google: a page's panel shows both, and a short report lists the queries one of
+  them has on its first page and the other doesn't.
 - **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
   impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
   against a real Bing account (decision 0180).

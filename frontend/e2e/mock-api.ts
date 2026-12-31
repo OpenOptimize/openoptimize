@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning } from '../src/lib/types.ts'
+import type { BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning } from '../src/lib/types.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -467,6 +467,8 @@ export class MockApi {
   bingIssues: BingIssues | null = null
   bingLinks: BingLinks | null = null
   bingSources: BingSources | null = null
+  bingOnPage: BingOnPage = { bing: null }
+  bingBeside: BingBeside | null = null
   bingSites: Record<string, BingSite> = {}
   bingKept: BingKept[] = []
   bingWarnings: BingWarning[] = []
@@ -825,6 +827,8 @@ export class MockApi {
     if (method === 'GET' && this.bingIssues && path.endsWith('/bing/crawl/issues')) return json(this.bingIssues)
     if (method === 'GET' && this.bingLinks && path.endsWith('/bing/links')) return json(this.bingLinks)
     if (method === 'GET' && this.bingSources && path.endsWith('/bing/links/one')) return json(this.bingSources)
+    if (method === 'GET' && /\/bing\/pages\/[^/]+$/.test(path)) return json(this.bingOnPage)
+    if (method === 'GET' && this.bingBeside && path.endsWith('/bing/beside')) return json(this.bingBeside)
     if (method === 'GET' && path === '/bing/sites') return json({ sites: this.bingFound, problems: {} })
     if (method === 'GET' && path === '/bing/linked') return json(Object.keys(this.bingSites))
     if (method === 'GET' && path === '/bing/kept') return json(this.bingKept)
