@@ -4,5 +4,5 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 }
 global $wpdb;
 // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The name of our own table.
-$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}openoptimize_crawlers" );
-delete_option( 'openoptimize_crawlers_problem' );
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->base_prefix}openoptimize_crawlers" );
+delete_site_option( 'openoptimize_crawlers_problem' );
