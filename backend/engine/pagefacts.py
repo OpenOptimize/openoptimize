@@ -64,7 +64,7 @@ def noindex_in(value: str, agent: str = "openoptimizebot") -> bool:
     return False
 
 
-_DECLARATION = re.compile(r"^\s*<\?xml\b[^>]*\?>", re.I)
+_DECLARATION = re.compile(r"^\s*<\?xml\b[^>]*>", re.I)
 
 
 def undeclared(doc_html: str) -> str:

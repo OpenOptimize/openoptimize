@@ -402,7 +402,8 @@ def _read(
             out.status = 200
             if not _allowed(rules, final):
                 # The service ended up where the site's rules say not to read: not kept.
-                out.final, out.mark, out.error = final, Mark.REDIRECTED, LEFT_OUT
+                out.via, out.final = via, final
+                out.mark, out.error = Mark.REDIRECTED, LEFT_OUT
                 return out
     if html is None:
         out.error = (got.error if got is not None and got.error == NO_MORE_PAYING else read.error or FAILED)[

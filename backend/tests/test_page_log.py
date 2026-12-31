@@ -314,15 +314,14 @@ def test_a_round_does_not_take_what_someone_paid_for_lately(fixture_site, monkey
     assert client.get(f"/api/sites/{site['id']}/rereading").json()["pages"] == 3
 
 
-def test_where_a_paid_read_ended_up_is_a_redirect(fixture_site, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("final", ["https://example.com/au/flights", "https://elsewhere.example/x"])
+def test_where_a_paid_read_ended_up_is_a_redirect(fixture_site, monkeypatch, final):  # noqa: F811
     client, site, _, replies = fixture_site
-    answers = [(HOTELS, "/au/hotels"), (FLIGHTS, "/au/flights")]
+    answers = [(HOTELS, "https://example.com/au/hotels"), (FLIGHTS, final)]
 
     def read_paid(url, error, before_paying):
-        html, final = answers.pop(0)
-        return fetch.Fetched(
-            url, html, "firecrawl", None, final_url=f"https://example.com{final}", charge="none"
-        )
+        html, at = answers.pop(0)
+        return fetch.Fetched(url, html, "firecrawl", None, final_url=at, charge="none")
 
     monkeypatch.setattr(fetch, "read_paid", read_paid)
     replies["/au/hotels"] = httpx.Response(403)
@@ -390,8 +389,7 @@ def test_what_is_taken_from_a_page():
     extra = pagerecord.take(html, "https://example.com/", "max-snippet:-1", "Read our full guide first.")
     assert extra.robots == "follow, googlebot: noindex, index, max-snippet:-1"
     assert extra.links == [["https://example.com/a/guide", "full guide"]]
-    declared = pagerecord.take(
-        '<?xml version="1.0" encoding="UTF-8"?>' + html, "https://example.com/", "", ""
-    )
-    assert "googlebot: noindex" in declared.robots
+    for declaration in ('<?xml version="1.0" encoding="UTF-8"?>', '<?xml version="1.0" encoding="UTF-8">'):
+        declared = pagerecord.take(declaration + html, "https://example.com/", "", "")
+        assert "googlebot: noindex" in declared.robots
     assert pagerecord.take("", "https://example.com/", "noindex", "").robots == "noindex"
