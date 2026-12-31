@@ -322,3 +322,39 @@ def test_a_search_split_between_properties_is_counted_whole(fixture_site):  # no
     hold(site, f"{SITE}nz/", rest)
     said = get(client, site, SEARCHES)
     assert [(r["name"], r["values"]["impressions"]) for r in said["rows"]] == [("split", 11)]
+
+
+@database
+@pytest.mark.parametrize("path", [SEARCHES, PAGES])
+@pytest.mark.parametrize("show", ["new", "lost"])
+def test_what_is_only_shown_on_workdays_waits_over_weekends(fixture_site, path, show):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "always", 1, 20, 5.0)] for n in range(70)}
+    # The line between the two sets of dates is on a Monday, with the weekend before it.
+    last = NEWEST - DAY * (NEWEST.isoweekday() % 7)
+    days = {day: rows for day, rows in days.items() if day <= last}
+    line = last - DAY * 27
+    # The week that is missing is just before the line, or just after it.
+    gone = {line + DAY * n for n in (range(-7, -2) if show == "new" else range(5))}
+    for day, rows in days.items():
+        began = day >= min(gone) if show == "new" else day <= max(gone)
+        if began and day.isoweekday() < 6:
+            rows += [(HOTELS, "workdays", 1, 10, 5.0)]
+    hold(site, SITE, days)
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    said = get(client, site, path)
+    assert said["rows"] == [] and "1 page can't" in said["card"]["sentence"].replace("search", "page")
+
+
+@database
+def test_a_page_shown_under_two_addresses_is_judged_as_one(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "always", 1, 20, 5.0)] for n in range(56)}
+    days[NEWEST - DAY * 26] += [(HOTELS, "one", 1, 10, 5.0)]
+    days[NEWEST - DAY * 23] += [(f"{HOTELS}#rooms", "one", 1, 10, 5.0)]
+    hold(site, SITE, days)
+    lose(site, {NEWEST - DAY * n for n in range(28, 35)})
+    said = get(client, site, PAGES)
+    assert said["rows"] == [] and "1 page can't be judged" in said["card"]["sentence"]

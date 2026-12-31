@@ -6,7 +6,7 @@ import type { ReportStack } from '@/lib/types'
 
 const HEAD = 6
 /** One ink that fades, as the parts have an order. */
-const SHADES = [100, 58, 32, 15]
+const SHADES = [100, 60, 36, 20]
 const shade = (n: number) => `color-mix(in oklab, var(--foreground) ${SHADES[Math.min(n, SHADES.length - 1)]}%, var(--panel))`
 const sum = (values: number[]) => values.reduce((n, v) => n + v, 0)
 
