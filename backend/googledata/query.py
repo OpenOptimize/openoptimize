@@ -117,6 +117,8 @@ class Filter:
     values: list[str]
     # Addresses it is also true of, where the text alone can't tell.
     also: Sequence[int] = ()
+    # And those it isn't true of, whatever their text.
+    never: Sequence[int] = ()
 
 
 @dataclass(frozen=True)
@@ -327,6 +329,10 @@ class _AnyOf(Func):
     output_field = BooleanField()
 
 
+def _one_of(addresses: Sequence[int]) -> Q:
+    return Q(_AnyOf(F("address_id"), Value(list(addresses), ArrayField(BigIntegerField()))))
+
+
 def _where(q: Question) -> Q:
     """The filters, all of which a row has to pass."""
     all_ = q.narrow.rows
@@ -339,8 +345,10 @@ def _where(q: Question) -> Q:
         for value in f.values:
             value = _clean(value)
             any_ |= Q((f"{at}__{lookup}", value.lower() if plain else value))
+        if f.never:
+            any_ &= ~_one_of(f.never)
         if f.also:
-            any_ |= Q(_AnyOf(F("address_id"), Value(list(f.also), ArrayField(BigIntegerField()))))
+            any_ |= _one_of(f.also)
         all_ &= ~any_ if negative else any_
     return all_
 
@@ -427,6 +435,8 @@ def _final(workspace, site_id, q: Question) -> dict:
             "cut_short": sorted(cut),
             "last_final": max(listed),
             "still_changing": [],
+            # Those a property may only have been quiet on, or not be up to yet.
+            "unsure": sorted({day for a in absent for day in a.unsure}),
             # Those there is nothing to say of. Another property can have a day one is missing.
             "blank": sorted((lost | late) - held),
             # Whether anything came in for the dates, and for those they are compared with.

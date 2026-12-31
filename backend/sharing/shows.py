@@ -10,7 +10,7 @@ from array import array
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
 from django.db.models import Count, Max, Sum
@@ -114,81 +114,145 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
 
 def filters(workspace: Workspace, site_id, only: list[Only]) -> list[query.Filter]:
     """What is left out must not get through because it was typed another way than Google gives it."""
-    urls = [typed(part) for part in only if part.on == "page"]
-    also = _written_otherwise(workspace, site_id, urls) if urls else {}
+    urls = [part for part in only if part.on == "page"]
+    coded = _coded(workspace, site_id, urls) if urls else {}
     found = []
     for part in only:
-        text = part.value.strip()
         if part.on == "page":
-            text = typed(part)
-            found.append(query.Filter(part.on, part.operator, [text], also[text]))
+            also, never = coded[_Key.of(part)]
+            found.append(query.Filter(part.on, part.operator, [typed(part)], also, never))
         else:
+            text = part.value.strip()
             # An accent can be part of its letter or follow it.
             forms = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
             found.append(query.Filter(part.on, part.operator, list(dict.fromkeys(forms))))
     return found
 
 
-# Anything but plain letters and signs, and what stands for one: `%C3%A9`, or `+` for a space.
-CODED = r"[%+]|[^ -~]"
+class _Key(NamedTuple):
+    """All of a filter by URL that says which addresses have its text."""
+
+    text: str
+    loose: bool
+
+    @classmethod
+    def of(cls, part: Only) -> _Key:
+        return cls(typed(part), part.operator == "not_contains")
+
+    def has(self, address: str, read: str) -> bool:
+        """`read` is the address as `reads` gives it. When in doubt, it is what is to be left out."""
+        return self.text in read or (
+            self.loose and (self.text in _squeezed(read) or _seen(self.text, address))
+        )
+
+
+def has(part: Only, address: str) -> bool:
+    """Whether an address has what a filter looks for, whichever way it is written."""
+    return _Key.of(part).has(address, reads(address))
+
+
+def _seen(text: str, address: str) -> bool:
+    """Whether the database sees the text in the address as it is written."""
+    return text.encode() in address.encode().lower()
+
+
+# Anything but plain letters and signs, and what stands for one: `%C3%A9`, `+` for a space, and `xn--` for
+# a host with others in it.
+CODED = r"[%+]|[^ -~]|[xX][nN]--"
 # What was found lately, as every request of a visitor asks the same. By the addresses there were.
-_found: OrderedDict[tuple, array[int]] = OrderedDict()
+_Coded = tuple[array, array]
+_found: OrderedDict[tuple, _Coded] = OrderedDict()
 _FOUND_MOST = 64
 
 
-def _written_otherwise(workspace: Workspace, site_id, texts: list[str]) -> dict[str, array[int]]:
-    """The site's addresses with each text in them that the database can't see is there. One with
-    nothing in code reads as it is written, so it finds those."""
+def _coded(workspace: Workspace, site_id, parts: list[Only]) -> dict[_Key, _Coded]:
+    """The site's addresses with something in code that have each text where the database can't see it,
+    and those where what it sees isn't there: `20` in `%20`. The rest read as they are written."""
     ids = sorted(p.id for p in of_site(workspace, site_id))
     held = SearchAddress.objects.in_workspace(workspace).filter(property__in=ids)
     # An address never changes. A lower number can come in after a higher one, so the last isn't enough.
     now = held.aggregate(n=Count("id"), last=Max("id"), all=Sum("id"))
-    keys = {text: (workspace.pk, *ids, *now.values(), text) for text in texts}
-    also = {text: _found[key] for text, key in keys.items() if key in _found}
-    new = [text for text in keys if text not in also]
+    keys = {key: (workspace.pk, *ids, *now.values(), key) for key in map(_Key.of, parts)}
+    said = {key: kept for key, at in keys.items() if (kept := _found.get(at)) is not None}
+    new = {key: (array("q"), array("q")) for key in keys if key not in said}
     if new:
-        also |= {text: array("q") for text in new}
         for id_, address in held.filter(address__regex=CODED).values_list("id", "address").iterator():
-            read, plain = reads(address), address.encode().lower()
-            for text in new:
-                if text in read and text.encode() not in plain:
-                    also[text].append(id_)
-        for text in new:
-            _found[keys[text]] = also[text]
+            read = reads(address)
+            for key, (also, never) in new.items():
+                there, seen = key.has(address, read), _seen(key.text, address)
+                if there != seen:
+                    (also if there else never).append(id_)
+        for key, kept in new.items():
+            _found[keys[key]] = kept
         while len(_found) > _FOUND_MOST:
             _found.popitem(last=False)
-    return also
+    return said | new
 
 
 def typed(part: Only) -> str:
     """What a filter by URL looks for. Were nothing left of it, everything would have it."""
     text = part.value.strip()
-    return reads(text) or text
+    read = reads(text)
+    return (_squeezed(read) if part.operator == "not_contains" else read) or text
 
 
 def reads(text: str) -> str:
     """An address, or a part of one, as a person reads it, so that every way to write it is one."""
+    text = _HOSTS.sub(_host, text)
     while True:
-        # A code can itself be in code, any number of times.
-        plain = _CODES.sub(_letters, _PERCENTS.sub("%", text))
-        if plain == text:
-            break
+        # A code can itself be in code, any number of times, or in signs that look like one.
+        plain = _CODES.sub(_letters, _WIDE.sub(_wide, _PERCENTS.sub("%", text)))
+        if plain.isascii():
+            plain = plain.translate(_UNSEEN).lower()
+        else:
+            # The letters and signs that look the same are one. A capital dotted I leaves its dot.
+            plain = unicodedata.normalize("NFKC", plain.translate(_UNSEEN)).casefold()
+            plain = unicodedata.normalize("NFKC", plain).replace("i\u0307", "i")
+        if plain == text or "%" not in plain:
+            return _SPACES.sub(" ", plain)
         text = plain
-    if text.isascii():
-        return _SPACES.sub(" ", text.replace("\0", "").lower())
-    # Those that can't be seen, and the other spaces, letters and signs that look the same.
-    text = unicodedata.normalize("NFKC", text.translate(_UNSEEN)).casefold()
-    return _SPACES.sub(" ", unicodedata.normalize("NFKC", text))
+
+
+def _squeezed(read: str) -> str:
+    return re.sub(" +", " ", read)
 
 
 _SPACES = re.compile(r"[+\s]")
-_UNSEEN = dict.fromkeys([0, *(n for n in range(sys.maxunicode + 1) if unicodedata.category(chr(n)) == "Cf")])
+# Not to be seen: what only says how to show the letter beside it, blanks that aren't spaces, and the rest
+# of the controls.
+_UNSEEN = dict.fromkeys(
+    n
+    for n in range(sys.maxunicode + 1)
+    if unicodedata.category(chr(n)) == "Cf"
+    or (unicodedata.category(chr(n)) == "Cc" and chr(n) not in "\t\n\v\f\r\x85")
+    or n in (0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0, *range(0x180B, 0x1810), *range(0xFE00, 0xFE10))
+    or 0xE0100 <= n < 0xE01F0
+)
 _PERCENTS = re.compile(r"%(?:25)+")
 _CODES = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 
 
 def _letters(codes: re.Match[str]) -> str:
     return bytes.fromhex(codes[0].replace("%", "")).decode(errors="oldletters")
+
+
+# A way browsers once had, which Google still lists.
+_WIDE = re.compile(r"(?:%[uU][0-9A-Fa-f]{4})+")
+
+
+def _wide(codes: re.Match[str]) -> str:
+    return bytes.fromhex(re.sub("%[uU]", "", codes[0])).decode("utf-16-be", "replace")
+
+
+_HOSTS = re.compile(r"\bxn--([a-z0-9-]+)", re.IGNORECASE | re.ASCII)
+
+
+def _host(label: re.Match[str]) -> str:
+    try:
+        return label[1].encode().decode("punycode")
+    except (UnicodeError, ValueError, OverflowError):
+        # Only a part of one, or not one.
+        return label[0]
 
 
 def _old(error: UnicodeError) -> tuple[str, int]:

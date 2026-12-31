@@ -49,13 +49,16 @@ def judge(
     if not periods:
         return None, {}
     lost = _lost(workspace, site_id, periods, missing) if len(periods) > 1 else {}
+    # Nothing fell to or from what isn't known.
+    for row in rows:
+        if not (row.found and row.before):
+            lost.pop(row.id, None)
     site = sum(before for before, _now in lost.values())
     least = min(max(site * limits.losing_share / 100, limits.losing_least), limits.losing_most)
     rate = clicked_at_goal(workspace, site_id, periods[0])
     said = {}
     for row in rows:
-        # Nothing fell to or from what isn't known.
-        before, now = lost.get(row.id, (0, 0)) if row.found and row.before else (0, 0)
+        before, now = lost.get(row.id, (0, 0))
         fell = before - now
         why = []
         if fell >= least and fell * 100 >= before * limits.losing_percent:

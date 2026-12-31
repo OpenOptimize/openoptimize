@@ -17,7 +17,7 @@ from config.redact import redact
 from googledata.models import PageDay, Property, SearchAddress, SearchPart
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
-from sharing.shows import Only, filters
+from sharing.shows import Only, _found, filters, reads
 from sites.models import Site
 from workspaces.redact import Redactor
 
@@ -430,6 +430,14 @@ def test_what_is_left_out_is_not_named(owner, site):  # noqa: F811
         ("secret project", "secret%C2%A0project"),
         ("secret", "sec%E2%80%8Bret"),
         ("c++", "learn-c%2B%2B"),
+        ("c++", "c++-book"),
+        ("❤️-sale", "%E2%9D%A4-sale"),
+        ("❤-sale", "%E2%9D%A4%EF%B8%8F-sale"),
+        ("secret", "sec%CD%8Fret"),
+        ("secret", "sec%01ret"),
+        ("istanbul", "%C4%B0stanbul"),
+        ("café", "caf%EF%BC%85C3%EF%BC%85A9"),
+        ("naïve", "na%u00efve"),
     ],
 )
 def test_what_is_left_out_is_found_however_it_is_written(owner, site, typed, address):  # noqa: F811
@@ -438,6 +446,24 @@ def test_what_is_left_out_is_found_however_it_is_written(owner, site, typed, add
     for operator, listed in (("not_contains", [SHOP]), ("contains", [f"{WWW}{address}"])):
         link = make(owner, site, shows={"only": [{"on": "page", "operator": operator, "value": typed}]})
         assert [row["name"] for row in screen(link, "pages")["rows"]] == listed, operator
+
+
+def test_a_url_filter_reads_what_is_there_and_leaves_out_more_when_in_doubt(owner, site):  # noqa: F811
+    def listed(operator, value, address):
+        SearchAddress.objects.filter(id=guide.id).update(address=f"{WWW}{address}")
+        # Nothing changes one that came in, so nothing else would tell it to look again.
+        _found.clear()
+        link = make(owner, site, shows={"only": [{"on": "page", "operator": operator, "value": value}]})
+        return f"{WWW}{address}" in [row["name"] for row in screen(link, "pages")["rows"]]
+
+    guide = SearchAddress.objects.get(address=GUIDE)
+    # The 20 of a space, and half of an accent.
+    for value in ("20", "c3"):
+        assert not listed("contains", value, "secret%20plan%C3%A9")
+        assert listed("contains", value, f"secret%20plan-{value}")
+    for address in ("secret%20%20plan", "secret++plan", "secret%0D%0Aplan"):
+        assert not listed("not_contains", "secret plan", address)
+    assert reads("https://xn--mnchen-3ya.example.com/") == "https://münchen.example.com/"
 
 
 def test_an_address_that_came_in_since_is_left_out_too(owner, site):  # noqa: F811

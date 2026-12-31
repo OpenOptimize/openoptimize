@@ -31,6 +31,7 @@ from sites.limits import Limits
 from sites.models import DismissedIdea, PageUrl, SiteScope
 
 from .test_performance_screen import BEFORE, D2, DAY, GUIDE, asked_never, fake, get, own_page, site  # noqa: F401 - fixtures
+from .test_site_links import make, screen
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
@@ -446,6 +447,88 @@ def test_days_google_has_not_finished_are_neither_0_nor_all_there_is(owner, site
     chart = get(owner, site, range=f"{old + DAY}_{late}", **asked)["chart"]
     assert (chart["absent"], chart["now"]["impressions"], chart["points"][-1]["now"]) == (False, 0, None)
     assert get(owner, site, range=f"{late}_{late}", **asked)["chart"]["absent"]
+
+
+def copied(rows, **new) -> None:
+    for held in list(rows):
+        held.pk, held._state.adding = None, True
+        for name, value in new.items():
+            setattr(held, name, value)
+        held.save()
+
+
+def beside(site_id, site_url, **new) -> Property:
+    """Another property of the same site."""
+    own = {"workspace": Workspace.objects.get(), "site_id": site_id}
+    prop = Property.objects.get()
+    prop.pk, prop.site_url, prop._state.adding = uuid4(), site_url, True
+    for name, value in new.items():
+        setattr(prop, name, value)
+    prop.save()
+    SiteProperty.objects.create(property=prop, **own)
+    return prop
+
+
+def days_for(prop, *days) -> None:
+    """Google has figures for the property on these, as far as anyone has looked."""
+    www = Property.objects.exclude(id=prop.id).get()
+    for day in days:
+        copied(SearchDay.objects.filter(property=www, day=D2), property=prop, day=day)
+        copied(SearchPart.objects.filter(property=www, day=D2, source="web"), property=prop, day=day)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_property_with_nothing_of_a_page_takes_no_comparison_from_it(owner, site):  # noqa: F811
+    own_page(site, GUIDE)
+    asked = {"range": f"{D2}_{D2}", "compare": f"{BEFORE}_{BEFORE}"}
+    [was] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
+    # Its `http` twin came in for the newer day only, and has nothing of the page.
+    days_for(beside(site, "http://www.example.com/", imported_at=None), D2)
+    [row] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
+    assert was["before"]["clicks"] and (row["now"], row["before"]) == (was["now"], was["before"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_page_s_line_has_a_gap_where_only_another_property_has_the_day(owner, site):  # noqa: F811
+    own = {"workspace": Workspace.objects.get()}
+    SiteScope.objects.create(kind="include", host="shop.example.com", path="/", site_id=site, **own)
+    shop = beside(site, "https://shop.example.com/", imported_at=None)
+    days_for(shop, D2 - DAY)
+    page = own_page(site, "https://shop.example.com/hats")
+    key, host, path = page_key("https://shop.example.com/hats")
+    address = SearchAddress.objects.create(
+        property=shop,
+        digest="hats",
+        address="https://shop.example.com/hats",
+        key=key,
+        host=host,
+        path=path,
+        **own,
+    )
+    PageDay.objects.create(
+        property=shop, address=address, day=D2 - DAY, clicks=40, impressions=90, position=2, **own
+    )
+    asked = {"range": f"{D2 - DAY}_{D2}", "compare": "none"}
+    points = owner.get(f"/api/sites/{site}/pages/{page.id}", asked).json()["points"]
+    assert [p["now"] and p["now"]["clicks"] for p in points] == [40, None]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_property_a_day_behind_is_said_to_be(owner, site):  # noqa: F811
+    own = {"workspace": Workspace.objects.get()}
+    SiteScope.objects.create(kind="include", host="shop.example.com", path="/", site_id=site, **own)
+    late, prev = google_today() - DAY * 2, google_today() - DAY * 3
+    shop = beside(site, "https://shop.example.com/")
+    days_for(shop, prev)
+    www = Property.objects.exclude(id=shop.id).get()
+    for day in (prev, late):
+        copied(SearchDay.objects.filter(property=www, day=D2), day=day)
+        copied(SearchPart.objects.filter(property=www, day=D2, source="web"), day=day)
+    asked = {"range": f"{prev}_{late}", "compare": "none"}
+    assert get(owner, site, **asked)["chart"]["points"][-1]["now"] is not None
+    link = make(owner, site, shows=asked)
+    said = screen(link, "chart")
+    assert any(exports.day(late) in note and "too low" in note for note in said["notes"])
 
 
 @pytest.mark.django_db(transaction=True)

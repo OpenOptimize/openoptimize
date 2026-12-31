@@ -25,7 +25,7 @@ if the link lets them, and then any dates. They can't widen anything else.
 - A link to dates with no figures says so. It never shows other dates in their place, unless visitors can choose dates: then it opens on the dates there are, and says which.
 - The screen's richer filters (decision 0160) can't go in a link yet. The form names each one it leaves out, because it could be there to keep something out of sight. Filters joined by "or" are all left out, never treated as if every one had to hold.
 - The text of a "without" filter isn't sent. What was left out is often a name to keep quiet, so the page says only that some queries or URLs are left out.
-- A filter by URL compares what a person reads: codes such as `%20` are read however many times they were coded, letters that look the same are one, `+` is a space, and capitals and the ways to write an accent are one. An address has many spellings, and one left out must not get through by another.
+- A filter by URL compares what a person reads: codes such as `%20` are read however many times they were coded, letters that look the same are one, `+` is a space, and capitals and the ways to write an accent are one. An address has many spellings, and one left out must not get through by another. When in doubt, a "without" filter leaves out more: spaces in a row count as one, and text found in the raw address counts too. A "with" filter goes only by what is read, so `20` isn't in `%20`.
 - The newest days, which Google may still change, are left out of a link with a filter, as Google gives them only for the whole site, and of a link to fixed dates.
 
 **Only owners and admins make one.** They are the ones who see Search Console's figures, and a link hands those on.

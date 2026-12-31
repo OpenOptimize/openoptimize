@@ -157,7 +157,7 @@ def left_out(workspace, site_id, periods: list[Period], source: Source = Source.
     days = said["days"]
     return {
         "partial": said["partial"] or bool(days["cut_short"]),
-        "missing": sorted({*days["missing"], *days["never_imported"]}),
+        "missing": sorted({*days["missing"], *days["never_imported"], *days["unsure"]}),
         "reach": days["reach"],
     }
 
@@ -325,7 +325,7 @@ def _known(
     workspace, site_id, pages: Collection[UUID], periods: list[Period], source: Source
 ) -> list[set[UUID]]:
     """For each of the periods, the pages there is anything to say of. When one of the site's
-    properties lacks one, that is so of the pages it alone could have. A page with addresses in
+    properties lacks one, that is so of the pages it alone could have. A page with figures from
     several is compared only when the same of them are known on both sides."""
     reach = left_out(workspace, site_id, periods, source)["reach"]
     found = [set(pages) if known else set() for known in reach.known]
@@ -336,12 +336,25 @@ def _known(
     could: dict[UUID, set[UUID]] = defaultdict(set)
     for page_id, host, path in urls.values_list("page_id", "host", "path").iterator():
         could[page_id] |= {p.id for p in properties if figures.holds(p.site_url, host, path)}
+    apart: dict[UUID, set[UUID]] = {}
     for page_id, ids in could.items():
         now, *then = (ids & known for known in reach.known_by)
         if ids and not now:
             found[0].discard(page_id)
-        if ids and then and (not now or then[0] != now):
+        if ids and then and not (now and then[0]):
             found[1].discard(page_id)
+        elif then and then[0] != now:
+            apart[page_id] = then[0] ^ now
+    if apart:
+        # One that has nothing of the page, as `http` beside `https`, takes nothing from it.
+        kept = urls.filter(page_id__in=apart).values_list("key", "page_id")
+        page_of = dict(kept.iterator())
+        rows = _of_pages(workspace, site_id, periods, source).filter(
+            property__in=set().union(*apart.values())
+        )
+        for key, property_id in rows.order_by().values_list("address__key", "property_id").distinct():
+            if property_id in apart.get(page_of.get(key), ()):
+                found[1].discard(page_of[key])
     return found
 
 
@@ -482,13 +495,17 @@ def one(
     keys = list(urls.values_list("key", flat=True))
     # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
     properties = of_site(workspace, site_id)
+    # Another property's days say nothing of a page it can't hold.
+    at = list(urls.values_list("host", "path"))
+    properties = [p for p in properties if any(figures.holds(p.site_url, *it) for it in at)] or properties
     whole = figures.coverage(workspace, properties, source, Kind.PAGE_TOTAL, periods)
     held = whole.held
     if source != Source.WEB:
         # A day Google doesn't list had nothing on it, unless nobody asked about it.
         days = figures.days_of(workspace, properties, source)
         unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
-        held = days_in(periods) - whole.missing - unasked
+        late = figures.unfinished(days, periods)
+        held = days_in(periods) - ((whole.missing | unasked | late) - whole.held)
     rows = _of_pages(workspace, site_id, periods, source).filter(address__key__in=keys)
     if source in UNNAMED:
         return {"points": points(rows, periods, held), "searches": []}

@@ -188,8 +188,9 @@ def chart(workspace, site_id, asked: Asked) -> dict:
 
 
 def _missing(said: dict) -> set[date]:
-    """The days figures are missing for, from any of the site's properties, so that they are too low."""
-    return {*said["days"]["missing"], *said["days"]["never_imported"], *said["days"]["blank"]}
+    """The days figures are missing for, from any of the site's properties, so that they can be too low."""
+    days = said["days"]
+    return {*days["missing"], *days["never_imported"], *days["blank"], *days["unsure"]}
 
 
 def _absent(said: dict) -> bool:
