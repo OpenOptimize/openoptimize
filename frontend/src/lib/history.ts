@@ -144,3 +144,23 @@ export function scoreText(then: number | null, now: number | null, briefChanged:
   if (then === now) return `Score ${now}.`
   return `Scored ${then} at the time. ${briefChanged ? 'The brief has changed since, and it is now' : 'With today’s scoring rules it is'} ${now}.`
 }
+
+/** Everything beside the text that differs between two drafts, each as text to compare. */
+export function changedParts(before: Held, after: Held): { label: string; was: string; is: string }[] {
+  const image = (mode: string, id: string | null) => (mode === 'chosen' ? `A chosen image${id ? ` (${id.slice(0, 8)})` : ''}` : mode === 'none' ? 'No image' : 'The first image in the draft')
+  const social = (held: Held) => (held.props.socialImage ? image('chosen', held.props.socialImage) : 'The featured image')
+  const both = (label: string, of: (held: Held) => string) => ({ label, was: of(before), is: of(after) })
+  const list = (held: Held) => [...held.ticked, ...held.missing.map((fact) => `Missing: ${fact}`)].sort().join('\n')
+  return [
+    both('SEO title', (h) => h.title),
+    both('Meta description', (h) => h.description),
+    both('Slug', (h) => (h.slug ? `/${h.slug}` : '')),
+    both('Excerpt', (h) => h.props.excerpt),
+    both('Featured image', (h) => image(h.props.mode, h.props.image)),
+    both('Featured image alt text', (h) => h.props.alt),
+    both('Social title', (h) => h.props.socialTitle),
+    both('Social description', (h) => h.props.socialDescription),
+    both('Social image', social),
+    both('Ticked facts', list),
+  ].filter(({ was, is }) => was !== is)
+}
