@@ -5,7 +5,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
-import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
+import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { Marked } from '@/components/site/Marks'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -16,6 +16,7 @@ import { SearchStatus } from '@/components/site/SearchStatus'
 import { SearchTypePick } from '@/components/site/SearchType'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
+import { describe, ofChart, byFigures, every, used, type Choice, type Field } from '@/lib/filters'
 import { countryName } from '@/lib/keywords'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
@@ -30,7 +31,9 @@ const LISTS: Record<PerformanceList, { many: string; one: string }> = {
 const BANDS: ['3' | '10' | '20' | 'more', string][] = [['3', 'Top 3'], ['10', '4 to 10'], ['20', '11 to 20'], ['more', '21 and lower']]
 const WIDTHS: Record<Measure, number> = { clicks: 88, impressions: 116, ctr: 84, position: 96 }
 const DEVICES: [string, string][] = [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']]
-const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'ctr', 'position']
+const QUERIES: Field[] = ['query', 'query_is', 'query_words']
+const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'impressions_change', 'ctr']
+const PLACES: Field[] = ['position', 'position_change']
 const country = (short: string) => (short ? countryName(short) : 'Unknown')
 type Sort = 'name' | Measure
 
@@ -44,7 +47,7 @@ function Console({ site }: { site: Site }) {
   const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
-  const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
+  const filters = useFilters(params, change, get('by') === 'pages' ? 'address' : 'query')
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const changing = useRef(change)
@@ -55,15 +58,10 @@ function Console({ site }: { site: Site }) {
     const timer = window.setTimeout(() => changing.current({ q: text.trim() }), 250)
     return () => window.clearTimeout(timer)
   }, [text, q])
-  const putFilters = (list: Filter[]) => {
-    setFilters(list)
-    const used = list.filter(ready)
-    const next = used.length ? JSON.stringify(used) : ''
-    if (next !== get('filters')) change({ filters: next })
-  }
 
   const top = new URLSearchParams()
   for (const key of ['type', 'range', 'compare', 'country', 'device']) if (get(key)) top.set(key, get(key))
+  if (filters.asked) top.set('filters', filters.asked)
   const [moving, setMoving] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<Performance>(`/sites/${site.id}/performance?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
@@ -84,8 +82,6 @@ function Console({ site }: { site: Site }) {
   table.set('by', by)
   if (words) {
     for (const key of ['q', 'show']) if (get(key)) table.set(key, get(key))
-    const used = filters.filter(ready).map((f) => ({ ...f, on: f.on === 'query' || f.on === 'address' ? 'name' : f.on }))
-    if (get('filters') && used.length) table.set('filters', JSON.stringify(used))
   }
   if (by === 'queries' && get('band')) table.set('band', get('band'))
   for (const key of ['sort', 'direction']) if (get(key)) table.set(key, get(key))
@@ -112,14 +108,15 @@ function Console({ site }: { site: Site }) {
     change({ open: '' })
     requestAnimationFrame(() => opener.current?.focus())
   }
-  const clear = { q: '', filters: '', band: '', show: '' }
+  // What is of one list only. The filters are for the chart and every list, so they stay.
+  const own = { q: '', band: '', show: '' }
   const reset = () => {
     setText('')
-    setFilters([])
+    filters.reset()
   }
   const split = (next: PerformanceList, more: Record<string, string> = {}) => {
-    reset()
-    change({ ...clear, by: next, sort: '', direction: '', open: '', ...more })
+    setText('')
+    change({ ...own, by: next, sort: '', direction: '', open: '', ...more })
   }
   const titled = (row: PerformanceRow): string => {
     if (by === 'countries') return country(row.short)
@@ -152,15 +149,30 @@ function Console({ site }: { site: Site }) {
     </th>
   )
 
-  const narrowed = !!q || !!get('band') || (even && !!get('show')) || filters.some((f) => ready(f) && (even || f.on !== 'clicks_change'))
-  /** What a picture says the figures are narrowed to. */
-  const about = [type !== 'web' && TYPES[type].name, get('country') && country(data?.countries.find(([code]) => code === get('country'))?.[1] ?? ''), lists.includes('devices') && DEVICES.find(([d]) => d === get('device'))?.[1]].filter((a): a is string => !!a)
-  const cut = !!get('country') || (lists.includes('devices') && !!get('device'))
-  const hidden = chart && found && fresh && rows.fresh && !narrowed && by === 'queries' && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
-  const note = found?.absent || !chart ? '' : hidden > 0 ? `Google hides the queries behind ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
+  const filtered = every(used(filters.group, even))
+  const narrowed = !!q || !!get('band') || (even && !!get('show')) || filtered.length > 0
+  const cut = !!get('country') || !!get('device')
+  // Google gives each split apart, and a filter can need one of its own.
+  const splits = cut || filtered.length > 0
+  const countries: Choice[] = (data?.countries ?? []).map(([code, short]) => [code, country(short)])
+  const offer: Field[] = [...(named ? QUERIES : []), 'address', 'country', ...(lists.includes('devices') ? ['device' as const] : []), ...FIGURES, ...(data?.position === false ? [] : PLACES)]
+  const ofQueries = filtered.some((f) => QUERIES.includes(f.on))
+  // Whether the list is of all the chart counts, so that what it comes to less by is what Google leaves out.
+  const whole = !q && !get('band') && !(even && get('show')) && !ofQueries && !byFigures({ join: 'all', items: filtered })
+  const hidden = chart && found && fresh && rows.fresh && whole && (by === 'queries' || filtered.length > 0) && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
+  const note = found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'hides the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
+  /** What a picture says the figures are narrowed to. With the site hidden, words typed into a filter could still name it. */
+  const chosen = [type !== 'web' && TYPES[type].name, get('country') && country(data?.countries.find(([code]) => code === get('country'))?.[1] ?? ''), lists.includes('devices') && DEVICES.find(([d]) => d === get('device'))?.[1]].filter((a): a is string => !!a)
+  const drawn = ofChart(used(filters.group, even))
+  const pictured = drawn.items.length ? [...chosen, describe(drawn, countries)] : chosen
+  const hiddenPictured = drawn.items.length ? [...chosen, every(drawn).some((f) => f.on !== 'country' && f.on !== 'device') ? 'Filtered' : describe(drawn, countries)] : chosen
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
+  const about = !chart || chart.absent ? [] : [
+    chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google hides. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google hides when it splits figures this way.'),
+    byFigures(used(filters.group, even)) && 'Filters on figures change the list, not the chart.',
+  ].filter((said) => typeof said === 'string')
   const waiting = (what: string) => (importing ? `${what} still importing` : `Google hasn’t given ${what.replace(/^./, (c) => c.toLowerCase()).replace(/ are$/, '')}`)
-  const what = `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
+  const what = filtered.length ? 'Figures for these filters are' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
   // The days Google may still change come after the period, on the same chart.
   const marked = data?.search.period ? { start: data.search.period.start, end: chart?.changing?.at(-1)?.day ?? data.search.period.end } : null
@@ -168,7 +180,7 @@ function Console({ site }: { site: Site }) {
     <Uneven value={!!data?.search.before && !even}><Marked site={site} days={marked}><div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
-        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
+        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : data.search.state === 'connect' ? (
         <Blank title="See how this site does on Google"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
@@ -180,14 +192,17 @@ function Console({ site }: { site: Site }) {
                 {error && <Notice tone="over">{error.message}</Notice>}
                 <SearchStatus search={data.search} />
                 <div className="flex flex-wrap items-center gap-2">
-                  <SearchTypePick types={data.types} value={type} set={(next) => { reset(); change({ ...clear, type: next === 'web' ? '' : next, open: '', sort: '', direction: '' }) }} />
-                  <Pick label="Country" value={get('country')} set={(v) => change({ country: v, open: '' })} options={[['', 'All countries'], ...data.countries.map(([code, short]): [string, string] => [code, country(short)])]} className="max-w-[190px]" />
+                  <SearchTypePick types={data.types} value={type} set={(next) => { reset(); change({ ...own, filters: '', type: next === 'web' ? '' : next, open: '', sort: '', direction: '' }) }} />
+                  <Pick label="Country" value={get('country')} set={(v) => change({ country: v, open: '' })} options={[['', 'All countries'], ...countries]} className="max-w-[190px]" />
                   {lists.includes('devices') && <Pick label="Device" value={get('device')} set={(v) => change({ device: v, open: '' })} options={[['', 'All devices'], ...DEVICES]} />}
+                  <Filters filters={filters} figures compared={even} offer={offer} countries={countries} />
                   {cut && <button className="btn max-sm:h-10" onClick={() => change({ country: '', device: '', open: '' })}>Clear</button>}
                 </div>
+                <Chips filters={filters} compared={even} countries={countries} />
+                {about.map((said) => <p key={said} className="text-[12.5px] text-muted-foreground">{said}</p>)}
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
-                  {chart.absent ? <Notice>{waiting('Totals for this country and device are')}.</Notice>
-                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about, missing: data.search.missing, old: !fresh }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
+                  {chart.absent ? <Notice>{waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
+                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
                   <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}</span>
@@ -201,13 +216,11 @@ function Console({ site }: { site: Site }) {
                       </label>
                       {even && <Pick label="Show" value={get('show')} set={(v) => change({ show: v, sort: '', direction: '' })} options={[['', `All ${by}`], ['growing', 'Growing'], ['declining', 'Declining']]} />}
                       {by === 'queries' && found?.bands && <Pick label="Position" value={get('band')} set={(v) => change({ band: v })} options={[['', 'Any position'], ...BANDS.map(([b, label]): [string, string] => [b, `${label} (${count(found.bands![b])})`])]} />}
-                      <Filters list={filters} set={putFilters} figures compared={even} offer={[by === 'pages' ? 'address' : 'query', ...FIGURES.filter((f) => f !== 'position' || data.position)]} />
                     </>
                   )}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
-                {words && <Chips list={filters} set={putFilters} compared={even} />}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>
@@ -215,8 +228,8 @@ function Console({ site }: { site: Site }) {
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
-                ) : found.absent ? <Blank title={waiting(what)}>{cut && <button className="btn" onClick={() => change({ country: '', device: '' })}>Show everything</button>}</Blank>
-                  : found.rows.length === 0 ? <Blank title={narrowed ? `No ${by} match` : 'No figures for these dates'}>{narrowed && <button className="btn" onClick={() => { reset(); change(clear) }}>Clear</button>}</Blank>
+                ) : found.absent ? <Blank title={waiting(what)}>{splits && <button className="btn" onClick={() => { filters.reset(); change({ country: '', device: '', filters: '' }) }}>Show everything</button>}</Blank>
+                  : found.rows.length === 0 ? <Blank title={narrowed ? `No ${by} match` : 'No figures for these dates'}>{narrowed && <button className="btn" onClick={() => { reset(); change({ ...own, filters: '' }) }}>Clear</button>}</Blank>
                     : list ? (
                       <ul className="divide-y">
                         {found.rows.map((row) => (

@@ -6,7 +6,7 @@ import { useIcon } from '@/components/SiteIcon'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { download as save } from '@/lib/export'
-import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, toPng, type Look, type Picture, type PictureLine, type Tone } from '@/lib/picture'
+import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, aboutFor, toPng, type Look, type Picture, type PictureLine, type Tone } from '@/lib/picture'
 import { MEASURES, missingSaid, moved, shown, valueOf, type Measure } from '@/lib/sites'
 import type { ChartPoint, DayRange, Numbers, SiteSearch } from '@/lib/types'
 import { Uneven } from './bits'
@@ -14,7 +14,7 @@ import { scaleOf } from './LineChart'
 
 /** What a chart of Search Console figures says of itself. The measures drawn come from the chart. */
 /** `old` while the figures are still those of an earlier choice, which `about` no longer describes. */
-export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; old?: boolean; missing?: SiteSearch['missing'] }
+export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; hiddenAbout?: string[]; old?: boolean; missing?: SiteSearch['missing'] }
 type Figures = {
   measures: Measure[]
   now: Numbers
@@ -26,10 +26,10 @@ type Figures = {
 }
 const TONES: Record<Measure, Tone> = { clicks: 'brand', impressions: 'foreground', ctr: 'good', position: 'over' }
 
-export function searchPicture({ title, hidden, site, about = [], missing }: Subject, { measures, now, before, points, changing = 0, period, compared }: Figures, uneven: boolean): Picture {
+export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing }: Subject, { measures, now, before, points, changing = 0, period, compared }: Figures, uneven: boolean): Picture {
   const tone = (m: Measure): Tone => (measures.length === 1 ? 'brand' : TONES[m])
   return {
-    title, hidden, site, about, period, compared, changing,
+    title, hidden, site, about, hiddenAbout, period, compared, changing,
     source: 'Google Search Console',
     notes: [...(missing ? [missingSaid(missing)] : []), ...notesOn(points, changing, measures)],
     days: points.map((p) => p.start),
@@ -111,7 +111,7 @@ function Maker({ picture }: { picture: Picture }) {
   const wanted = JSON.stringify([look, title, src])
   useEffect(() => {
     let current = true
-    void prepare([title, picture.site.name, ...picture.about].join(' '), look.hide ? undefined : src).then((icon) => {
+    void prepare([title, picture.site.name, ...aboutFor(picture, look.hide)].join(' '), look.hide ? undefined : src).then((icon) => {
       if (!current || !canvas.current) return
       draw(canvas.current, picture, title, look, icon)
       setDrawn(wanted)

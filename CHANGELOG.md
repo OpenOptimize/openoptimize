@@ -23,6 +23,10 @@ A brief keeps the builder version it was built with until you rebuild it.
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
 - **See what changed on every chart.** Write a note for a day or several, about the whole site or some pages, and it is marked on the site's charts. Pages published or updated on
   WordPress from here mark themselves, the earlier ones too. **Changes**, under the site's name in the menu, lists them all. See [the guide](docs/guide/changes.md) and decision 0170.
+- **Better filters on Search Console, Pages and Opportunities.** Join filters with "all of these" or "any of these", and put some in a group. Filter by
+  query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
+  One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
+  now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
