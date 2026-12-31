@@ -31,12 +31,13 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs, schedules
 from briefs.models import Job
 from sites import addresses
 
 from . import connections, console, google, kinds, provisional
-from .figures import SETTLED
+from .figures import FALLEN_BEHIND, SETTLED
 from .models import (
     SOURCE_FIGURES,
     Kind,
@@ -61,6 +62,7 @@ from .properties import (
     MONTHS_MAX,
     PROVISIONAL_JOB,
     REMOVE_JOB,
+    SOURCE,
     Stage,
     Status,
     first_day,
@@ -458,6 +460,9 @@ def _import(job: Job) -> None:
         )
         # Last, and as a job of its own, so it can neither fail nor hold up what is final.
         provisional.queue(job.workspace, found.id)
+        # The site's days had none of this property's figures until now, or not for a good while.
+        anew = before is None or timezone.now() - before > FALLEN_BEHIND
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE, anew=anew)
         jobs.finish(job)
 
 
@@ -1100,6 +1105,8 @@ def failed(job: Job) -> None:
     if found is not None and mine.update(
         status=Status.FAILED, run=None, error=error[:500], waiting_until=None
     ):
+        # Whatever keeps figures from coming in can be a check's to say.
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE, brought=False)
         # The days finished before it failed are kept, so they count.
         if _by_itself(job) and not _brought(job, found):
             return

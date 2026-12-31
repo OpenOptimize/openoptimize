@@ -1041,6 +1041,14 @@ unchanged site only weighs the terms again.
 different profile. Version 2 added searches, clicks and impressions; what is taken
 from the page's own text is unchanged.
 
+## Links between a site's pages
+
+Kept as pages are read (decision [0205](../decisions/0205-links-between-a-sites-pages.md)). No AI, and no
+part of any score. A link is **in the text** when no menu, header, footer or sidebar element is around it
+and it is part of the page's main text (`backend/engine/pagefacts.py`). It is **broken** when its address
+answers 404 or 410, and **goes through a redirect** when the address sends the reader on before answering.
+An address inside the site that was not asked for, because the site's rules leave it out, is **not checked**.
+
 ## Versions
 
 - `schema` in a brief: the shape of the brief. Changes when fields change.

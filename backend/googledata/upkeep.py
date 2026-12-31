@@ -11,19 +11,32 @@ still there. Turning the switch off or disconnecting ends one under way.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from django.db.models import Max
 from django.utils import timezone
 
 from accounts.models import Workspace
+from alerts import runs as alerts
+from alerts.registry import CannotSay
 from briefs import jobs
 from briefs.models import Job, Schedule
 
-from . import connections, google
+from . import connections, figures, google
 from .models import Kind, Property, SearchDay, SearchPart, SiteProperty
-from .properties import BUSY, CHECK_JOB, MONTHS_MAX, Status, begin, first_day, google_today
+from .properties import (
+    BUSY,
+    CHECK_JOB,
+    MONTHS_MAX,
+    SOURCE,
+    Status,
+    begin,
+    first_day,
+    google_today,
+    of_site,
+    users_of,
+)
 
 EVERY = timedelta(hours=6)
 # How long without a finished import before it is said.
@@ -74,7 +87,19 @@ def run(job: Job) -> None:
         if found is not None and found.status not in BUSY and _wanted(workspace_id, found):
             oldest = first_day(google_today(), MONTHS_MAX)
             begin(job.workspace, found, max(found.since or oldest, oldest), None)
+        elif found is not None and _wanted(workspace_id, found):
+            # One under way queues these when it ends, and one that is stuck never does.
+            alerts.queue(job.workspace, users_of(workspace_id, [found.id]), SOURCE, brought=False)
         jobs.finish(job)
+
+
+def newest_day(workspace: Workspace, site_id: UUID) -> date | None:
+    """What checks for alerts go by. A property only just chosen has its figures still to come."""
+    properties = of_site(workspace, site_id)
+    day = figures.whole_until(workspace, site_id)
+    if day is None and any(p.imported_at is None for p in properties):
+        raise CannotSay("The first import hasn't finished.")
+    return day
 
 
 def _wanted(workspace_id, found: Property) -> bool:
