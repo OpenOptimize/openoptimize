@@ -56,6 +56,8 @@ class FoundOut(Schema):
     repeats: int = 0
     # On a day whose single requests have been cleared out, so a repeat couldn't be told.
     late: int = 0
+    # Tried again and again, and never counted.
+    lost: int = 0
 
 
 class UploadOut(Schema):
@@ -120,14 +122,34 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
 
 
 def _reader(request: HttpRequest) -> Callable[[int], bytes]:
-    """How to read the body. One sent in chunks has no length, and Django then takes it to be empty:
-    everything in it would be lost, and the sender told it had arrived."""
-    if request.META.get("CONTENT_LENGTH"):
-        return request.read
+    """How to read the body, with an OSError when it ends before it should.
+
+    One sent in chunks has no length, and Django then takes it to be empty: everything in it would be
+    lost, and the sender told it had arrived. One whose sender went away just ends, as if whole."""
+    length = request.META.get("CONTENT_LENGTH")
+    if length:
+        left = int(length)
+
+        def counted(size: int) -> bytes:
+            nonlocal left
+            piece = request.read(size)
+            left -= len(piece)
+            if not piece and size and left > 0:
+                raise OSError("The body ended early")
+            return piece
+
+        return counted
     # Set by a server that ends the body itself, as gunicorn does. Read past its end on one that
     # doesn't and it would wait for ever.
     if request.META.get("wsgi.input_terminated"):
-        return request.META["wsgi.input"].read
+
+        def chunked(size: int) -> bytes:
+            try:
+                return request.META["wsgi.input"].read(size)
+            except Exception as e:
+                raise OSError("The body can't be read") from e
+
+        return chunked
     if request.headers.get("Transfer-Encoding"):
         raise HttpError(411, NO_LENGTH)
     return request.read
@@ -218,3 +240,5 @@ def send(request: HttpRequest, log_id: str):
         raise HttpError(413, f"{e} Nothing was taken.") from None
     except Unreadable:
         raise HttpError(400, "The gzip data is damaged or incomplete. Nothing was taken.") from None
+    except OSError:
+        raise HttpError(400, "This stopped arriving part way. Nothing was taken.") from None

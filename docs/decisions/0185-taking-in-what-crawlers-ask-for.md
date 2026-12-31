@@ -26,7 +26,7 @@ Postgres is the only datastore.
 - **People are dropped in the request that brings them,** before anything is stored. A crawler is known by the name it gives, from a list kept as data (`crawlers/data/known.json`), or by calling itself a bot.
   The names of SEO crawlers are in it because that is what they send. They are data, not a comparison with anyone.
 - **IP addresses and user agents are not stored.** This part doesn't use the IP address at all. Checking a crawler by it is 0186.
-- **A query keeps its names and not its values,** unless the site lists that very address as a page. Values are where email addresses and sign-in codes are. A part with no `=` is taken for a value.
+- **A query keeps its names and not its values,** unless the site lists that very address as a page. Values are where email addresses and sign-in codes are. A part with nothing after its `=`, or none, is taken for a value.
   The whole query waits with the request until it is counted, normally within a minute, as only then is the site's own list looked at.
 - **Only addresses the site covers,** plus `robots.txt` on its hosts, with or without `www`. The rest are counted in the answer and dropped.
 - **Cloudflare's lines for its own requests are dropped.** A site with a Worker has [two for each request](https://developers.cloudflare.com/logs/faq/worker-subrequests/).
@@ -39,7 +39,7 @@ Postgres is the only datastore.
   anyone with the rest could work it out from the digest. So is the size, which a server and the network in front of it count differently.
 - **A day whose single requests were cleared out takes nothing more,** because a repeat could no longer be told. It is cleared out 90 days after something was last added to it, so an old log added today can be added again next week.
 - **One job at a time counts a log,** a batch in each transaction, on a worker thread of its own. Its requests go in, the totals go up and the batch goes, or none of it.
-- **A batch that can't be counted never holds up the rest.** It goes behind them and is tried again for about an hour. Then it is let go, and the figures say how many requests were lost.
+- **A batch that can't be counted never holds up the rest.** The job carries on with the others, and it is tried again every five minutes for about an hour. Then it is let go, and its file and the site's log say how many requests were lost.
   The worker's housekeeping also finds anything left waiting with no job.
 - **An address past the two millionth is counted with the others past it.** Something passing itself off as a crawler can make them up without end.
 

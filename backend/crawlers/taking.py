@@ -90,9 +90,10 @@ def is_page(path: str) -> bool:
 def bare_query(query: str) -> str:
     """The names in a query without their values, in order. Values are where names, addresses and
     sign-in codes are, and a crawler can make up as many as it likes."""
-    # A part with no `=` could be either, so it is taken for a value.
+    # A part with nothing after its `=`, or none, could be either, so it is taken for a value. Codes
+    # often end in one.
     parts = [part.partition("=") for part in re.split("[&;]", query) if part]
-    names = {name if equals else "" for name, equals, _value in parts}
+    names = {name if value.strip("=") else "" for name, _equals, value in parts}
     kept = sorted(n for n in names if len(n) <= QUERY_NAME_MAX and _NAME.match(n))
     return "&".join(kept[:QUERY_NAMES]) or ("…" if names else "")
 

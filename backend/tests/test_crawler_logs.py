@@ -416,8 +416,8 @@ def test_a_file_is_read_as_it_comes_and_says_what_was_in_it(owner, site, monkeyp
     # A file needs no address to be sent to.
     assert (now["on"], now["received_at"]) == (False, None)
     assert [(u["status"], u["found"]) for u in now["uploads"]] == [
-        ("done", {"new": 0, "repeats": 10, "late": 0}),
-        ("done", {"new": 10, "repeats": 0, "late": 0}),
+        ("done", {"new": 0, "repeats": 10, "late": 0, "lost": 0}),
+        ("done", {"new": 10, "repeats": 0, "late": 0, "lost": 0}),
     ]
     assert paths() == {"/au/0": 3, "/au/1": 3, "/au/2": 2, "/au/3": 2}
 
@@ -515,7 +515,8 @@ def test_clearing_out_goes_on_where_it_stopped(log, monkeypatch):
 
 
 def work() -> None:
-    """One go of the worker, whatever comes of it."""
+    """One go of the worker, with whatever failed before now due again."""
+    LogBatch.objects.update(due=timezone.now())
     Job.objects.filter(kind=logs.COUNT_JOB, status="queued").update(run_after=timezone.now())
     call_command("runworker", "--once")
 
@@ -533,24 +534,67 @@ def test_a_failure_part_way_counts_none_of_a_batch_and_is_tried_again(log, monke
     assert sum(paths().values()) == 2
 
 
-def test_a_batch_that_never_can_be_counted_holds_up_nothing_and_is_let_go(owner, site, log, monkeypatch):
+@pytest.fixture
+def failing(monkeypatch):
     counted = counting._count
-    monkeypatch.setattr(
-        counting,
-        "_count",
-        lambda log, rows, at: counted(log, rows, at) if rows[0].path != "/au/bad" else 1 / 0,
-    )
-    add_file(owner, site, text(asked("/au/bad"), asked("/au/bad", at=NOW + timedelta(seconds=1))))
+
+    def count_or_fail(log, rows, *more):
+        return 1 / 0 if rows[0].path == "/au/bad" else counted(log, rows, *more)
+
+    monkeypatch.setattr(counting, "_count", count_or_fail)
+
+
+def test_batches_that_cant_be_counted_hold_up_nothing(log, failing):
+    for n in range(4):
+        post(log, asked("/au/bad", at=NOW + timedelta(seconds=n)).encode())
     post(log, asked("/au/good").encode())
     work()
-    work()
     assert paths() == {"/au/good": 1}
+    # What comes next doesn't wait for them to be tried again either.
+    post(log, asked("/au/next").encode())
+    job = Job.objects.get(kind=logs.COUNT_JOB, status="queued")
+    assert job.run_after < timezone.now() + timedelta(minutes=1)
+    count()
+    assert paths() == {"/au/good": 1, "/au/next": 1}
+    assert list(LogBatch.objects.values_list("tries", flat=True)) == [1] * 4
+
+
+def test_what_never_can_be_counted_is_let_go_and_said(owner, site, log, failing, monkeypatch):
+    monkeypatch.setattr(logs, "ROWS", 2)
+    add_file(owner, site, text(*[asked("/au/bad", at=NOW + timedelta(seconds=n)) for n in range(6)]))
     for _ in range(counting.TRIES):
         work()
     assert not LogBatch.objects.exists()
     said = owner.get(f"/api/sites/{site['id']}/crawler-log").json()
-    assert said["lost"] == 2
-    assert (said["uploads"][0]["status"], said["uploads"][0]["error"][:2]) == ("failed", "2 ")
+    assert said["lost"] == said["uploads"][0]["found"]["lost"] == 6
+    assert (said["uploads"][0]["status"], said["uploads"][0]["error"][:2]) == ("failed", "6 ")
+
+
+def test_failed_batches_dont_stop_a_file_being_read(owner, site, log, failing, monkeypatch):
+    monkeypatch.setattr(logs, "ROWS", 1)
+    monkeypatch.setattr(logs, "FILE_WAITING_MAX", 2)
+    monkeypatch.setattr(logs, "STUCK_SECONDS", 0)
+    monkeypatch.setattr(logs.time, "sleep", lambda _s: count())
+    lines = [asked("/au/bad" if n < 5 else f"/au/{n}", at=NOW + timedelta(seconds=n)) for n in range(10)]
+    said = add_file(owner, site, text(*lines))
+    assert (said["counts"]["kept"], said["error"]) == (10, "")
+
+
+def test_one_cut_short_isnt_taken_to_be_whole(owner, site, log):
+    """The server gives what came and then nothing, as at the end of any other."""
+    body = text(asked(), asked(agent=GPTBOT))
+    short = {"CONTENT_LENGTH": str(len(body) + 40)}
+
+    def cut() -> dict:
+        return {**short, "wsgi.input": io.BytesIO(body)}
+
+    headers = {"Authorization": f"Bearer {log['secret']}"}
+    refused = Client().post(log["path"], data=body, content_type="text/plain", headers=headers, **cut())
+    assert refused.status_code == 400 and not LogBatch.objects.exists()
+    token = owner.get("/api/session").json().get("csrf") or owner.cookies["csrftoken"].value
+    to = f"/api/sites/{site['id']}/crawler-log/files"
+    said = owner.put(to, data=body, headers={"X-CSRFToken": token}, **cut()).json()
+    assert "stopped arriving" in said["error"] and said["counts"]["kept"] == 1
 
 
 def test_the_worker_cant_end_before_what_it_was_relied_on_for_is_there(log):

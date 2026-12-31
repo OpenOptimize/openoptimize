@@ -258,5 +258,7 @@ def test_a_query_keeps_its_names_and_never_its_values():
     assert taking.bare_query("q=jo%40example.com&page=2&q=b") == "page&q"
     for value in ("jo@example.com", "jo%40example.com", "8f3a9c1b2d4e5f60718293a4b5c6d7e8", "a%40b=1"):
         assert taking.bare_query(value) == "…"
+    for padded in ("am9AZXhhbXBsZS5jb20=", "am9AZXhhbXBsZS5jbw==", "q="):
+        assert taking.bare_query(padded) == "…"
     assert taking.bare_query("f%5Bsize%5D=2&g[]=3") == "f%5Bsize%5D&g[]"
     assert taking.bare_query("") == ""
