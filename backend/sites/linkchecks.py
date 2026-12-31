@@ -112,5 +112,10 @@ def run(job: Job) -> None:
             )
     built = linkreport.build(workspace_id, site)
     with jobs.leased(job):
+        # Held as finding pages holds it: both write many of the site's listings, and without it each
+        # could wait for a row the other has.
+        sites = Site.objects.in_workspace(workspace_id).select_for_update(no_key=True)
+        if sites.filter(id=site.id).first() is None:
+            return
         link_alerts.remember(workspace_id, site.id, built, timezone.localdate())
         runs.queue(job.workspace, [site.id], link_alerts.SOURCE, anew=True)

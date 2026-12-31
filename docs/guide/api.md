@@ -76,6 +76,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| Read what to fix in a site's internal links | `GET /api/v1/sites/{id}/internal-links?show=broken`, as [below](#read-internal-links) |
+| Read the links to and from one page | `GET /api/v1/sites/{id}/page-links?address=https://example.com/page` |
+| List the pages that should link to it | `GET /api/v1/sites/{id}/page-linkers?address=https://example.com/page` |
 | See how many pages Google has indexed | `GET /api/v1/sites/{id}/indexing` |
 | List the pages by how they stand | `GET /api/v1/sites/{id}/indexing/pages?status=not-indexed&need=dropped` |
 | Read what Google says of one page | `GET /api/v1/sites/{id}/indexing/page?address=https://example.com/page` |
@@ -547,8 +550,8 @@ OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, indexing and Core
-Web Vitals, with a token. It is in
+WordPress site, and answer questions from your Search Console figures, internal links,
+indexing and Core Web Vitals, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -576,6 +579,7 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "Which pages have broken links, and which has nothing linking to it?"
 - "Which pages dropped out of Google this month, and why?"
 - "Which of our most visited pages are slow on phones?"
 

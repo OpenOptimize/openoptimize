@@ -87,7 +87,7 @@ editing. Use the full path to `node` if the client cannot find it.
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.
-The Search Console, indexing and Core Web Vitals tools refuse a field they don't know, and name it.
+The Search Console, internal links, indexing and Core Web Vitals tools refuse a field they don't know, and name it.
 
 A long `wait_for_brief` can outlast a client's time limit for one tool call. If
 yours gives up early, pass a shorter `timeout_seconds` and call it again.

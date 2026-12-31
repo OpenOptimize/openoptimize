@@ -231,6 +231,8 @@ BODIES = {
 
 # And in its address.
 QUERIES = {
+    ("GET", "/api/v1/sites/{site_id}/page-links"): "?address=https://theirs.example/",
+    ("GET", "/api/v1/sites/{site_id}/page-linkers"): "?address=https://theirs.example/",
     ("GET", "/api/v1/sites/{site_id}/indexing/page"): "?address=https://theirs.example/",
     ("GET", "/api/v1/sites/{site_id}/web-vitals/page"): "?address=https://theirs.example/",
 }

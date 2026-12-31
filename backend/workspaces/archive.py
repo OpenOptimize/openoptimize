@@ -805,6 +805,12 @@ page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
 link-checks.json   What each address those links name answered.
+page-keywords.json     The target keyword chosen for each page.
+page-scores.json       Each page's content scores.
+keyword-briefs.json    What those scores were worked out against.
+dismissed-pages.json   Pages taken off Opportunities.
+dismissed-ideas.json   Ideas taken off Opportunities.
+saved-reports.json     Reports saved under a name, with their settings.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
 search-*.json      What was imported from Search Console. Figures name their address and
@@ -815,6 +821,10 @@ search-*.json      What was imported from Search Console. Figures name their add
 index-pages.json   What Google last answered about each page in its index, in full.
 index-changes.json Every change in how a page stood in Google's index, and when it was seen.
 index-days.json    How many of each site's pages were indexed, by day, and Google's reasons.
+index-sitemaps.json       Each site's sitemaps, as Google and the last read had them.
+index-sitemap-pages.json  Which pages each of those sitemaps held.
+web-vitals-sites.json     Each site's Core Web Vitals, as Google last gave them.
+web-vitals-pages.json     The same for each page.
 schedules.json     What is done again and again by itself, such as looking for new
                    days of one of the search-properties.json, and when it is next due.
 publish-connections.json  The websites drafts are sent to, without their passwords.

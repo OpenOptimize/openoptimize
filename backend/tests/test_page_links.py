@@ -7,6 +7,8 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from briefs import jobs
@@ -304,3 +306,20 @@ def test_an_old_answer_is_dropped_once_a_page_is_read_there(fixture_site):  # no
     )
     check()
     assert not LinkCheck.objects.filter(address=at).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_noting_which_pages_are_linked_holds_the_site_first(fixture_site):  # noqa: F811
+    """As finding pages does, or each could wait for a listing the other has."""
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    replies["/au/gone"] = httpx.Response(404)
+    replies["/au/old"] = httpx.Response(301, headers={"location": "/au/flights"})
+    replies["/au/hotels/"] = httpx.Response(301, headers={"location": "/au/hotels"})
+    read(client, site)
+    with CaptureQueriesContext(connection) as queries:
+        check()
+    said = [q["sql"] for q in queries]
+    noted = next(i for i, sql in enumerate(said) if sql.startswith("UPDATE") and '"linked_on"' in sql)
+    began = max(i for i, sql in enumerate(said[:noted]) if sql.startswith("BEGIN"))
+    assert any('FROM "sites_site"' in sql and "FOR NO KEY UPDATE" in sql for sql in said[began:noted])
