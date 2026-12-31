@@ -45,6 +45,11 @@ line to see its pages.
 
 These figures are for everything on your site's host, such as `www.example.com`. If your site here is one folder of it, they include the rest of the host.
 
+## Alerts
+
+While checking is on, an alert tells you when the whole site no longer passes on phones or computers, or when pages with 10 clicks or more no longer do. It has to be at least 10% worse than
+the last week that passed. It is over when it passes again, or after eight weeks. You can change these limits for each site.
+
 ## Find what makes a page slow
 
 Open the page and press **See what slows it down**. It opens Google's PageSpeed Insights, which tests the page and says what to fix. After a fix, the

@@ -21,6 +21,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import Workspace
+from alerts import runs
 from briefs import jobs, schedules
 from briefs.models import Job, Schedule
 from googledata import properties
@@ -43,6 +44,7 @@ SLICE_SECONDS = 5 * 60
 PAUSE = timedelta(minutes=15)
 # This many addresses in a row without an answer is Google not answering.
 IN_A_ROW = 5
+ALERTS = "web-vitals"
 NO_ANSWER, BAD_ADDRESS = "no-answer", "bad-address"
 
 
@@ -179,6 +181,10 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
         # Too few were due to be sure of an outage, but nothing came back at all.
         problem = Problem.UNREACHABLE
     _note(job, site.id, problem)
+    if not problem:
+        # Only a whole round: one cut short would leave pages out.
+        with jobs.leased(job):
+            runs.queue(workspace, [site.id], ALERTS, anew=True)
     if later is not None:
         with jobs.leased(job):
             waiting = _of_site(workspace, site.id).filter(status=Job.Status.QUEUED)
@@ -297,6 +303,9 @@ def switch(workspace: Workspace, user_id, site_id: UUID, on: bool) -> None:
         if on:
             _afresh(workspace, site_id)
             _start(workspace, site_id)
+        else:
+            # Nothing would say any more that its alerts are over.
+            runs.again(workspace, site_id, [ALERTS])
 
 
 def again(workspace: Workspace, user_id, site_id: UUID) -> None:

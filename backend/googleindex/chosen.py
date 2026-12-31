@@ -27,7 +27,7 @@ from googledata.models import Property, SiteProperty
 from googledata.properties import google_today, of_site
 from sites.models import Site
 
-from . import allowance, checking, inspection
+from . import allowance, checking, checks, inspection
 from .models import PageIndex, SiteShare
 
 JOB = "check_google_index_now"
@@ -217,6 +217,7 @@ def run(job: Job) -> None:
     finally:
         if kept:
             checking.keep_day(job, site_id, day)
+            checks.look_again(job, site_id)
     if trouble:
         raise jobs.JobFailed(next(iter(trouble.values())))
 

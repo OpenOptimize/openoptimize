@@ -49,6 +49,16 @@ Press **Sitemaps** at the top to see every sitemap Search Console knows of, with
 They are read once a day while checking is on, or when you press **Read again**. A file is fetched at most once a day, so a change to it can take a day to show. A dash means the file couldn't be read yet, and the line says why. Only
 XML sitemaps are read. To add or remove a sitemap, use Search Console.
 
+## Alerts
+
+While checking is on, an alert tells you when:
+
+- pages **dropped out of Google**. It is over when they are back, or after eight weeks.
+- **new pages** aren't indexed after 14 days.
+- **too few pages** are indexed: under half of those Google answered for. If your site has many addresses that lead to others, lower this limit.
+
+Pages from the same week share one alert. You can change each limit, or turn a check off, for each site. Turning checking off ends its alerts.
+
 ## Check a page now
 
 Select one or more pages and press **Check now**. It goes ahead of other checks, and shows how many are left today. Google

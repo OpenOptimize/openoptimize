@@ -7,7 +7,8 @@ class WebVitalsConfig(AppConfig):
     def ready(self) -> None:
         from briefs import jobs, schedules
 
-        from . import reading
+        from . import checks, reading
 
         jobs.HANDLERS[reading.JOB] = reading.run
         schedules.EVERY[reading.JOB] = reading.EVERY
+        checks.add()

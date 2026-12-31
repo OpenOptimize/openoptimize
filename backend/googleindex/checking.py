@@ -31,6 +31,7 @@ from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from accounts.models import Workspace
+from alerts import runs
 from briefs import jobs, schedules
 from briefs.models import Job, Schedule
 from googledata import console, google, importing, properties, sitepages
@@ -252,7 +253,7 @@ def is_on(workspace, site_id: UUID) -> bool:
 
 
 def run(job: Job) -> None:
-    from . import sitemaps
+    from . import checks, sitemaps
 
     site_id = UUID(job.payload["subject"])
     going = Job.objects.in_workspace(job.workspace_id).filter(
@@ -276,6 +277,9 @@ def run(job: Job) -> None:
         again = turn.take()
     except _Over:
         return
+    if again is None or again > timezone.now():
+        # Not between two parts of one turn.
+        checks.look_again(job, site_id)
     if again is not None:
         _again(job, again, turn.over, due)
 
@@ -672,6 +676,8 @@ def switch(workspace: Workspace, user_id, site_id: UUID, on: bool) -> None:
             SiteShare.objects.in_workspace(workspace).filter(site_id=site_id).update(
                 pages=0, first=0, wanted=F("used"), problem=Problem.NONE, pauses=0, paused_until=None
             )
+            # Nothing would say any more that its alerts are over.
+            runs.again(workspace, site_id, ["indexing"])
 
 
 def leave(workspace: Workspace, site_id: UUID) -> None:
