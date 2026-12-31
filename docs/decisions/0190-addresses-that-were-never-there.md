@@ -13,7 +13,9 @@ Crawlers, and AI tools most of all, ask for addresses a site never had. Some are
 - **The closest page is found by a fixed rule** about the words in the two addresses:
   - Only the last part of each is compared, as pages in one folder all share the rest. An ending such as `.html`, small words, years and a final "s" are left out.
   - At least half of the words in the two together have to be the same. Twice the number they share is divided by how many both have.
-  - A number has to match, so part 3 is never sent to part 2.
+  - A number has to match, so part 3 is never sent to part 2. One inside a word counts too, as in `v2`. A number alone is never enough, so `/page/2` has no closest page.
+  - The word they share has to be one that no more than 100 pages have, unless all of their words are the same. On a site where every address says "widget", that word tells nothing apart. It also keeps an export short.
+  - Pages that differ only after the `?` aren't suggested, unless one of them has nothing there.
   - Of those equally close, the one that shares more of the folders comes first, then the same host, then the shorter address, then the alphabet.
 - **When none is close, it says so.** A wrong suggestion is worse than none.
 - **It only suggests.** Nothing is redirected from here, as the site's own server does that.
@@ -21,5 +23,6 @@ Crawlers, and AI tools most of all, ask for addresses a site never had. Some are
 ## Consequences
 
 - The log goes back only as far as it was kept, so a page taken down before that looks like one that never was. The screen says "in this log".
+- An address that was ever redirected isn't listed. The log doesn't say whether a request came over http or https, so on a site that sends all of http on, one first asked for over http looks like it once worked.
 - Two addresses for one thing in different words, or in two languages, aren't found to be close.
 - The rule has nothing to do with how a draft is scored, and shares no code with it.

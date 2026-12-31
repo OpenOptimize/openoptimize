@@ -8,15 +8,17 @@ how a draft is scored.
 from __future__ import annotations
 
 import re
-from collections import Counter, defaultdict
+import unicodedata
+from collections import defaultdict
 from dataclasses import dataclass
 from urllib.parse import unquote
 from uuid import UUID
 
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, QuerySet
 
 from sites.models import PageUrl
 
+from .counting import spellings
 from .figures import _own_pages
 from .models import CrawlerLog, CrawlerPageDay
 
@@ -30,6 +32,11 @@ SMALL = frozenset(
 )
 ENDINGS = re.compile(r"\.(html?|php|aspx?|jsp)$")
 YEAR = re.compile(r"(19|20)\d\d")
+NUMBER = re.compile(r"\d+")
+# A word in more of a site's addresses than this doesn't tell its pages apart. It also keeps one look short
+# on a site where every address has the same word.
+COMMON = 100
+SPELLED_AT_ONCE = 5_000
 
 
 def never_there(log: CrawlerLog, rows: QuerySet) -> QuerySet:
@@ -37,19 +44,52 @@ def never_there(log: CrawlerLog, rows: QuerySet) -> QuerySet:
     it or sent on from it, at any time and whoever it was, and no page of the site is known by it."""
     there = CrawlerPageDay.objects.in_workspace(log.workspace_id).filter(log=log, status__lt=400)
     known = PageUrl.objects.in_workspace(log.workspace_id).filter(page__in=_own_pages(log).values("id"))
-    return (
-        rows.filter(status__in=NOT_THERE)
-        .exclude(address_id__in=there.values("address_id"))
-        .exclude(spelled__in=known.values("key"))
+    # Not `NOT IN`: once what is in it outgrows Postgres's memory for it, it is read again for every row.
+    rows = rows.filter(
+        ~Exists(there.filter(address_id=OuterRef("address_id"))),
+        ~Exists(known.filter(key=OuterRef("spelled"))),
+        status__in=NOT_THERE,
     )
+    return rows.exclude(address_id__in=_spelled_otherwise(rows, known))
+
+
+def _spelled_otherwise(rows: QuerySet, known: QuerySet) -> list[int]:
+    """Those that are a page of the site in another spelling, such as `%C3%A9` for `é`. Counting settles
+    that for pages known by then, and this for those found since."""
+    odd = rows.filter(address__path__contains="%").order_by()
+    asked = list(odd.values_list("address_id", "address__host", "address__path").distinct())
+    found: list[int] = []
+    for start in range(0, len(asked), SPELLED_AT_ONCE):
+        ways: dict[str, list[int]] = defaultdict(list)
+        for address_id, host, path in asked[start : start + SPELLED_AT_ONCE]:
+            for way in spellings(host, path):
+                ways[way].append(address_id)
+        for key in known.filter(key__in=list(ways)).values_list("key", flat=True):
+            found += ways[key]
+    return found
+
+
+def _split(said: str) -> list[str]:
+    """Runs of letters and digits. In many scripts a vowel is a mark on the letter before it, and
+    part of the word."""
+    if said.isascii():
+        return re.findall(r"[a-z0-9]+", said)
+    kinds = ((c, unicodedata.category(c)) for c in unicodedata.normalize("NFC", said))
+    # Cf is what joins or parts letters without being seen.
+    return "".join(c if c.isalnum() or k[0] == "M" else " " for c, k in kinds if k != "Cf").split()
 
 
 def words(part: str) -> frozenset[str]:
     """The words of part of an address, alike whether they are one or many. Years are left out, as
     the same page is often given a new one."""
-    said = re.findall(r"[^\W_]+", ENDINGS.sub("", unquote(part).casefold()))
-    kept = (w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in said)
-    return frozenset(w for w in kept if w not in SMALL and w != "index" and not YEAR.fullmatch(w))
+    said = _split(ENDINGS.sub("", unquote(part).casefold()))
+    kept = (w for w in said if w not in SMALL and w != "index" and not YEAR.fullmatch(w))
+    return frozenset(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in kept)
+
+
+def _numbers(words: frozenset[str]) -> frozenset[str]:
+    """Those in any of the words, as `iphone14` has one too."""
+    return frozenset(n for word in words for n in NUMBER.findall(word) if not YEAR.fullmatch(n))
 
 
 def _parts(address: str) -> tuple[str, frozenset[str], frozenset[str]]:
@@ -66,31 +106,63 @@ class Page:
     title: str
 
 
+@dataclass(frozen=True)
+class _Placed:
+    page: Page
+    host: str
+    last: frozenset[str]
+    every: frozenset[str]
+
+
 class Closest:
     """Finds the page of a site whose address is nearest to one that isn't there."""
 
     def __init__(self, log: CrawlerLog):
-        self._pages: list[tuple[Page, str, frozenset[str], frozenset[str]]] = []
-        self._with: dict[str, list[int]] = defaultdict(list)
+        # By every word of the last part, and by each one.
+        self._alike: dict[frozenset[str], list[_Placed]] = defaultdict(list)
+        self._with: dict[str, list[_Placed]] = defaultdict(list)
         listed = _own_pages(log).order_by("address", "id").values_list("id", "address", "title", "h1")
-        for id_, address, title, h1 in listed:
+        for id_, address, title, h1 in _told_apart(list(listed)):
             host, last, every = _parts(address.split("://", 1)[-1])
+            placed = _Placed(Page(id_, address, " ".join((title or h1).split())), host, last, every)
+            self._alike[last].append(placed)
             for word in last:
-                self._with[word].append(len(self._pages))
-            self._pages.append((Page(id_, address, " ".join((title or h1).split())), host, last, every))
+                if len(self._with[word]) <= COMMON:
+                    self._with[word].append(placed)
 
     def to(self, address: str) -> Page | None:
         host, last, every = _parts(address)
-        numbers = {w for w in last if w.isdigit()}
-        shared = Counter(n for word in last for n in self._with.get(word, ()))
+        named = frozenset(word for word in last if not word.isdigit())
+        if not named:
+            # A number alone says nothing: /page/2, or a day in an archive.
+            return None
+        alike = self._alike.get(last, [])
+        near = {placed.page.id: placed for placed in (alike if len(alike) <= COMMON else [])}
+        for word in named:
+            with_it = self._with.get(word, [])
+            if len(with_it) <= COMMON:
+                near.update((placed.page.id, placed) for placed in with_it)
         best, found = None, None
-        for n, same in shared.items():
-            page, its_host, its_last, its_every = self._pages[n]
-            close = 2 * same / (len(last) + len(its_last))
+        for placed in near.values():
+            close = 2 * len(last & placed.last) / (len(last) + len(placed.last))
             # Part 2 isn't nearly part 3.
-            if close < CLOSE or numbers != {w for w in its_last if w.isdigit()}:
+            if close < CLOSE or _numbers(last) != _numbers(placed.last):
                 continue
-            order = (-close, -len(every & its_every), its_host != host, len(page.address), page.address)
+            page = placed.page
+            order = (-close, -len(every & placed.every), placed.host != host, len(page.address), page.address)
             if best is None or order < best:
                 best, found = order, page
         return found
+
+
+def _told_apart(listed: list[tuple]) -> list[tuple]:
+    """Without pages that only what is after the `?` tells from another, as nothing here says which was
+    meant. The one with nothing after it stays."""
+    by_path: dict[str, list[tuple]] = defaultdict(list)
+    for row in listed:
+        by_path[row[1].split("?", 1)[0]].append(row)
+    kept = []
+    for path, rows in by_path.items():
+        plain = [row for row in rows if row[1] == path]
+        kept += plain or (rows if len(rows) == 1 else [])
+    return kept

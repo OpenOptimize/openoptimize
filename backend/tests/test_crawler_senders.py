@@ -296,6 +296,19 @@ def test_a_log_copied_and_emptied_in_place_loses_nothing(followed):
     assert sent == [[asked("/a")], [asked("/b")], [asked(f"/c{n}") for n in range(5)]]
 
 
+def test_a_copy_someone_made_of_a_log_doesnt_send_it_again(followed):
+    path, sent, _fails, turn = followed
+    turn()
+    add(path, asked("/a"))
+    turn()
+    shutil.copy(path, path.with_name("access.log.old"))
+    add(path, asked("/b"))
+    rotate(path)
+    add(path, asked("/c"))
+    turn()
+    assert sent == [[asked("/a")], [asked("/b")], [asked("/c")]]
+
+
 def test_a_log_packed_at_once_is_said_to_be_gone(followed, capsys):
     path, sent, _fails, turn = followed
     turn()
