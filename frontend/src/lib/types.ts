@@ -60,7 +60,7 @@ export type SiteLimits = {
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type GoogleLevel = 'organisation' | 'workspace'
 export type GoogleProduct = 'search_console' | 'analytics'
-/** A connected Google account, without anything secret (decisions 0070 and 0130). */
+/** A connected Google account, without anything secret (decisions 0070 and 0140). */
 export type GoogleAccount = {
   id: string
   product: GoogleProduct

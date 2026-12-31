@@ -1,4 +1,4 @@
-"""Making, using and ending a Google connection. See docs/decisions/0070 and 0130.
+"""Making, using and ending a Google connection. See docs/decisions/0070 and 0140.
 
 Locks follow docs/decisions/0040: the workspace, the person's membership, then the
 connection. One advisory lock for the install makes changes take turns, since the same Google

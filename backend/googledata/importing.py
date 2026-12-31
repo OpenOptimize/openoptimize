@@ -221,7 +221,7 @@ def run(job: Job) -> None:
 
 def _pass_on(job: Job) -> bool:
     """Go on with another account that may read the property, as this one can't any more. False
-    when every account has been tried (docs/decisions/0130)."""
+    when every account has been tried (docs/decisions/0140)."""
     found = _mine(job).first()
     tried = [*job.payload.get("tried", []), job.payload.get("account", "")]
     if found is None or _reader(found, tried) is None:

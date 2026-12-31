@@ -1,4 +1,4 @@
-"""Connecting Google in Settings, for owners and admins. See docs/decisions/0070 and 0130."""
+"""Connecting Google in Settings, for owners and admins. See docs/decisions/0070 and 0140."""
 
 from __future__ import annotations
 

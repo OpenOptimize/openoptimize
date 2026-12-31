@@ -1,4 +1,4 @@
-"""One Google account taking over from another: docs/decisions/0130. Each account here sees only
+"""One Google account taking over from another: docs/decisions/0140. Each account here sees only
 its own properties, and its grant ends by itself."""
 
 import httpx

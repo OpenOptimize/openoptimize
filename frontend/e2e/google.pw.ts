@@ -6,7 +6,7 @@ const account = (over: Partial<GoogleAccount> = {}): GoogleAccount => ({
 })
 const jo = (over: Partial<GoogleAccount> = {}) => account({ id: 'g2', email: 'jo@client.example', level: 'organisation', connected_by: 'Jo Admin', revision: 'r2', ...over })
 
-// Connecting Google to read Search Console, in Settings → Integrations (decisions 0070 and 0130).
+// Connecting Google to read Search Console, in Settings → Integrations (decisions 0070 and 0140).
 
 test('with no keys, the option is hidden and the redirect address and guide are shown', async ({ page, api }) => {
   await page.goto('/settings/integrations')

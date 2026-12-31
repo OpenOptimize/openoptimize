@@ -1,4 +1,4 @@
-"""Several Google accounts, apart for Search Console and Google Analytics: docs/decisions/0130."""
+"""Several Google accounts, apart for Search Console and Google Analytics: docs/decisions/0140."""
 
 import threading
 import uuid

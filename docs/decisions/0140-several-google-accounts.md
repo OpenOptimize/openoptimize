@@ -1,4 +1,4 @@
-# 0130: Several Google accounts, and one taking over from another
+# 0140: Several Google accounts, and one taking over from another
 
 **Status:** accepted (2026-12-31). Changes [0070](0070-google-connection.md): how many connections there are, what Google is asked for, and what a disconnect tells Google. The rest of it stands.
 

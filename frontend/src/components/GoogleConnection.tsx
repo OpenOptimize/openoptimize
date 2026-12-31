@@ -1,5 +1,5 @@
 // The Google accounts an organization or one workspace reads Search Console with (decisions 0070
-// and 0130). Owners and admins connect and disconnect them. The server holds the tokens and never
+// and 0140). Owners and admins connect and disconnect them. The server holds the tokens and never
 // sends them here: this screen knows whose they are, and whether Google still accepts them.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
