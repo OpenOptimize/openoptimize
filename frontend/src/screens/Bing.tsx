@@ -117,6 +117,7 @@ function Figures({ site }: { site: Site }) {
       ) : view === 'crawl' || view === 'links' ? (
         <>
           {data.covers_more && <p className="px-6 pb-3 text-muted-foreground max-sm:px-4">For all of {data.url}, which takes in more than this site.</p>}
+          <div className="space-y-3 px-6 pb-3 empty:hidden max-sm:px-4"><Status data={data} /></div>
           {view === 'crawl' ? <BingCrawlView site={site} /> : <BingLinksView site={site} />}
         </>
       ) : !chart ? (
