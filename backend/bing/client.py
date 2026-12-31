@@ -113,7 +113,10 @@ def number(value: Any) -> int | None:
 
 
 def text(value: Any) -> str:
-    return value.replace("\x00", "") if isinstance(value, str) else ""
+    """Without what Postgres can't hold: NUL, and halves of a surrogate pair."""
+    if not isinstance(value, str):
+        return ""
+    return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
 
 
 def rows(found: Any) -> list[dict]:

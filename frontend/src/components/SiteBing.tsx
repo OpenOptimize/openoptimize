@@ -81,7 +81,7 @@ function Choose({ siteId, chosen, onCancel, onSave }: { siteId: string; chosen: 
   // The one in use stays on the list when Bing can't be asked.
   const rows = data?.sites ?? []
   const value = picked ?? (chosen || rows.find((r) => r.matches && r.verified)?.url || '')
-  const options = chosen && !rows.some((r) => r.url === chosen) ? [{ url: chosen, verified: true, matches: true, sites: [], key_id: null }, ...rows] : rows
+  const options = chosen && !rows.some((r) => r.url === chosen) ? [{ url: chosen, verified: true, matches: true, sites: [], key_id: null, kept: false }, ...rows] : rows
   const save = async () => {
     setBusy(true)
     setProblem('')
@@ -102,13 +102,14 @@ function Choose({ siteId, chosen, onCancel, onSave }: { siteId: string; chosen: 
         <fieldset>
           <legend className="sr-only">Bing site</legend>
           <div className="box max-h-[40vh] divide-y overflow-y-auto">
-            {[...options, { url: '', verified: true, matches: true, sites: [], key_id: null }].map((r) => (
+            {[...options, { url: '', verified: true, matches: true, sites: [], key_id: null, kept: false }].map((r) => (
               <label key={r.url} className="flex items-start gap-2.5 px-3 py-2.5">
-                <input type="radio" name="bing-site" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={value === r.url} disabled={!r.verified && r.url !== chosen} onChange={() => setPicked(r.url)} />
+                <input type="radio" name="bing-site" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={value === r.url} disabled={!r.verified && !r.kept && r.url !== chosen} onChange={() => setPicked(r.url)} />
                 <span className="min-w-0 wrap-anywhere">
                   {r.url || 'None'}
                   {!r.matches && <span className={`block ${hint}`}>Doesn’t look like part of this site</span>}
-                  {!r.verified && <span className={`block ${hint}`}>Not verified at Bing</span>}
+                  {r.kept && <span className={`block ${hint}`}>History kept</span>}
+                  {!r.verified && !r.kept && <span className={`block ${hint}`}>Not verified at Bing</span>}
                 </span>
               </label>
             ))}
@@ -178,7 +179,7 @@ function BingDialog({ site, onClose }: { site: { id: string; name: string }; onC
             )}
             {problem && <Notice tone="over">{problem}</Notice>}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {(data.keys || bing) && (
+              {(data.keys || data.kept || bing) && (
                 <button type="button" className={bing ? 'btn mr-auto flex items-center gap-1.5' : primary} disabled={busy} onClick={() => { setProblem(''); setChoosing(true) }}>
                   <ListChecks className="size-3.5" /> Choose Bing site
                 </button>

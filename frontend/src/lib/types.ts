@@ -646,6 +646,7 @@ export interface BingFound {
   verified: boolean
   sites: { id: string; name: string }[]
   matches: boolean
+  kept: boolean
 }
 export interface BingFoundList {
   sites: BingFound[]
@@ -680,6 +681,7 @@ export interface BingSite {
 }
 export interface SiteBing {
   keys: boolean
+  kept: boolean
   bing: BingSite | null
 }
 export interface BingKept {

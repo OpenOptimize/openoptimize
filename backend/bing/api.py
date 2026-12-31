@@ -63,6 +63,8 @@ class FoundOut(Schema):
     sites: list[SiteName]
     # For one site's list: whether the address fits it.
     matches: bool = False
+    # Its figures are kept here, so it can be chosen with no key listing it.
+    kept: bool = False
 
 
 class FoundList(Schema):
@@ -120,6 +122,8 @@ class BingSiteOut(Schema):
 class SiteBingOut(Schema):
     # Whether the workspace has any key.
     keys: bool
+    # Whether there is history no site uses.
+    kept: bool
     bing: BingSiteOut | None
 
 
@@ -215,6 +219,7 @@ def _users(workspace: Workspace) -> dict[str, list[dict]]:
 
 def _found(workspace: Workspace, scopes: list | None = None) -> dict:
     listed, problems = linking.available(workspace)
+    held = {row.url for row in linking.kept(workspace)} if scopes is not None else set()
     users = _users(workspace)
     rows = [
         {"url": f.url, "key_id": f.key_id, "verified": f.verified, "sites": users.pop(f.url, [])}
@@ -222,6 +227,12 @@ def _found(workspace: Workspace, scopes: list | None = None) -> dict:
     ]
     # One a site uses that no key lists any more is still shown, so losing it never hides it.
     rows += [{"url": url, "key_id": None, "verified": False, "sites": s} for url, s in sorted(users.items())]
+    rows = [{**row, "kept": row["url"] in held} for row in rows]
+    shown = {row["url"] for row in rows}
+    rows += [
+        {"url": url, "key_id": None, "verified": False, "sites": [], "kept": True}
+        for url in sorted(held - shown)
+    ]
     if scopes is not None:
         score = {row["url"]: linking.match(row["url"], scopes) for row in rows}
         rows.sort(key=lambda row: (-score[row["url"]], row["url"]))
@@ -251,7 +262,11 @@ def _site(workspace: Workspace, site_id: UUID) -> Site:
 def _out(workspace: Workspace, site_id: UUID) -> dict:
     site = _site(workspace, site_id)
     row = linking.linked(workspace, site.id)
-    out: dict = {"keys": BingKey.objects.in_workspace(workspace).exists(), "bing": None}
+    out: dict = {
+        "keys": BingKey.objects.in_workspace(workspace).exists(),
+        "kept": bool(linking.kept(workspace)),
+        "bing": None,
+    }
     if row is None:
         return out
     turned = state.switch(workspace, row.id)

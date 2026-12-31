@@ -287,3 +287,138 @@ def test_a_workspace_with_figures_can_be_deleted(owner, fake):
         if model._meta.app_label == "bing":
             model.objects.in_workspace(workspace).delete()
     assert not BingSite.objects.exists() and not BingKey.objects.exists()
+
+
+def test_a_site_with_a_bing_site_can_be_deleted_and_the_figures_stay(owner, fake):
+    site = connected(owner)
+    work()
+    assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
+    assert not BingLink.objects.exists()
+    assert TotalDay.objects.count() == 2
+
+
+def test_turning_automatic_off_during_its_run_stops_it(owner, fake):
+    site = connected(owner)
+    work()
+    Schedule.objects.filter(kind=importing.IMPORT_JOB).update(due=timezone.now())
+    assert schedules.tick()
+    assert jobs.run_next((importing.IMPORT_JOB,))
+    assert state(owner, site)["status"] == "queued"
+    assert send(owner, "post", f"/api/sites/{site}/bing/automatic", {"on": False}).status_code == 200
+    work()
+    assert state(owner, site)["status"] == "stopped"
+
+
+def test_a_day_named_twice_and_a_broken_character_are_both_taken(owner, fake):
+    row = {"Date": stamp(D2), "Clicks": 1, "Impressions": 2}
+    fake.answers["GetRankAndTrafficStats"] = [row, row]
+    fake.answers["GetQueryStats"] = [figure("bad \ud800 search", D2)]
+    site = connected(owner)
+    work()
+    assert state(owner, site)["status"] == "done"
+    assert TotalDay.objects.count() == 1
+
+
+def test_a_key_removed_during_a_request_does_not_fail_the_import(owner, fake):
+    def remove(method, params):
+        if method == "GetFeeds":
+            BingKey.objects.filter(name="Main").delete()
+
+    assert add_key(owner, KEY).status_code == 200
+    fake.keys.add("second-made-up-key")
+    body = {"name": "Spare", "key": "second-made-up-key"}
+    assert send(owner, "post", "/api/bing/keys", body).status_code == 200
+    fake.on_call = remove
+    site = make_site(owner, home=HOME)["id"]
+    assert send(owner, "put", f"/api/sites/{site}/bing", {"url": HOME}).status_code == 200
+    assert send(owner, "post", f"/api/sites/{site}/bing/import", {}).status_code == 200
+    work()
+    assert state(owner, site)["status"] == "done"
+
+
+def resume_waiting() -> None:
+    Job.objects.filter(status=Job.Status.QUEUED).update(run_after=timezone.now())
+
+
+def test_one_page_bing_never_answers_is_left_out_and_the_rest_comes_in(owner, fake):
+    def broken(method, params):
+        if method == "GetPageQueryStats":
+            return httpx.Response(500, text="no")
+
+    fake.on_call = broken
+    site = connected(owner)
+    for _turn in range(6):
+        work()
+        resume_waiting()
+    assert state(owner, site)["status"] == "done"
+    assert state(owner, site)["skipped"] == 1
+    assert InboundLink.objects.count() == 1
+
+
+def test_when_bing_answers_nothing_the_import_fails(owner, fake):
+    fake.on_call = lambda method, params: None if method == "GetUserSites" else httpx.Response(500)
+    site = connected(owner)
+    for _turn in range(10):
+        work()
+        resume_waiting()
+    assert state(owner, site)["status"] == "failed"
+
+
+def test_throttling_part_way_through_the_links_still_finishes(owner, fake):
+    pages = []
+
+    def throttle(method, params):
+        if method != "GetLinkCounts":
+            return None
+        pages.append(int(params["page"]))
+        if len(pages) % 3 == 0:
+            return httpx.Response(400, json={"ErrorCode": 4, "Message": "ThrottleUser"})
+        linked = {"Url": f"{HOME}p{params['page']}/", "Count": 1}
+        return httpx.Response(200, json={"d": {"Links": [linked], "TotalPages": 5}})
+
+    fake.on_call = throttle
+    site = connected(owner)
+    for _turn in range(8):
+        work()
+        resume_waiting()
+    assert state(owner, site)["status"] == "done"
+    assert LinkedPage.objects.count() == 5
+    # Only a throttled page is asked for twice.
+    assert len(pages) <= 7
+
+
+def test_stopping_and_importing_again_carries_on(owner, fake):
+    def stop(method, params):
+        if method == "GetCrawlStats":
+            BingSite.objects.update(status="stopped", run=None)
+
+    fake.on_call = stop
+    site = connected(owner)
+    work()
+    fake.on_call = lambda method, params: None
+    fake.asked.clear()
+    again(owner, site)
+    assert state(owner, site)["status"] == "done"
+    assert "GetQueryStats" not in [method for method, _ in fake.asked]
+
+
+def test_a_later_answer_never_erases_a_crawl_figure(owner, fake):
+    old = date.today() - timedelta(days=60)
+    fake.answers["GetCrawlStats"] = [{"Date": stamp(old), "CrawledPages": 12, "InIndex": 30}]
+    site = connected(owner)
+    work()
+    fake.answers["GetCrawlStats"] = [{"Date": stamp(old), "CrawledPages": 5}]
+    again(owner, site)
+    held = CrawlDay.objects.get()
+    assert (held.crawled, held.in_index) == (12, 30)
+
+
+def test_kept_history_can_be_chosen_again_with_no_key(owner, fake):
+    site = connected(owner)
+    work()
+    assert send(owner, "put", f"/api/sites/{site}/bing", {"url": ""}).status_code == 200
+    key_id = owner.get("/api/bing/keys").json()[0]["id"]
+    assert send(owner, "delete", f"/api/bing/keys/{key_id}").status_code == 200
+    found = owner.get(f"/api/sites/{site}/bing/available").json()["sites"]
+    assert [(row["url"], row["kept"]) for row in found] == [(HOME, True)]
+    assert send(owner, "put", f"/api/sites/{site}/bing", {"url": HOME}).status_code == 200

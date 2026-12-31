@@ -149,6 +149,15 @@ def _let_go(workspace: Workspace, row: BingSite) -> None:
         mine.update(status=Status.STOPPED, run=None, waiting_until=None)
 
 
+def leave(workspace: Workspace, site: Site) -> None:
+    """A site is being deleted, under the caller's locks. What was imported is kept."""
+    row = _locked(workspace, site)
+    if row is None:
+        return
+    BingLink.objects.in_workspace(workspace).filter(site=site).delete()
+    _let_go(workspace, row)
+
+
 def choose(workspace: Workspace, user_id, site_id, url: str) -> None:
     """Make this the Bing site of a site, or with no address, take it off. One not used yet has
     to be readable now, unless its figures were kept here: those are the workspace's already."""

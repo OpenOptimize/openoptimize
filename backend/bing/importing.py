@@ -66,6 +66,8 @@ SLICE_SECONDS = 10 * 60
 PAUSE = timedelta(minutes=15)
 PAUSE_MAX = timedelta(hours=4)
 UNREACHABLE_MAX = 5
+# And how many before one request is left out.
+ONE_MISSES_MAX = 3
 # A list of pages of links longer than this is Bing repeating itself.
 LINK_PAGES_MAX = 2000
 BATCH = 2000
@@ -92,6 +94,7 @@ NO_ACCESS = (
 UNREACHABLE = "Bing didn't answer. Import again later: it continues from where it stopped."
 FAILED = "The import stopped before it finished. Import again: it continues from where it stopped."
 REFUSED = "Bing wouldn't give this list."
+NO_ANSWER = "Bing gave no usable answer for this list. A later import tries again."
 
 
 class _Stopped(Exception):
@@ -126,9 +129,18 @@ def queue(workspace: Workspace, site_id: uuid.UUID, user_id) -> None:
     fields |= {"pauses": 0, "misses": 0, "waiting_until": None}
     if user_id is not None:
         fields["error"] = ""
+    now = timezone.now()
+    held = rows.values_list("status", "began").first()
+    # One stopped part way, within the last day, carries on where it was.
+    unfinished = held is not None and held[0] in (Status.STOPPED, Status.FAILED, Status.WAITING)
+    began = held[1] if unfinished and held[1] and now - held[1] < EVERY else None
+    if began is None:
+        began = now
+        fields |= {"began": now, "links_listed": 0}
+        LinkedPage.objects.in_workspace(workspace).filter(bing_site_id=site_id).update(links_page=0)
     rows.update(**fields)
     rows.filter(first_asked_at=None).update(first_asked_at=timezone.now())
-    payload = {"subject": str(site_id), "run": str(run_id), "began": timezone.now().isoformat()}
+    payload = {"subject": str(site_id), "run": str(run_id), "began": began.isoformat()}
     if user_id is not None:
         payload["requested_by"] = str(user_id)
     jobs.enqueue(workspace, IMPORT_JOB, payload)
@@ -251,6 +263,8 @@ class _Run:
         user_id = self.job.payload.get("requested_by")
         if user_id is None:
             if not _wanted(self.job.workspace_id, self.site.id):
+                with jobs.leased(self.job):
+                    _mine(self.job).update(status=Status.STOPPED, run=None, waiting_until=None)
                 raise _Stopped
         elif not access.can(user_id, Action.MANAGE, self.workspace):
             raise jobs.JobFailed(NOT_ALLOWED)
@@ -278,13 +292,12 @@ class _Run:
                 self.key_id = None
             else:
                 with jobs.leased(self.job):
-                    _mine(self.job).update(
-                        key_id=self.key_id,
-                        status=Status.IMPORTING,
-                        waiting_until=None,
-                        pauses=0,
-                        misses=0,
-                    )
+                    mine = _mine(self.job)
+                    mine.update(status=Status.IMPORTING, waiting_until=None, pauses=0, misses=0)
+                    # Locked, so it can't be removed before it is written here.
+                    held = BingKey.objects.in_workspace(self.workspace).filter(id=self.key_id)
+                    if held.select_for_update(no_key=True).first() is not None:
+                        mine.update(key_id=self.key_id)
                 return found
 
     def share(self) -> None:
@@ -327,6 +340,19 @@ class _Run:
                 raise _Stopped
             jobs.finish(self.job)
 
+    def give_up(self) -> bool:
+        """Whether to go on without what was just asked for. After a few tries in a row the fault
+        may be in that one request. The count carries on until something is answered, so when
+        nothing is, the run still ends as unreachable."""
+        misses = _mine(self.job).values_list("misses", flat=True).first()
+        if misses is None or misses + 1 < ONE_MISSES_MAX:
+            return False
+        if misses + 1 >= UNREACHABLE_MAX:
+            raise jobs.JobFailed(UNREACHABLE)
+        with jobs.leased(self.job):
+            _mine(self.job).update(misses=F("misses") + 1)
+        return True
+
     def read_list(self, method: str, write: Callable[[Any], int]) -> None:
         self.share()
         error, count = "", 0
@@ -341,6 +367,10 @@ class _Run:
                     count = write(found)
         except client.Refused:
             error = REFUSED
+        except client.Unreachable:
+            if not self.give_up():
+                raise
+            error = NO_ANSWER
         with jobs.leased(self.job):
             Answer.objects.in_workspace(self.workspace).update_or_create(
                 bing_site=self.site,
@@ -396,7 +426,12 @@ class _Run:
             bing_site=self.site, method=method, digest=row.digest
         )
         try:
-            write(row)
+            try:
+                write(row)
+            except client.Unreachable:
+                if not self.give_up():
+                    raise
+                raise client.Refused from None
         except client.Refused:
             with jobs.leased(self.job):
                 Skipped.objects.in_workspace(self.workspace).update_or_create(
@@ -414,34 +449,15 @@ class _Run:
     def _noted(self, row: Any, field: str) -> None:
         type(row).objects.in_workspace(self.workspace).filter(id=row.id).update(**{field: timezone.now()})
 
-    def progress(self) -> None:
-        """What has been asked of what is known to be needed. It grows as lists come in."""
-        done = Answer.objects.in_workspace(self.workspace).filter(bing_site=self.site, asked__gte=self.began)
-        done_count = done.count()
-        total = 7
-        for method, pending, _one in self.each():
-            left = pending.count()
-            field = {"GetPageQueryStats": "queries_asked", "GetQueryTrafficStats": "daily_asked"}.get(
-                method, "links_asked" if method == "GetUrlLinks" else "details_asked"
-            )
-            asked = pending.model.objects.in_workspace(self.workspace).filter(
-                bing_site=self.site, listed__gte=self.began, **{f"{field}__gte": self.began}
-            )
-            made = asked.count()
-            total += left + made
-            done_count += made
-        with jobs.leased(self.job):
-            _mine(self.job).update(total=total, done=done_count)
-
     # --- writing each answer ---------------------------------------------------------------
 
     def totals(self, found: Any) -> int:
         rows = self.days(found)
-        objs = [
-            TotalDay(workspace=self.workspace, bing_site=self.site, day=d, clicks=c, impressions=i)
+        objs = {
+            d: TotalDay(workspace=self.workspace, bing_site=self.site, day=d, clicks=c, impressions=i)
             for d, c, i, _ in rows
-        ]
-        self.upsert(TotalDay, objs, ["bing_site", "day"], ["clicks", "impressions"])
+        }
+        self.upsert(TotalDay, list(objs.values()), ["bing_site", "day"], ["clicks", "impressions"])
         return len(objs)
 
     @staticmethod
@@ -592,6 +608,15 @@ class _Run:
             if d is not None:
                 figures = {ours: client.number(row.get(theirs)) for ours, theirs in fields.items()}
                 objs[d] = CrawlDay(workspace=self.workspace, bing_site=self.site, day=d, **figures)
+        held = CrawlDay.objects.in_workspace(self.workspace).filter(bing_site=self.site, day__in=list(objs))
+        settled = timezone.localdate() - SETTLED
+        for had in held:
+            new = objs[had.day]
+            for name in fields:
+                old, now = getattr(had, name), getattr(new, name)
+                # A figure left out, or smaller for a settled day, doesn't replace the one held.
+                if old is not None and (now is None or had.day < settled and now < old):
+                    setattr(new, name, old)
         CrawlDay.objects.bulk_create(
             list(objs.values()),
             update_conflicts=True,
@@ -683,8 +708,9 @@ class _Run:
             self.sitemaps(found, sitemap.url)
 
     def links(self, _unused: Any) -> int:
-        """Every page of the list of linked pages."""
-        page, total, seen = 0, 1, 0
+        """Every page of the list of linked pages, from where this import had got to."""
+        page = _mine(self.job).values_list("links_listed", flat=True).first() or 0
+        total = page + 1
         while page < total:
             found = self.ask("GetLinkCounts", page=page)
             if not isinstance(found, dict):
@@ -714,12 +740,16 @@ class _Run:
                     update_fields=["count", "listed"],
                     batch_size=BATCH,
                 )
-            seen += len(objs)
+                _mine(self.job).update(links_listed=page + 1)
             page += 1
-        return seen
+        found_now = LinkedPage.objects.in_workspace(self.workspace).filter(
+            bing_site=self.site, listed__gte=self.began
+        )
+        return found_now.count()
 
     def page_links(self, linked: LinkedPage) -> None:
-        page, total = 0, 1
+        page = linked.links_page
+        total = page + 1
         while page < total:
             found = self.ask("GetUrlLinks", link=linked.address, page=page)
             if not isinstance(found, dict):
@@ -751,4 +781,6 @@ class _Run:
                     update_fields=["last_seen"],
                     batch_size=BATCH,
                 )
+                held = LinkedPage.objects.in_workspace(self.workspace).filter(id=linked.id)
+                held.update(links_page=page + 1)
             page += 1

@@ -35,7 +35,7 @@ function fill(api: MockApi) {
     { id: 'k2', name: '', added: '2026-11-01T00:00:00Z', added_by: '', problem: 'refused' },
   ]
   api.sites = [structuredClone(SITE)]
-  api.bingFound = [{ url: URL, key_id: 'k1', verified: true, sites: [{ id: 's1', name: 'Example' }], matches: true }]
+  api.bingFound = [{ url: URL, key_id: 'k1', verified: true, sites: [{ id: 's1', name: 'Example' }], matches: true, kept: false }]
 }
 
 for (const width of [PHONES[2], DESKTOPS[0].width]) {

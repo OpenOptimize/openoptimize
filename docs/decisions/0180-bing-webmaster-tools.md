@@ -53,6 +53,9 @@ Read from Bing's own documentation on 31 December 2026:
   (web only) are never reconciled.
 - Imports run as background jobs, one request at a time, pausing when Bing throttles, then
   once a day. Only the codes for a bad or blocked key mark a key refused.
+- **An import that stopped carries on** where it was if it is started again within a day. A
+  request Bing never answers is left out after a few tries, and counted; when nothing is
+  answered, the import fails.
 - **Figures outlive the site and the key.** They are deleted only by typing the Bing site's
   address.
 - The workspace export holds every figure and never a key.

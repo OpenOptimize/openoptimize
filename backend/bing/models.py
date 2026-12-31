@@ -57,6 +57,10 @@ class BingSite(WorkspaceOwned):
     pauses = models.IntegerField(default=0)
     misses = models.IntegerField(default=0)
     waiting_until = models.DateTimeField(null=True, blank=True)
+    # When the import now under way, or last left unfinished, started. Nothing it has already
+    # asked for is asked again. With it, how far it is through the list of linked pages.
+    began = models.DateTimeField(null=True, blank=True)
+    links_listed = models.IntegerField(default=0)
     first_asked_at = models.DateTimeField(null=True, blank=True)
     imported_at = models.DateTimeField(null=True, blank=True)
 
@@ -256,6 +260,8 @@ class LinkedPage(Address):
     count = models.BigIntegerField()
     listed = models.DateTimeField()
     links_asked = models.DateTimeField(null=True, blank=True)
+    # The next page of its links to ask for, in the import under way.
+    links_page = models.IntegerField(default=0)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["bing_site", "digest"], name="bing_linkedpage_unique")]

@@ -815,7 +815,7 @@ export class MockApi {
     if (method === 'GET' && path === '/bing/kept') return json(this.bingKept)
     if (method === 'GET' && path === '/bing/warnings') return json(this.bingWarnings)
     const bingSite = /^\/sites\/([^/]+)\/bing$/.exec(path)?.[1]
-    if (method === 'GET' && bingSite) return json({ keys: this.bingKeys.length > 0, bing: this.bingSites[bingSite] ?? null })
+    if (method === 'GET' && bingSite) return json({ keys: this.bingKeys.length > 0, kept: this.bingKept.length > 0, bing: this.bingSites[bingSite] ?? null })
     if (method === 'GET' && /^\/sites\/[^/]+\/bing\/available$/.test(path)) return json({ sites: this.bingFound, problems: {} })
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
