@@ -19,6 +19,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   off (decision 0171).
 - **See what changed on every chart.** Write a note for a day or several, about the whole site or some pages, and it is marked on the site's charts. Pages published or updated on
   WordPress from here mark themselves, the earlier ones too. **Changes**, under the site's name in the menu, lists them all. See [the guide](docs/guide/changes.md) and decision 0170.
+- **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
+  first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
