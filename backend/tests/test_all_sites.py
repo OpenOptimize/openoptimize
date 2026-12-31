@@ -143,6 +143,28 @@ def test_a_day_another_property_has_no_pages_for_yet_is_unknown(owner, google):
     assert (shown.now, shown.before) == (None, None) or shown.partial
 
 
+def test_a_day_the_sites_own_property_was_asked_about_once_final_is_quiet(owner, google):
+    google.add(WWW, {day: [row(f"{WWW}a", 3, 30, 2.0)] for day in (D1, D3)})
+    elsewhere = {D2: [row("https://other.example.com/", 3, 30, 3.0)]}
+    google.add(DOMAIN, {**{day: [row(f"{WWW}a", 3, 30, 3.0)] for day in (D1, D3)}, **elsewhere})
+    site = site_for(owner)
+    use(owner, site, WWW, DOMAIN)
+    fetch(owner, site)
+    # The other property's pages never came for that day.
+    missing = {"day": D2, "property__site_url": DOMAIN}
+    assert SearchDay.objects.filter(**missing).delete()[0]
+    PageDay.objects.filter(**missing).delete()
+    # Asked about it only while Google could still add to it.
+    Property.objects.filter(site_url=WWW).update(imported_at=timezone.now() - DAY * 3)
+    counted(owner)
+    assert agrees(site, [(D1, D3)]).counted is None
+    # Asked again a week on, Google still lists nothing for the site's own.
+    Property.objects.filter(site_url=WWW).update(imported_at=timezone.now() + DAY * 7)
+    SiteCount.objects.all().delete()
+    counted(owner)
+    assert agrees(site, [(D1, D3)]).counted is not None
+
+
 def test_new_days_and_changes_to_a_site_are_counted_again_and_nothing_else_is(owner, google):
     google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
     site = site_for(owner)
