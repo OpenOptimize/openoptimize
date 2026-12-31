@@ -149,3 +149,33 @@ for (const width of [360, 390, 768, 1440]) {
     }
   })
 }
+
+test('a report with no figures left can still be changed or deleted', async ({ page, api }) => {
+  api.reportSeen = null
+  api.reportProblem = 'Google gives no such figures.'
+  await page.goto('/sites/s1/site-reports/r1')
+  await expect(page.getByText('Google gives no such figures.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete this report' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Edit' }).click()
+  await expect(page.getByLabel('Title')).toHaveValue('November in search')
+})
+
+test('the keyboard keeps its place, and leaving with changes is asked about', async ({ page }) => {
+  await page.goto('/sites/s1/site-reports/r1/edit')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Move Top queries up').press('Enter')
+  await expect(button('Move Top queries down')).toBeFocused()
+  await button('Take out Top queries').press('Enter')
+  await expect(button('Take out Headline figures')).toBeFocused()
+  await button('Take out Headline figures').press('Enter')
+  await expect(button('Headline figures')).toBeFocused()
+  let asked = ''
+  page.once('dialog', (d) => { asked = d.message(); void d.dismiss() })
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect.poll(() => asked).toContain('isn’t saved')
+  await expect(page).toHaveURL(/\/edit$/)
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings/)
+})

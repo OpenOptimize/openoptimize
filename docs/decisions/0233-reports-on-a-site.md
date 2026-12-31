@@ -19,11 +19,11 @@ A note is plain text and is never read as HTML.
   the title, a heading or the order leaves them alone. A section added later is worked out for the dates the report already has. Changing what the report is about works all of
   them out again.
 
-The report says the day its fixed figures are from.
+The report says the day its fixed figures are from. A section added later is worked out for the same dates and says its own, later day. A list made shorter is cut from the one kept.
 
 **What rose and what fell needs two sets of dates of the same length.** Without them the section says so and lists nothing. A comparison that never came in is unknown, not zero.
 
-**What was published** is pages sent to WordPress from here that are public now and on this site. It says that this is all it knows. It never names the brief or who sent it.
+**What was published** is pages sent to WordPress from here that are public now and on this site. A page taken down since goes from reports with fixed figures too: privacy comes before keeping them as they were. It says that this is all it knows. It never names the brief or who sent it.
 
 **A report is shared with a link like any other**, with the same password, end date, limits and list. The link shows the report and nothing else: the screens' addresses
 answer as though they weren't there. Changing a report changes what its links show. Deleting it deletes them. Only owners and admins can build, read or share one.

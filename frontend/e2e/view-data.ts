@@ -42,7 +42,7 @@ export function fill(api: MockApi) {
 }
 
 export const siteReport = (more: Partial<SiteReport> = {}): SiteReport => ({
-  id: 'r1', title: 'November in search', fixed: true, kept_at: '2026-12-01T01:00:00Z', made_by: 'Sam', updated: '2026-12-01T01:00:00Z', links: 1,
+  id: 'r1', site_id: 's1', title: 'November in search', fixed: true, kept_at: '2026-12-01T01:00:00Z', made_by: 'Sam', updated: '2026-12-01T01:00:00Z', links: 1,
   about: { measures: ['clicks', 'impressions', 'ctr', 'position'], type: 'web', range: '28', compare: 'previous', country: '', device: '', only: [], mark: true },
   sections: [{ kind: 'totals', heading: '', rows: 10, text: '' }, { kind: 'queries', heading: '', rows: 10, text: '' }],
   ...more,

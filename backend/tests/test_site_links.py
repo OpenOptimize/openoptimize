@@ -2,7 +2,8 @@
 Every address, query and number is made up."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from datetime import time as clock
 from io import StringIO
 
 import pytest
@@ -13,6 +14,7 @@ from django.utils import timezone
 
 from accounts.models import User, Workspace
 from config.redact import redact
+from googledata.models import Property, SearchPart
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
 from sharing.shows import Only, filters
@@ -22,17 +24,19 @@ from workspaces.redact import Redactor
 from .helpers import send
 from .test_google_connection import connect
 from .test_performance_screen import (  # noqa: F401 - fixtures
+    BEFORE,
     D2,
     DAY,
     DAYS,
     GUIDE,
     SHOP,
+    asked_never,
     fake,
     get,
     own_page,
     site,
 )
-from .test_search_console import WWW, site_for, use
+from .test_search_console import WWW, fetch, site_for, use
 from .test_search_console_provisional import fetch as fetch_newest
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -455,3 +459,25 @@ def test_the_calendar_marks_the_days_of_its_own_kind_of_search(owner, site):  # 
     web = seen(make(owner, site, shows={"choose_dates": True}))["dates"]["empty"]
     image = {"choose_dates": True, "type": "image"}
     assert seen(make(owner, site, shows=image))["dates"]["empty"] != web
+
+
+def test_dates_that_never_came_in_are_unknown_and_not_0(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, DAYS)
+    at = site_for(owner)
+    use(owner, at, WWW)
+    fetch(owner, at, 3)
+    Property.objects.update(unbroken_since=None)
+    then = datetime.combine(BEFORE + DAY * 3, clock(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=then)
+    gone = sorted(asked_never(at, "web"))
+    unknown = f"{gone[0]}_{gone[-1]}"
+    known = f"{D2 - (gone[-1] - gone[0])}_{D2}"
+    beside = make(owner, at, shows={"range": known, "compare": unknown})
+    said = screen(beside, "chart")
+    assert said["now"]["clicks"] and said["before"] is None and said["notes"]
+    assert all(row["before"] is None for row in screen(beside, "queries")["rows"])
+    own = make(owner, at, shows={"range": unknown, "compare": known})
+    for name in SCREENS:
+        said = screen(own, name)
+        assert said["absent"] and not said.get("rows") and not said.get("now"), name

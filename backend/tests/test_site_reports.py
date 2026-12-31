@@ -2,19 +2,24 @@
 a link to one never shows. Every address, query and number is made up."""
 
 import json
+import threading
 from datetime import timedelta
 
 import pytest
+from django.db import connection
 from django.test import Client
 from django.utils import timezone
 
 from accounts.models import User, Workspace
 from briefs.models import Brief
-from googledata.models import OwnQueryDay, PropertyDay, SearchDay
+from googledata import query
+from googledata.models import OwnQueryDay, PropertyDay, SearchDay, SearchPart
+from publishing import holds as publish_holds
 from publishing.models import Publication, PublishAttempt, PublishConnection
+from sharing import reports
 from sharing.models import SiteLink, SiteReport
 from sharing.sections import SECTIONS
-from sites.models import Site
+from sites.models import Site, SiteScope
 
 from .helpers import send
 from .test_performance_screen import (  # noqa: F401 - fixtures
@@ -278,4 +283,141 @@ def test_what_cannot_be_shown_is_refused(owner, site):  # noqa: F811
 def test_reports_go_with_their_site(owner, site):  # noqa: F811
     share(owner, site, write(owner, site))
     assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
+    assert not SiteReport.objects.exists() and not SiteLink.objects.exists()
+
+
+def put(client, report: dict, status=200, **given) -> dict:
+    said = send(client, "put", f"/api/site-reports/{report['id']}", body(fixed=True, **given))
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def test_what_is_added_later_to_a_fixed_report_says_so_and_moves_no_other_date(owner, site):  # noqa: F811
+    long = [{"kind": "totals"}, {"kind": "queries", "rows": 10}]
+    report = write(owner, site, fixed=True, sections=long)
+    was = read(owner, report)
+    # Taken out, or cut shorter, nothing is newer.
+    put(owner, report, sections=[{"kind": "queries", "rows": 1}])
+    now = read(owner, report)
+    assert now["kept"] == was["kept"]
+    assert part(now, "queries")["rows"] == part(was, "queries")["rows"][:1]
+    assert "later than the rest" not in json.dumps(now)
+    put(owner, report, sections=[{"kind": "queries", "rows": 1}, {"kind": "pages"}])
+    now = read(owner, report)
+    assert now["kept"] == was["kept"] and "later than the rest" in part(now, "pages")["notes"][0]
+    assert "later than the rest" not in json.dumps(part(now, "queries"))
+
+
+def test_nothing_is_added_to_a_fixed_report_whose_dates_are_gone(owner, site):  # noqa: F811
+    report = write(owner, site, fixed=True, sections=[{"kind": "totals"}])
+    was = read(owner, report)
+    for model in (PropertyDay, OwnQueryDay, SearchDay):
+        model.objects.filter(day__lt=D2).delete()
+    SearchPart.objects.filter(day__lt=D2).delete()
+    put(owner, report, 400, sections=[{"kind": "totals"}, {"kind": "chart"}])
+    assert read(owner, report) == was
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [{}, {"x": 1}, {"answers": {}}, {"answers": []}, {"answers": {}, "measures": 3, "periods": None}],
+)
+def test_figures_kept_another_way_are_unreadable_and_can_be_worked_out_again(owner, site, kept):  # noqa: F811
+    report = write(owner, site, fixed=True, sections=[{"kind": "totals"}])
+    link = share(owner, site, report)
+    SiteReport.objects.update(kept=kept)
+    assert owner.get(f"/api/site-reports/{report['id']}").json()["seen"] is None
+    seen(link, "/report", 404)
+    put(owner, report, sections=[{"kind": "totals"}])
+    assert part(read(owner, report), "totals")["now"]
+
+
+def test_a_draft_made_public_later_is_new_and_one_taken_down_is_not_named(owner, site):  # noqa: F811
+    SiteScope.objects.create(
+        workspace=Workspace.objects.get(),
+        site_id=site,
+        kind="exclude",
+        host="www.example.com",
+        path="/hidden",
+    )
+    published(site, f"{WWW}new", status="draft")
+    noon = timezone.make_aware(timezone.datetime(D2.year, D2.month, D2.day, 13))
+    draft = PublishAttempt.objects.get()
+    Publication.objects.update(post_status="publish")
+    PublishAttempt.objects.create(
+        workspace=draft.workspace,
+        publication=draft.publication,
+        connection=draft.connection,
+        action="update",
+        status="publish",
+        post_status="publish",
+        post_link=f"{WWW}new",
+        sent={"title": "New"},
+        finished=noon,
+    )
+    published(site, f"{WWW}hidden?p=1")
+    published(site, "https://[bad")
+    report = write(owner, site, fixed=True, sections=[{"kind": "published"}])
+    link = share(owner, site, report)
+    (row,) = part(seen(link, "/report"), "published")["rows"]
+    assert (row["title"], row["updated"]) == ("New", False)
+    Publication.objects.filter(id=draft.publication_id).update(post_status="private")
+    said = part(seen(link, "/report"), "published")
+    assert said["rows"] == [] and said["total"] == 0
+
+
+def test_an_edit_of_what_someone_else_changed_is_refused(owner, site):  # noqa: F811
+    report = write(owner, site, sections=[{"kind": "totals"}])
+    at = f"/api/site-reports/{report['id']}"
+    mine = body(sections=[{"kind": "chart"}]) | {"updated": report["updated"]}
+    assert send(owner, "put", at, mine).status_code == 200
+    assert send(owner, "put", at, mine).status_code == 409
+
+
+def test_a_report_with_nothing_to_say_can_still_be_opened(owner, site, monkeypatch):  # noqa: F811
+    report = write(owner, site, sections=[{"kind": "totals"}])
+
+    def refused(*args, **kwargs):
+        raise query.Refused("There are none of these.")
+
+    monkeypatch.setattr(reports, "said", refused)
+    said = owner.get(f"/api/site-reports/{report['id']}")
+    assert said.status_code == 200, said.content
+    assert said.json()["seen"] is None and said.json()["problem"] and said.json()["report"]["about"]
+
+
+@pytest.mark.parametrize("other", ["link", "site"])
+def test_deleting_a_report_waits_its_turn(owner, site, monkeypatch, other):  # noqa: F811
+    """While a link to it is being made, or its site is being deleted."""
+    report = write(owner, site, sections=[{"kind": "totals"}])
+    share(owner, site, report)
+    second, said = Client(), {}
+    second.force_login(User.objects.get())
+    gone = f"/api/site-reports/{report['id']}"
+
+    def delete():
+        try:
+            said["delete"] = send(second, "delete", gone).status_code
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=delete, daemon=True)
+
+    def begin():
+        if thread.ident is None:
+            thread.start()
+            # Long enough to reach the lock it has to wait for.
+            thread.join(2)
+
+    if other == "link":
+        real = SiteLink.lock_with
+        monkeypatch.setattr(SiteLink, "lock_with", lambda self, word: (begin(), real(self, word))[1])
+        body_ = {"report_id": report["id"]}
+        assert send(owner, "post", f"/api/sites/{site}/links", body_).status_code == 201
+    else:
+        real = publish_holds.remove_for_site
+        monkeypatch.setattr(publish_holds, "remove_for_site", lambda *a: (begin(), real(*a))[1])
+        assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
+    thread.join(20)
+    assert said["delete"] == (204 if other == "link" else 404)
     assert not SiteReport.objects.exists() and not SiteLink.objects.exists()
