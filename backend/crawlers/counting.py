@@ -85,7 +85,7 @@ def _count_next(job: Job, over: bool) -> bool:
     due = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id).order_by("id")
     ahead = due.filter(due__lte=timezone.now()).first()
     # Other servers are asked, so before anything is held.
-    states = _checked(ahead) if ahead is not None else []
+    states = _checked(ahead) if ahead is not None and not over else []
     jobs.heartbeat(job)
     with jobs.leased(job):
         turn(log_id)

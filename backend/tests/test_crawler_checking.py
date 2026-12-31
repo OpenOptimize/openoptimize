@@ -217,6 +217,21 @@ def test_what_a_list_was_before_this_install_read_it_isnt_known(web):
     assert (one("gptbot", OUT, days=20), one("gptbot", OUT)) == ("none", "failed")
 
 
+def test_a_gap_between_reads_isnt_known_either(web):
+    web.lists[GPT] = [f"{IN}/32"]
+    one("gptbot", IN)
+    long_ago = timezone.now() - timedelta(days=28)
+    RangeList.objects.update(first_read_at=long_ago, read_at=long_ago, tried_at=long_ago)
+    assert (one("gptbot", OUT, days=10), one("gptbot", OUT)) == ("none", "failed")
+    # Read each day, it is.
+    RangeList.objects.update(first_read_at=long_ago)
+    assert one("gptbot", OUT, days=10) == "failed"
+
+
+def test_todays_dns_says_nothing_of_an_old_request(web):
+    assert (one("yandexbot", OUT, days=20), one("yandexbot", OUT)) == ("none", "failed")
+
+
 def test_one_broken_list_loses_none_of_the_others(web):
     web.lists[ranges.address_of("claude-user").partition("#")[0]] = b'prefix_sets = "x"'
     web.lists[GPT] = [f"{IN}/32"]

@@ -37,6 +37,8 @@ TRY_AGAIN = timedelta(hours=1)
 SETTLED = timedelta(hours=1)
 # How long before this install first read a list the list is taken to have been the same.
 SAME_BEFORE = timedelta(days=1)
+# A list not read for longer than this may have had others in between, so what it speaks for starts again.
+GAP = timedelta(days=2)
 # How long a range that has left a list still counts, and how old a request can be for its address
 # not being in the list to mean anything: makers move their crawlers, and publish only today's.
 KEPT = timedelta(days=30)
@@ -73,7 +75,7 @@ def _read(name: str) -> list[str] | None:
         return None
 
 
-def refresh(names: Iterable[str], fresh: timedelta = FRESH) -> None:
+def refresh(names: Iterable[str], fresh: timedelta = FRESH, seconds: float = LISTS_SECONDS) -> None:
     """Read again any of these lists that is due. One that can't be read keeps what it had."""
     names = set(names)
     now = timezone.now()
@@ -84,7 +86,7 @@ def refresh(names: Iterable[str], fresh: timedelta = FRESH) -> None:
     # Claimed first, so two workers don't both ask.
     mine = [name for name in wanted if RangeList.objects.filter(due, rested, name=name).update(tried_at=now)]
     reading = {_LISTS.submit(_read, name): name for name in mine}
-    done, late = wait(reading, timeout=LISTS_SECONDS)
+    done, late = wait(reading, timeout=max(0, seconds))
     for future in late:
         future.cancel()
         log.warning("The crawler ranges at %s took too long", ranges.address_of(reading[future]))
@@ -94,9 +96,10 @@ def refresh(names: Iterable[str], fresh: timedelta = FRESH) -> None:
             continue
         today, oldest = now.date().isoformat(), (now - KEPT).date().isoformat()
         row = RangeList.objects.get(name=name)
+        watched = row.read_at is not None and row.read_at >= now - GAP
         entries = {r: seen for r, seen in row.entries.items() if seen >= oldest} | dict.fromkeys(found, today)
         RangeList.objects.filter(name=name).update(
-            entries=entries, read_at=now, first_read_at=row.first_read_at or now
+            entries=entries, read_at=now, first_read_at=row.first_read_at if watched else now
         )
 
 
@@ -197,6 +200,7 @@ def check(requests: list[Request]) -> list[str]:
         if ip is not None and is_public(str(ip)):
             asked[key] = ip
     needed = {name for crawler, _ip in asked for name in methods[crawler].lists}
+    until = time.monotonic() + LISTS_SECONDS
     refresh(needed)
     held = _lists(needed)
     spoken = {crawler: Ranges(m.prefixes) for crawler, m in methods.items() if m.prefixes}
@@ -218,7 +222,7 @@ def check(requests: list[Request]) -> list[str]:
         if name in held and r.at > held[name].until
     }
     if behind:
-        refresh(behind, SETTLED)
+        refresh(behind, SETTLED, until - time.monotonic())
         held |= _lists(behind)
         seen = look()
     # The busiest first. A crawler asks for many pages, and one of many made-up addresses for few.
@@ -251,4 +255,6 @@ def _state(
     # A clock that is fast is no reason to wait for a later list.
     at = min(r.at, now)
     spoke = all(name in held and held[name].since <= at <= held[name].until for name in method.lists)
-    return Check.FAILED if method.complete and named is False and spoke and at >= since else Check.NONE
+    # The DNS and the docs only ever speak for today.
+    spoke = spoke and at >= (since if method.lists else now - SAME_BEFORE.total_seconds())
+    return Check.FAILED if method.complete and named is False and spoke else Check.NONE
