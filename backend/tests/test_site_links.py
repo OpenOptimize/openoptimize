@@ -20,9 +20,11 @@ from sites.models import Site
 from workspaces.redact import Redactor
 
 from .helpers import send
+from .test_google_connection import connect
 from .test_performance_screen import (  # noqa: F401 - fixtures
     D2,
     DAY,
+    DAYS,
     GUIDE,
     SHOP,
     fake,
@@ -30,6 +32,8 @@ from .test_performance_screen import (  # noqa: F401 - fixtures
     own_page,
     site,
 )
+from .test_search_console import WWW, site_for, use
+from .test_search_console_provisional import fetch as fetch_newest
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -336,14 +340,20 @@ def test_what_can_be_shared_is_said_for_each_kind_of_search(owner, site):  # noq
     assert said["countries"][0] == ["aus", "AU"]
 
 
-def test_a_link_to_fixed_dates_has_no_day_after_them(owner, site):  # noqa: F811
+def test_a_link_to_fixed_dates_has_no_day_after_them(owner, fake):  # noqa: F811
     """The newest days, which may still change, follow the last final one."""
-    moving = screen(make(owner, site, shows={"range": "7"}), "chart")
+    connect(owner, fake)
+    fake.add(WWW, {**DAYS, D2 + DAY: [(GUIDE, "gutter guard", "aus", 3, 30, 4.0)]})
+    fake.final_until = D2
+    at = site_for(owner)
+    use(owner, at, WWW)
+    fetch_newest(owner, at)
+    moving = screen(make(owner, at, shows={"range": "all"}), "chart")
     assert moving["changing"]
-    fixed = make(owner, site, shows={"range": f"{D2 - DAY}_{D2}", "compare": "none"})
+    fixed = make(owner, at, shows={"range": f"{D2 - DAY}_{D2}", "compare": "none"})
     assert seen(fixed)["period"]["end"] == str(D2)
     assert screen(fixed, "chart")["changing"] == []
-    free = make(owner, site, shows={"choose_dates": True})
+    free = make(owner, at, shows={"choose_dates": True})
     assert screen(free, "chart", range=f"{D2 - DAY}_{D2}")["changing"] == []
 
 
