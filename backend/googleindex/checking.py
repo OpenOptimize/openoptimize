@@ -252,6 +252,8 @@ def is_on(workspace, site_id: UUID) -> bool:
 
 
 def run(job: Job) -> None:
+    from . import sitemaps
+
     site_id = UUID(job.payload["subject"])
     going = Job.objects.in_workspace(job.workspace_id).filter(
         kind=JOB, status=Job.Status.RUNNING, payload__subject=str(site_id), created__lt=job.created
@@ -261,6 +263,10 @@ def run(job: Job) -> None:
         return
     # Read before anything is asked: a turn that comes while this one works starts afresh.
     due = _due(job)
+    if is_on(job.workspace_id, site_id):
+        # First, as this makes way for it: a turn cut short after a page would lose count of those
+        # Google refuses in a row.
+        sitemaps.start_if_due(job.workspace, site_id)
     if _someone_waits():
         # Goes to the back of the queue, so theirs is next.
         _again(job, timezone.now(), _still_over(job), due)
@@ -359,10 +365,7 @@ class _Turn:
 
     def take(self) -> datetime | None:
         """Check what there is to check, and say when to go on, if not at the next turn."""
-        from . import sitemaps
-
         self.alive()
-        sitemaps.start_if_due(self.workspace, self.site_id)
         found = by_property(of_site(self.workspace, self.site_id), candidates(self.workspace, self.site_id))
         shares = _keep_shares(self.job, self.site_id, found)
         waits: list[datetime] = []
