@@ -9,20 +9,31 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api, ApiError } from '@/lib/api'
+import { describe, isGroup, type Choice, type Group, type Item } from '@/lib/filters'
 import type { About, LinkShows, SiteLink, SiteLinks } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useCan } from '@/lib/session'
 import { AboutFields, flip, kindOf, lacks, Part, startOf, Tick, tidy } from './AboutFields'
 import { primary } from './bits'
 import { addresses, EmailFields, emailed, emailOf } from './EmailFields'
-import type { Filter } from './filters'
 
-/** What the screen someone shares from is set to. */
-export type Start = Partial<Omit<About, 'measures'>>
+/** What the screen someone shares from is set to. `left` is any of its filters that can't come along, in words. */
+export type Start = Partial<Omit<About, 'measures'>> & { left?: string }
 
-/** The filters a link can keep to: by query or URL. */
-export const onlyOf = (filters: Filter[]): LinkShows['only'] =>
-  filters.flatMap(({ on, operator, value }) => ((on === 'query' || on === 'address') && (operator === 'contains' || operator === 'not_contains') ? [{ on: on === 'query' ? 'query' as const : 'page' as const, operator, value: value.trim() }] : []))
+const ONLY_MOST = 10
+/** The filters a link or report can keep to, which is by plain words in a query or URL, all of which have to hold. The rest are said, never
+ * dropped in silence: they could be there to keep something out of sight. */
+export function carried(group: Group, countries: Choice[] = []): Pick<Start, 'only' | 'left'> {
+  const only: LinkShows['only'] = []
+  const left: Item[] = []
+  for (const item of group.items) {
+    const plain = !isGroup(item) && (item.on === 'query' || item.on === 'address') && (item.operator === 'contains' || item.operator === 'not_contains') && item.value.trim().length <= 200
+    if (plain && only.length < ONLY_MOST) only.push({ on: item.on === 'query' ? 'query' : 'page', operator: item.operator as 'contains' | 'not_contains', value: item.value.trim() })
+    else left.push(item)
+  }
+  if (group.join === 'any' && group.items.length > 1) return { only: [], left: describe(group, countries) }
+  return { only, left: left.length ? describe({ join: 'all', items: left }, countries) : undefined }
+}
 
 /** The end of that day here, as the link should still open on it. */
 const endOf = (day: string) => (day ? new Date(`${day}T23:59:59`).toISOString() : null)
@@ -131,7 +142,7 @@ function Chosen({ offered, start, link, ...saves }: Saves & { start: Start; offe
       <Part name="Show">
         {kind.screens.map((s) => <Tick key={s.id} on={screens.includes(s.id)} set={() => setScreens(flip(screens, s.id))}>{s.name}</Tick>)}
       </Part>
-      <AboutFields about={about} set={set} offered={offered} kind={kind} queries={queries}>
+      <AboutFields about={about} set={set} offered={offered} kind={kind} queries={queries} left={was ? '' : start.left}>
         <Tick on={free} set={setFree}>They can choose other dates</Tick>
       </AboutFields>
     </LinkForm>

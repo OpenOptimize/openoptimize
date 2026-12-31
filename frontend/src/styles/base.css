@@ -184,7 +184,7 @@ html[data-focus] [data-frame-main] { padding: 8px; }
 .prose-draft .term-focus.term-low { background: var(--low-bg); }
 .prose-draft .term-focus.term-over { background: var(--over-bg); }
 .prose-draft .term-current { outline: 1px solid var(--foreground); }
-/* What changed between two versions. Underlined or struck through as well as coloured, so it never rests on colour. */
+/* What changed between two versions. Underlined or struck through as well as colored, so it never rests on color. */
 .change-added { background: var(--ok-bg); color: var(--ok-fg); text-decoration: underline; text-underline-offset: 3px; border-radius: 2px; }
 .change-removed { background: var(--over-bg); color: var(--over-fg); text-decoration: line-through; border-radius: 2px; margin-right: 2px; }
 .prose-draft .change-block { display: block; width: fit-content; max-width: 100%; margin-block: 0.6em; padding: 0 4px; white-space: pre-wrap; font-size: 1rem; font-weight: 400; }

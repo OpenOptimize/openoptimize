@@ -8,7 +8,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from accounts.models import Workspace
-from googledata import figures, performance, query, sitepages
+from googledata import figures, performance, sitepages
 from googledata.models import Property, SearchDay, SearchPart, Source
 from googledata.performance import Asked, Listed
 from googledata.properties import of_site
@@ -359,9 +359,10 @@ def test_uneven_dates_say_nothing_of_what_grew():
     for other in (week, day):
         assert not performance._question(Asked(Source.WEB, [now, other]), listed).limits
     assert not Asked(Source.WEB, [now]).even
-    # Nor does a filter that was already on.
-    lost = Listed(
-        "pages", limits=[query.Limit("clicks_change", at_most=-1), query.Limit("clicks", at_least=1)]
-    )
-    for other, kept in ((same, 2), (week, 1)):
-        assert len(performance._question(Asked(Source.WEB, [now, other]), lost).limits) == kept
+
+
+def test_a_filter_by_a_change_waits_for_fair_dates(owner, site):
+    lost = '[{"on": "clicks_change", "operator": "at_most", "value": "-1"}]'
+    assert names(get(owner, site, "/table", filters=lost)) == ["leaf blower"]
+    uneven = f"{BEFORE - DAY * 3}_{BEFORE}"
+    assert len(names(get(owner, site, "/table", filters=lost, compare=uneven))) == 2

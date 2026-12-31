@@ -782,7 +782,8 @@ def test_pages_are_joined_before_the_rest_is_imported(owner, fake, site):  # noq
     send(owner, "post", path(site, "/import"), {"months": 1})
     Job.objects.filter(kind=properties.JOIN_JOB).delete()
     assert jobs.run_next((properties.IMPORT_JOB,))
-    waiting = Job.objects.filter(status="queued").order_by("created").values_list("kind", flat=True)
+    queued = Job.objects.filter(status="queued").exclude(kind__in=jobs.ALERT_KINDS)
+    waiting = queued.order_by("created").values_list("kind", flat=True)
     assert list(waiting) == [properties.JOIN_JOB, properties.IMPORT_JOB]
 
 

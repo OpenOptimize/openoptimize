@@ -34,11 +34,12 @@ from .sitepages_api import (
     RunOut,
     SearchOut,
     _asked,
-    _filters,
     _row,
     _search,
+    chosen,
     last_run,
     market,
+    narrowed,
 )
 from .sites_api import GONE
 
@@ -50,7 +51,7 @@ REASONS = {"losing": "losing clicks", "close": "close to the top"}
 
 class ListIn(Schema):
     q: str = ""
-    # A list of `FilterIn`, as JSON.
+    # As `filters.tree` reads them.
     filters: str = "[]"
     why: Why | None = None
     # Left out, by potential clicks, or by impressions until those can be worked out.
@@ -125,7 +126,6 @@ class Listed:
 
 def _listed(request: HttpRequest, site_id: UUID, given: ListIn) -> Listed:
     workspace = _place(request)
-    filters = _filters(given.filters)
     try:
         with query.answering():
             asked = _asked(request, site_id, "28", "previous")
@@ -141,10 +141,10 @@ def _listed(request: HttpRequest, site_id: UUID, given: ListIn) -> Listed:
             worth = [row for row in rows if row.why]
             listed = [row for row in worth if (row.id in gone) == given.dismissed]
             match = [row for row in listed if given.why is None or given.why in row.why]
-            match = sitepages.narrowed(match, given.q, [sitepages.Filter(**f.dict()) for f in filters])
+            match = narrowed(asked, site_id, match, given.q, given.filters)
             site = exports.site_of(workspace, site_id)
             known = sitepages.known(workspace, site_id, asked.periods)
-    except (query.Refused, sitepages.Refused) as e:
+    except query.Refused as e:
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("potential" if rate is not None else "impressions")
     down = (given.direction or ("asc" if sort in (*FIRST_UP, "why") else "desc")) == "desc"
@@ -227,7 +227,7 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
             ("List", "Dismissed pages" if given.dismissed else "Pages to optimize"),
             ("Why", REASONS[given.why].capitalize() if given.why else ""),
             ("Search", given.q.strip()),
-            ("Filters", exports.filters(_filters(given.filters))),
+            ("Filters", exports.filters(chosen(said.asked, given.filters))),
         ),
         [*exports.left_out(said.search), exports.ESTIMATE if said.rate is not None else exports.NO_ESTIMATE],
     )

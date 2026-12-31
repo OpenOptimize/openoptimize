@@ -1,6 +1,7 @@
 // Which of Google's figures a link or a report is about (decisions 0232 and 0233).
 import { useId, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
+import { Notice } from '@/components/Head'
 import { Input } from '@/components/ui/input'
 import { daysFrom, RANGES } from '@/lib/days'
 import { country, DEVICES } from '@/lib/performance'
@@ -17,7 +18,7 @@ const dated = (said: string) => { const days = daysFrom(said); return days ? day
 export const flip = <T,>(list: T[], one: T) => (list.includes(one) ? list.filter((x) => x !== one) : [...list, one])
 
 /** What to start from: one there is, or what is on screen. */
-export const startOf = (offered: Offered, start: Partial<About>, was?: About | null): About => ({
+export const startOf = (offered: Offered, { left: _said, ...start }: Partial<About> & { left?: string }, was?: About | null): About => ({
   measures: ALL, range: '28', compare: 'previous', country: '', device: '', only: [], mark: true, ...start, ...was,
   type: was?.type ?? offered.types.find((t) => t.id === start.type)?.id ?? 'web',
 })
@@ -33,10 +34,10 @@ export const tidy = (about: About, kind: Kind, queries: boolean): About => ({
 
 export const lacks = (about: About) => about.measures.length === 0 ? 'Choose at least one figure.' : about.only.some((o) => !o.value.trim()) ? 'Fill in the filter, or take it out.' : ''
 
-type Props = { about: About; set: (next: Partial<About>) => void; offered: Offered; kind: Kind; queries: boolean; children?: ReactNode }
+type Props = { about: About; set: (next: Partial<About>) => void; offered: Offered; kind: Kind; queries: boolean; /** Filters on the screen it was started from that it can't keep to. */ left?: string; children?: ReactNode }
 
 /** `children` goes under the dates. */
-export function AboutFields({ about, set, offered, kind, queries, children }: Props) {
+export function AboutFields({ about, set, offered, kind, queries, left, children }: Props) {
   const { measures, range, compare, country: place, device } = about
   const keeps = about.only.filter((o) => queries || o.on === 'page')
   const setOnly = (only: About['only']) => set({ only })
@@ -60,6 +61,7 @@ export function AboutFields({ about, set, offered, kind, queries, children }: Pr
           <Pick label="Country" value={place} set={(c) => set({ country: c })} options={[['', 'All countries'], ...(!place || offered.countries.some(([c]) => c === place) ? [] : [[place, 'Unknown'] as [string, string]]), ...offered.countries.map(([code, short]): [string, string] => [code, country(short)])]} />
           {kind.devices && <Pick label="Device" value={device} set={(d) => set({ device: d as About['device'] })} options={[['', 'All devices'], ...DEVICES]} />}
         </div>
+        {left && <Notice tone="over">Not every filter on your screen can be kept here, so this shows more than you saw. Left out: {left}.</Notice>}
         {keeps.map((o, n) => {
           const put = (next: Partial<typeof o>) => setOnly(keeps.map((x, i) => (i === n ? { ...x, ...next } : x)))
           return (

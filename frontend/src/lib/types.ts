@@ -275,7 +275,7 @@ export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'facts_ignored' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
 
 /** An earlier version of a draft (decision 0128). */
-export type VersionLabel = { what: 'named' | 'imported' | 'done' | 'before_docs' | 'before_api' | 'before_restore' | 'unsaved'; name?: string; by: string; link: boolean; at: string }
+export type VersionLabel = { what: 'named' | 'imported' | 'done' | 'before_docs' | 'before_api' | 'before_restore' | 'unsaved' | 'sent'; name?: string; by: string; link: boolean; at: string }
 /** Who last saved the text, and how. `by` is blank for a draft from before history was kept. */
 export type SavedBy = { at: string; by: string; link: boolean; via: 'app' | 'link' | 'docs' | 'api' | ''; words: number; score: number | null }
 export type VersionRow = SavedBy & { id: string; labels: VersionLabel[] }
@@ -691,6 +691,8 @@ export type Performance = {
     counted: string
     /** Google gives this split apart, and it isn't in. */
     absent: boolean
+    /** A filter needs queries by name, and Google names only some. */
+    rare_left_out: boolean
   } | null
 }
 export type PerformanceRow = {
@@ -721,3 +723,23 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+/** What kind of change is marked on a chart (decision 0170). */
+export type MarkKind = 'note' | 'send'
+export type NamedPage = { id: string | null; title: string; address: string }
+export type Mark = {
+  kind: MarkKind
+  id: string
+  /** Days as Google counts them. Without an end it is still going on. */
+  start: string
+  end: string | null
+  title: string
+  whole_site: boolean
+  pages: NamedPage[]
+  at: string | null
+  by: string
+  brief: string | null
+  revision: number | null
+  score: number | null
+}
+export type MarkList = { marks: Mark[] }
+export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }

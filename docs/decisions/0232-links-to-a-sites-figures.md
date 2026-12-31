@@ -23,6 +23,7 @@ if the link lets them, and then any dates. They can't widen anything else.
 - Why Google's figures can't be read is for the people here. A visitor is told to try later.
 - The link's own name, such as "For Kim", is never sent.
 - A link to dates with no figures says so. It never shows other dates in their place, unless visitors can choose dates: then it opens on the dates there are, and says which.
+- The screen's richer filters (decision 0160) can't go in a link yet. The form names each one it leaves out, because it could be there to keep something out of sight. Filters joined by "or" are all left out, never treated as if every one had to hold.
 - The text of a "without" filter isn't sent. What was left out is often a name to keep quiet, so the page says only that some queries or URLs are left out.
 - A "without" filter also looks for the text with its accents written each other way, as addresses come encoded.
 - The newest days, which Google may still change, are left out of a link with a filter, as Google gives them only for the whole site, and of a link to fixed dates.

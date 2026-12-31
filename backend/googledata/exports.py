@@ -8,6 +8,7 @@ from typing import Any
 from django.utils import timezone
 
 from accounts.models import Workspace
+from filters import tree
 from sharing.tables import Column, day, span
 from sites.models import Site
 
@@ -22,30 +23,19 @@ FIGURES = [
     Column("CTR", "percent"),
     Column("Position", "decimal"),
 ]
-_NAMES = {
-    "name": "Name",
-    "title": "Title",
-    "address": "URL",
-    "keyword": "Target keyword",
-    "keyword_position": "Keyword position",
-    "step": "Next step",
-    "score": "Content score",
-    "score_state": "Scoring",
-    "clicks": "Clicks",
-    "clicks_change": "Change in clicks",
-    "impressions": "Impressions",
-    "impressions_change": "Change in impressions",
-    "ctr": "CTR %",
-    "position": "Position",
-    "position_change": "Change in position",
-    "queries": "Queries",
-}
 _OPERATORS = {
     "contains": "contains",
-    "not_contains": "doesn’t contain",
+    "starts_with": "starts with",
+    "ends_with": "ends with",
+    "matches": "matches",
     "is": "is",
-    "at_least": "at least",
-    "at_most": "at most",
+    "in": "is",
+    "not_contains": "doesn’t contain",
+    "not_starts_with": "doesn’t start with",
+    "not_ends_with": "doesn’t end with",
+    "not_matches": "doesn’t match",
+    "is_not": "isn’t",
+    "not_in": "isn’t",
 }
 _CHOICES = {
     "optimise": "Optimize",
@@ -54,6 +44,14 @@ _CHOICES = {
     "old": "Old keyword",
     "current": "Up to date",
 }
+_KINDS = {
+    "question": "Question",
+    "buying": "Buying words",
+    "comparison": "Comparison",
+    "near_me": "Near me",
+}
+# A pasted list can be thousands of lines long.
+_NAMED_MOST = 10
 BY_PROPERTY = "Counted by property, as Search Console’s own chart does it."
 BY_PAGE = (
     "Counted by page: two of the site’s pages in one result are two impressions, so there are more than "
@@ -112,18 +110,40 @@ def search_facts(source: Source, country: str, device: str) -> list[tuple[str, s
     ]
 
 
-def filters(chosen: Iterable[Any], name: str = "Name") -> str:
-    """The filters on a list, as its screen words them."""
-    return ", ".join(_filter(f, name) for f in chosen)
-
-
-def _filter(f: Any, name: str) -> str:
-    on = name if f.on == "name" else _NAMES[f.on]
-    if f.operator == "between":
-        return f"{on} {f.value} to {f.to}"
-    return (
-        f"{on} {_OPERATORS[f.operator]} {_CHOICES.get(f.value, f.value) if f.operator == 'is' else f.value}"
+def filters(group: tree.Group) -> str:
+    """The filters on a list, in words."""
+    joined = " and " if group.join == "all" else " or "
+    return joined.join(
+        f"({filters(item)})" if isinstance(item, tree.Group) else _filter(item) for item in group.items
     )
+
+
+def _filter(part: tree.Part) -> str:
+    kind, name = tree.FIELDS[part.on]
+    if kind == tree.NUMBER:
+        # Kept as a part of one, and written in percent.
+        scale, sign = (100, "%") if part.on == "ctr" else (1, "")
+        low, high = (
+            None if v is None else f"{round(v * scale, 8):.15g}{sign}" for v in (part.low, part.high)
+        )
+        if low is not None and high is not None:
+            return f"{name} {low} to {high}"
+        return f"{name} at most {high}" if low is None else f"{name} at least {low}"
+    if len(part.values) > _NAMED_MOST:
+        said = f"any of {len(part.values):,} listed"
+    else:
+        said = " or ".join(_choice(part.on, value) for value in part.values)
+    return f"{name} {_OPERATORS[part.operator]} {said}"
+
+
+def _choice(on: str, value: str) -> str:
+    if on == "country":
+        return two_letters(value) or value
+    if on == "device":
+        return value.capitalize()
+    if on == "query_is":
+        return _KINDS.get(value, value)
+    return _CHOICES.get(value, value) if tree.FIELDS[on][0] == tree.CHOICE else value
 
 
 def left_out(search: dict | None, listed: dict | None = None) -> list[str]:

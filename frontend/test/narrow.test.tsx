@@ -113,10 +113,10 @@ describe('narrow-window layout', () => {
     ]).mockResolvedValueOnce([])
     const host = await mount(<MemoryRouter><SharedLinks /></MemoryRouter>)
     const wrapper = host.querySelector('[role="region"][aria-label="Shared links"] > div')
-    expect(wrapper?.className).toContain('min-w-[1202px]')
+    expect(wrapper?.className).toContain('min-w-[1100px]')
     const links = [...host.querySelectorAll('a')]
     expect(links.map((a) => a.textContent)).toEqual(['How to clean gutters', 'How to clean windows'])
-    for (const a of links) expect(a.className).toContain('min-w-[200px]')
+    for (const a of links) expect(a.className).toContain('min-w-[160px]')
   })
 
   it('wraps autosave failure status below the header row at phone widths so actions stay reachable', async () => {

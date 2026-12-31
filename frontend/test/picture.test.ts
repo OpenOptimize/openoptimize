@@ -37,6 +37,13 @@ describe('a picture of a chart', () => {
     const uneven = searchPicture(subject, { ...figures, measures: ['clicks', 'position'] }, true)
     expect(uneven.figures.map((f) => f.change?.better)).toEqual([null, true])
   })
+  it('leaves words typed into a filter out once the site is hidden', () => {
+    const filtered = searchPicture({ ...subject, about: ['Query contains café example'], hiddenAbout: ['Filtered'] }, { ...figures, measures: ['clicks'] }, false)
+    expect(spoken('Clicks', filtered, LOOK)).toContain('café example')
+    const hidden = spoken('Clicks', filtered, { ...LOOK, hide: true })
+    expect(hidden).toContain('Filtered')
+    expect(hidden.toLowerCase()).not.toContain('example')
+  })
   it('names nothing about the site once it is hidden', () => {
     const look = { ...LOOK, hide: true }
     const title = titleFor(picture, true)

@@ -32,6 +32,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from changes import api as changes_api
 from config.middleware import addon_origin_allowed
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
@@ -426,7 +427,8 @@ class VersionFullOut(VersionOut):
 
 
 class VersionNameIn(Schema):
-    name: str = Field(max_length=80)
+    # Postgres refuses a NUL in text.
+    name: str = Field(max_length=80, pattern=r"^[^\x00]*$")
 
 
 class NameDraftIn(VersionNameIn):
@@ -2648,4 +2650,5 @@ api.add_router("", sharing_reports.router)
 api.add_router("", sharing_brand.router)
 api.add_router("", sharing_api.stopping)
 api.add_router("/view", sharing_api.visitors)
+api.add_router("", changes_api.router)
 api.add_router("/publishing", publishing_api.router)

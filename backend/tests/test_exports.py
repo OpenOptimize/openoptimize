@@ -10,6 +10,7 @@ from xml.etree import ElementTree
 import pytest
 
 from accounts.models import Workspace
+from filters import tree
 from googledata import exports, ideas
 from googledata.models import Property, SearchDay, SearchPart
 from sharing import tables
@@ -152,8 +153,28 @@ def test_a_file_says_what_was_asked_and_what_is_missing(owner, site):  # noqa: F
     for said in ("Dates,", "Compared with,", "Country,AU", "Search,gutter", "Filters,Clicks at least 1"):
         assert said in about
     assert "Google leaves rare searches out" in about
-    # Dates are all listed, whatever the other tables are narrowed to.
-    assert "Filters," not in "\n".join(lines(owner, site, "performance.csv", by="dates", filters=limit))
+    # As on the screen, the dates follow the filters too.
+    assert "Filters,Clicks at least 1" in lines(owner, site, "performance.csv", by="dates", filters=limit)
+
+
+def test_filters_are_said_in_words():
+    pasted = {"on": "query", "operator": "in", "values": [f"gutter {n}" for n in range(1200)]}
+    mobile = {"on": "device", "operator": "is", "value": "mobile"}
+    near = {"on": "query_is", "operator": "is_not", "value": "near_me"}
+    fell = {"on": "clicks_change", "operator": "at_most", "value": "-1"}
+    named = {"on": "name", "operator": "contains", "value": "gutter"}
+    rate = {"on": "ctr", "operator": "between", "value": "1.1", "to": "7"}
+    said = [
+        ([named, rate], "Query contains gutter and CTR 1.1% to 7%"),
+        (
+            {"any": [mobile, {"all": [near, fell]}]},
+            "Device is Mobile or (Kind of query isn’t Near me and Change in clicks at most -1)",
+        ),
+        ([pasted], "Query is any of 1,200 listed"),
+        ([], ""),
+    ]
+    for asked, words in said:
+        assert exports.filters(tree.read(json.dumps(asked), tree.CONSOLE, name="query")) == words
 
 
 @pytest.mark.django_db(transaction=True)

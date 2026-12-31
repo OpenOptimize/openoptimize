@@ -11,6 +11,7 @@ import { SearchPicture } from './ChartPicture'
 import { ExportMenu } from './ExportMenu'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
+import { Marked, MarksBar } from './Marks'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
@@ -59,8 +60,8 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
           {search && !has && search.period && <p className="text-muted-foreground">Google hasn’t shown this page on these dates.</p>}
           {has && data && fresh && (
             <>
-              <div className="space-y-4">
-                <Legend period={search!.period!} before={search!.before} />
+              <Marked site={site} days={search!.period} page={row}><div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1"><Legend period={search!.period!} before={search!.before} /><MarksBar className="-mx-2" /></div>
                 {(['clicks', 'impressions'] as Measure[]).map((m) => (
                   <section key={m} aria-label={MEASURES[m]}>
                     <div className="mb-1 flex items-center gap-2">
@@ -77,7 +78,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                     <LineChart points={data.points} of={m} height={84} />
                   </section>
                 ))}
-              </div>
+              </div></Marked>
               {named && <section>
                 <div className="mb-1 flex items-center gap-2">
                   <h3 className="flex-1 font-medium">Queries</h3>

@@ -18,7 +18,7 @@ the page was closed. Keeping every save would be hundreds of copies a day of nea
 - **It is worked out in Python.** It only decides yes or no. It counts no terms, gives no score, and none of its counts is shown. In the scorer it would be skipped for a brief with
   no data yet, and a scorer that failed or was slow would decide whether writing is kept. If the comparison itself fails, the version is kept and the save goes on.
 - **A version that can't be stored stops the save.** The browser still has the typing and tries again.
-- **Some moments are kept and labelled:** an imported page and a draft marked done, as they are, and the draft before the add-on or the API takes over from
+- **Some moments are kept and labeled:** an imported page and a draft marked done, as they are, and the draft before the add-on or the API takes over from
   another route. After that the add-on and the API follow the same rules as anyone, so an agent adding thirty links doesn't make thirty copies.
 - **A draft the same as the last version is not kept again.** That version records the later revision and takes the label.
 - **A version holds all that a restore would put back:** the text, SEO title and description, slug, excerpt, featured image, social sharing, and the facts marked covered or

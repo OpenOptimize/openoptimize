@@ -19,6 +19,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
+from alerts.models import Alert, SiteCheck
 from briefs.models import (
     Brief,
     BriefTag,
@@ -32,6 +33,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
+from changes.models import Note, NotePage
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -56,6 +58,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -95,6 +98,9 @@ LOCK_ORDER = (
     SiteReport,
     KeywordBrief,
     PageLink,
+    LinkCheck,
+    Note,
+    NotePage,
     PublishConnection,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
@@ -110,6 +116,8 @@ LOCK_ORDER = (
     Publication,
     PublishAttempt,
     PublishedMedia,
+    SiteCheck,
+    Alert,
     Webhook,
     WebhookDelivery,
 )
@@ -155,6 +163,10 @@ ORDER = (
     LinkEmail,
     SiteLink,
     SiteReport,
+    NotePage,
+    Note,
+    Alert,
+    SiteCheck,
     SitePage,
     PageKeyword,
     DismissedPage,
@@ -162,6 +174,7 @@ ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    LinkCheck,
     PageUrl,
     Page,
     SiteSource,

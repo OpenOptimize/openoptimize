@@ -315,6 +315,7 @@ class DraftVersion(WorkspaceOwned):
         BEFORE_RESTORE = "before_restore"
         NAMED = "named"
         UNSAVED = "unsaved"
+        SENT = "sent"
 
     brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="+")
     created = models.DateTimeField()

@@ -9,7 +9,7 @@ A link shows some of one site's figures to anyone who has it, with no account. O
 
 ![What someone with a link sees: the site's name and dates, four totals, a chart, and a list of queries that can be searched and sorted.](./images/shared-figures.webp)
 
-1. On **Overview** or **Search Console**, select **Share**, then **Send a link**. The link starts with the dates, country and device on screen, and with your "contains" and "doesn't contain" filters on queries and URLs. Your search text and other filters don't carry over.
+1. On **Overview** or **Search Console**, select **Share**, then **Send a link**. The link starts with the dates, country and device on screen, and with your "contains" and "doesn't contain" filters on queries and URLs. Other filters can't go in a link yet, nor can filters joined by "or". The form lists any it left out, as the link then shows more than your screen. Your search text doesn't carry over.
 2. Say who it is for. Only your team sees that.
 3. Choose what to show, which figures, and the dates.
 4. Under **Limit to**, keep the link to one country or device, or to queries or URLs that contain something. For example, leave out your brand name, or show only `/blog/`. People see the text you limit it to. For what you leave out, they see only that something is.
@@ -90,7 +90,7 @@ or one query.
 | Wide | Documents and emails | 2000 × 840 |
 
 - **Hide the site** leaves out the site's name and icon. In a picture of one page or one query it replaces the title too, because that can
-  name the site. A title you write yourself stays as you wrote it.
+  name the site. Filters show as "Filtered", apart from those by country and device. A title you write yourself stays as you wrote it.
 - **Made with OpenOptimize** is a small mark in the corner. Turn it off if you don't want it.
 
 Your choices are kept in this browser for next time. The picture is made in your browser, and nothing is sent anywhere.

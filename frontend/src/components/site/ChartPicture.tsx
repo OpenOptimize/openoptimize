@@ -6,7 +6,7 @@ import { useIcon } from '@/components/SiteIcon'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { download as save } from '@/lib/export'
-import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, toPng, type Look, type Picture, type PictureLine, type Tone } from '@/lib/picture'
+import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, aboutFor, toPng, type Look, type Picture, type PictureLine, type Tone } from '@/lib/picture'
 import { MEASURES, missingSaid, moved, shown, valueOf, type Measure } from '@/lib/sites'
 import type { ChartPoint, DayRange, Numbers, SiteSearch } from '@/lib/types'
 import { Uneven } from './bits'
@@ -111,7 +111,7 @@ function Maker({ picture }: { picture: Picture }) {
   const wanted = JSON.stringify([look, title, src])
   useEffect(() => {
     let current = true
-    void prepare([title, picture.site.name, ...picture.about].join(' '), look.hide ? undefined : src).then((icon) => {
+    void prepare([title, picture.site.name, ...aboutFor(picture, look.hide)].join(' '), look.hide ? undefined : src).then((icon) => {
       if (!current || !canvas.current) return
       draw(canvas.current, picture, title, look, icon)
       setDrawn(wanted)

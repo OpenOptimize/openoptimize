@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from typing import Literal
 from uuid import UUID
@@ -13,11 +14,12 @@ from django.http import HttpRequest, HttpResponse
 from ninja import Query, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from pydantic import TypeAdapter, ValidationError
 
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
+from filters import tree
+from filters.sql import Compiler, Split, split
 from sharing import tables
 from sharing.tables import Column
 from sites import scoring
@@ -45,7 +47,6 @@ from .sites_api import GONE
 router = Router(auth=django_auth)
 
 NONE_YET = "There are no Search Console figures for this site yet."
-UNREADABLE = "Those filters can't be read. Clear them and try again."
 HEADS = {
     "queries": "Query",
     "pages": "Page",
@@ -70,15 +71,8 @@ class PerformanceIn(Schema):
     # As Search Console writes it, in three letters.
     country: str = ""
     device: Literal["", "desktop", "mobile", "tablet"] = ""
-
-
-class PartIn(Schema):
-    """One filter on the table: on what a row is called, or on a figure."""
-
-    on: Literal["name", "clicks", "clicks_change", "impressions", "impressions_change", "ctr", "position"]
-    operator: Literal["contains", "not_contains", "at_least", "at_most", "between"]
-    value: str
-    to: str = ""
+    # As `filters.tree` reads them.
+    filters: str = "[]"
 
 
 class TableIn(PerformanceIn):
@@ -86,8 +80,6 @@ class TableIn(PerformanceIn):
     q: str = ""
     band: Literal["", "3", "10", "20", "more"] = ""
     show: Literal["", "growing", "declining"] = ""
-    # A list of `PartIn`, as JSON.
-    filters: str = "[]"
     sort: Literal["", "name", "clicks", "impressions", "ctr", "position"] = ""
     direction: Literal["", "asc", "desc"] = ""
 
@@ -111,6 +103,8 @@ class ChartOut(Schema):
     counted: str
     # This split isn't in yet, or Google has none.
     absent: bool
+    # A filter needs a split Google leaves rare searches out of, so these are less than the whole.
+    rare_left_out: bool
 
 
 class PerformanceOut(Schema):
@@ -166,7 +160,7 @@ def _answering() -> Iterator[None]:
     try:
         with query.answering():
             yield
-    except query.Refused as e:
+    except (query.Refused, tree.Refused) as e:
         raise HttpError(400, str(e)) from None
 
 
@@ -189,62 +183,68 @@ def _dates(
     return stand, sitepages.dates(min(first, stand.last), stand.last, given.range, given.compare)
 
 
-def _asked(source: Source, dates: sitepages.Dates, given: PerformanceIn) -> performance.Asked:
+def _filters(given: PerformanceIn, asked: performance.Asked, by: str = "") -> Split:
+    return split(_chosen(given, asked.even, by))
+
+
+def _chosen(given: PerformanceIn, even: bool, by: str = "") -> tree.Group:
+    # What a row is called, as filters on the table were once written.
+    name = {"queries": "query", "pages": "address"}.get(by, "")
+    group = tree.read(given.filters, tree.CONSOLE, name=name)
+    # One by a change is kept for when there is a fair one again. Before they are split, or what it is
+    # joined to would still be held for one on a figure.
+    return group if even else tree.without_changes(group)
+
+
+def _asked(
+    workspace: Workspace, site_id: UUID, source: Source, dates: sitepages.Dates, given: PerformanceIn, by=""
+) -> performance.Asked:
     # A device chosen for one kind of search is no use for one without.
     device = given.device if "devices" in performance.lists(source) else ""
-    to_the_last = dates.periods[0][1] == dates.last
-    return performance.Asked(source, dates.periods, given.country.lower(), device, to_the_last)
+    asked = performance.Asked(
+        source,
+        dates.periods,
+        given.country.lower(),
+        device,
+        to_the_last=dates.periods[0][1] == dates.last,
+    )
+    return replace(asked, narrow=Compiler(workspace, site_id).counted(_filters(given, asked, by).rows))
 
 
-def _needed(workspace: Workspace, site_id: UUID, given: PerformanceIn) -> tuple[performance.Asked, date]:
+def _needed(
+    workspace: Workspace, site_id: UUID, given: PerformanceIn, by=""
+) -> tuple[performance.Asked, date]:
     stand, dates = _dates(workspace, site_id, given, given.type)
     if dates is None or stand.last is None:
         raise HttpError(400, NONE_YET)
-    return _asked(given.type, dates, given), stand.last
+    return _asked(workspace, site_id, given.type, dates, given, by), stand.last
 
 
-def _parts(said: str) -> list[PartIn]:
-    try:
-        return TypeAdapter(list[PartIn]).validate_json(said)
-    except ValidationError:
-        raise HttpError(400, UNREADABLE) from None
-
-
-def _listed(given: TableIn) -> performance.Listed:
-    words, limits = [], []
-    for part in _parts(given.filters):
-        if part.on == "name":
-            if part.operator not in ("contains", "not_contains") or given.by not in ("queries", "pages"):
-                raise HttpError(400, UNREADABLE)
-            words.append(query.Filter(performance.LISTS[given.by], part.operator, [part.value]))
-        else:
-            limits.append(_limit(part))
+def _listed(
+    workspace: Workspace, site_id: UUID, asked: performance.Asked, given: TableIn
+) -> performance.Listed:
+    figures = _filters(given, asked, given.by).listed
+    narrow = Compiler(workspace, site_id).listed(figures, performance.LISTS.get(given.by))
     return performance.Listed(
         by=given.by,
         search=given.q,
         band=given.band if given.by == "queries" else "",
         show=given.show,
-        filters=words,
-        limits=limits,
+        narrow=narrow,
+        passes=lambda now, before: tree.holds(
+            figures, lambda part: part.holds(_figure(part.on, now, before))
+        ),
         sort=given.sort,
         descending={"asc": False, "desc": True}.get(given.direction),
     )
 
 
-def _limit(part: PartIn) -> query.Limit:
-    # A CTR is written in percent, and kept as a part of one.
-    scale = 100 if part.on == "ctr" else 1
-    try:
-        low, high = float(part.value) / scale, float(part.to or "0") / scale
-    except ValueError:
-        raise HttpError(400, UNREADABLE) from None
-    if part.operator == "at_least":
-        return query.Limit(part.on, at_least=low)
-    if part.operator == "at_most":
-        return query.Limit(part.on, at_most=low)
-    if part.operator == "between":
-        return query.Limit(part.on, at_least=low, at_most=high)
-    raise HttpError(400, UNREADABLE)
+def _figure(name: str, now: dict, before: dict | None) -> float | None:
+    if not name.endswith("_change"):
+        return now[name]
+    metric = name.removesuffix("_change")
+    was = (before or {}).get(metric)
+    return None if was is None or now[metric] is None else now[metric] - was
 
 
 def _shown_search(
@@ -280,7 +280,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
         chart = None
         countries: list[str] = []
         if dates is not None:
-            asked = _asked(source, dates, given)
+            asked = _asked(workspace, site_id, source, dates, given)
             chart = performance.chart(workspace, site_id, asked)
             countries = performance.countries(workspace, site_id, asked)
             if asked.country and asked.country not in countries:
@@ -307,12 +307,12 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
 @router.get("/sites/{site_id}/performance/table", response=TableOut)
 def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: int = 1):
     """What the chart is made up of, split one way."""
-    listed = _listed(given)
     with _answering():
         workspace = _site(request, site_id)
-        asked, last = _needed(workspace, site_id, given)
+        asked, last = _needed(workspace, site_id, given, given.by)
         if given.by not in performance.lists(asked.source):
             raise HttpError(400, "Google doesn't split this kind of search that way.")
+        listed = _listed(workspace, site_id, asked, given)
         page = max(page, 1)
         found = performance.table(workspace, site_id, asked, listed, PAGE_SIZE, (page - 1) * PAGE_SIZE)
         pages = max(1, -(-found["total"] // PAGE_SIZE))
@@ -386,12 +386,12 @@ def export_table_to_excel(request: HttpRequest, site_id: UUID, given: Query[Tabl
 
 
 def _export_table(request: HttpRequest, site_id: UUID, given: TableIn, as_: tables.Format) -> HttpResponse:
-    listed = _listed(given)
     with _answering():
         workspace = _site(request, site_id)
-        asked, _last = _needed(workspace, site_id, given)
+        asked, _last = _needed(workspace, site_id, given, given.by)
         if given.by not in performance.lists(asked.source):
             raise HttpError(400, "Google doesn't split this kind of search that way.")
+        listed = _listed(workspace, site_id, asked, given)
         found = performance.table(workspace, site_id, asked, listed, performance.EVERY, 0)
         stand, dates = _dates(workspace, site_id, given, asked.source)
         chart = performance.chart(workspace, site_id, asked)
@@ -426,16 +426,14 @@ def _export_table(request: HttpRequest, site_id: UUID, given: TableIn, as_: tabl
 
 
 def _narrowed_by(given: TableIn, even: bool) -> list[tuple[str, str]]:
-    """Only what the table went by: dates are all listed, and a change needs fair dates."""
-    if given.by == "dates":
-        return []
+    """Only what the table went by: dates are never searched or kept to growing ones, and a change needs
+    fair dates."""
     named = given.by in ("queries", "pages")
-    parts = [part for part in _parts(given.filters) if even or not part.on.endswith("_change")]
     return [
         ("Search", given.q.strip() if named else ""),
         ("Position", BANDED.get(given.band, "") if given.by == "queries" else ""),
-        ("Shown", given.show.capitalize() if even else ""),
-        ("Filters", exports.filters(parts, HEADS[given.by])),
+        ("Shown", given.show.capitalize() if even and given.by != "dates" else ""),
+        ("Filters", exports.filters(_chosen(given, even, given.by))),
     ]
 
 
