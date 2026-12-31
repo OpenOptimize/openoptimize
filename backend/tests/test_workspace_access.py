@@ -37,7 +37,7 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from changes.models import Note
+from changes.models import Note, PageVersion
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -221,6 +221,28 @@ def _ids(place) -> dict:
     note = Note.objects.create(
         workspace=a, site=site, about="site", start=now.date(), end=now.date(), text="A note"
     )
+    # What the page said, and then something else.
+    week_ago = now - timedelta(days=7)
+    PageVersion.objects.create(
+        workspace=a,
+        page=page,
+        site=site,
+        address=page.address,
+        title="Before",
+        found=week_ago,
+        seen=week_ago,
+    )
+    change = PageVersion.objects.create(
+        workspace=a,
+        page=page,
+        site=site,
+        address=page.address,
+        title="After",
+        found=now,
+        seen=now,
+        since=week_ago,
+        changed=["title"],
+    )
     version = DraftVersion.objects.create(
         workspace=a,
         brief=brief,
@@ -237,6 +259,7 @@ def _ids(place) -> dict:
         "version_id": version.id,
         "attempt_id": attempt.id,
         "note_id": note.id,
+        "change_id": change.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
@@ -279,6 +302,7 @@ def _unchanged(place, ids) -> None:
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
+    assert PageVersion.objects.count() == 2
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
     assert not Budget.objects.exists()
