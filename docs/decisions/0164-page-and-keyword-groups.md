@@ -21,12 +21,15 @@ can't be named, compared with the others or followed as pages come and go.
   address it has had. Pages, Opportunities and Search Console all ask the same code, and a test holds the group's own figures to theirs.
 - **A tag is a brief's tag.** A page has the tags of the briefs that are for it. Searches have no such link, so keyword groups have no tags.
 - **A group that is gone is an error and not an empty answer.** "In none" and "in all" would both be wrong. A tag a rule uses can be deleted too. Then that
-  one group says so, and the others still show.
+  one group says so, and the others still show. A filter that uses it names it. A pattern Postgres can't read isn't saved.
 - **A priority is a mark on a group.** Priorities come first in the list, and the filters **Priority pages** and **Priority searches** find every one of a kind
   at once, including those marked later.
 - **Figures follow the rules every list has.** Pages are counted by page and once each. Clicks, impressions and positions are added up first and shares worked
   out after, so a page in two groups counts in each. Groups overlap, so there is no total of them. A keyword group has only searches Google names
   ([0163](0163-hidden-searches.md)), and the screen says so. Nothing is compared when a day of either period is missing.
+- **A page group's count is of pages in the site's list, and its figures are of every address Google has.** So the figures are the same as Search Console's
+  with that filter, and can be more than Pages adds up to. A keyword group counts only searches that led to or showed an address of the site, as a property
+  can hold other sites too.
 - **Page groups can be seen by everyone who sees the site's pages, and changed by those who can change them.** Keyword groups, and figures of any
   group, are for owners and admins, like all Search Console figures. For anyone else a filter on searches finds nothing, as before.
 - **All groups of a kind are added up from one question to the database.** With 1.7 million rows and 100,000 searches, twenty page groups took about

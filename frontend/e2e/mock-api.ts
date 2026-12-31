@@ -877,7 +877,7 @@ export class MockApi {
       if (id === 'preview') return json(this.groupPreview)
       if (id === 'figures') {
         this.groupsAsked.push(Object.fromEntries(url.searchParams))
-        return json(this.groupFigures[url.searchParams.get('kind') as 'page' | 'query'] ?? { rows: [], search: null, missing: 0 })
+        return json(this.groupFigures[url.searchParams.get('kind') as 'page' | 'query'] ?? { rows: [], search: null, missing: 0, missing_before: 0 })
       }
       if (method === 'GET' && !id) return json({ groups: this.siteGroups, tags: this.groupTags })
       if (method === 'POST') {

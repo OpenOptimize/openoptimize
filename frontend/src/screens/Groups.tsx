@@ -38,7 +38,7 @@ function Lists({ site }: { site: Site }) {
   const [editing, setEditing] = useState<Draft | null>(null)
   const [problem, setProblem] = useState('')
   const [suggesting, setSuggesting] = useState(false)
-  const [made, setMade] = useState(0)
+  const [edits, setEdits] = useState(0)
   const dates: Record<string, string> = {}
   for (const key of ['range', 'compare']) if (get(key)) dates[key] = get(key)
   const asked = new URLSearchParams({ ...dates, kind }).toString()
@@ -92,9 +92,9 @@ function Lists({ site }: { site: Site }) {
       {row.problem && <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[12.5px] text-over">{row.problem.replace(/ Remove the filter that uses it\.$/, '')}{row.can_change && <button className="btn" onClick={() => void edit(row.id)}>Edit</button>}</span>}
     </>
   )
-  const sorter = (key: Sort, label: string, right = false) => (
+  const sorter = (key: Sort, label: string, right = false, title?: string) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
-      <button className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : first(key) })}>
+      <button title={title} className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : first(key) })}>
         {label}{sort === key && (direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
       </button>
     </th>
@@ -125,8 +125,9 @@ function Lists({ site }: { site: Site }) {
             )}
             {figures && rows.length > 0 && (rising > 0 || falling > 0) && evenly(search) && <p className="tabular-nums text-muted-foreground">{count(rising)} rising and {count(falling)} falling by clicks.</p>}
             {figures && !page && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">Only searches Google names are counted.</p>}
+            {data && figures && rows.length > 0 && data.missing === 0 && data.missing_before > 0 && <p className="text-[12.5px] text-muted-foreground">Not compared, because {plural(data.missing_before, 'day')} of the dates before {data.missing_before === 1 ? 'is' : 'are'} missing.</p>}
             {data && data.missing > 0 && figures && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'is' : 'are'} missing.</p>}
-            {suggesting && makes && all.length > 0 && <GroupSuggestions site={site} kind={kind} made={made} look={setEditing} />}
+            {suggesting && makes && all.length > 0 && <GroupSuggestions site={site} kind={kind} made={edits} look={setEditing} />}
           </div>
           {!names.data ? (
             wrong ? <Blank title="This didn’t load"><p className="text-muted-foreground">{wrong.message}</p><button className="btn" onClick={() => { void names.reload(); void reload() }}>Try again</button></Blank>
@@ -137,7 +138,7 @@ function Lists({ site }: { site: Site }) {
               <p className="max-w-[420px] text-muted-foreground">{page ? 'Follow a folder, a tag or any set of pages together.' : 'Follow searches about the same thing together.'}</p>
               {makes && <button className={primary} onClick={() => setEditing(blank(kind))}><Plus className="size-3.5" />New group</button>}
             </Blank>
-            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions site={site} kind={kind} made={made} look={setEditing} /></div>}
+            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions site={site} kind={kind} made={edits} look={setEditing} /></div>}
             </>
           ) : (
             <div className={fresh && data?.kind === kind ? '' : 'opacity-60'} aria-busy={!fresh}>
@@ -165,7 +166,7 @@ function Lists({ site }: { site: Site }) {
                   <table className="w-full table-fixed text-left" style={{ minWidth: 330 + columns.reduce((n, [, width]) => n + width, 0) }}>
                     <colgroup><col /><col style={{ width: 96 }} />{columns.map(([m, width]) => <col key={m} style={{ width }} />)}</colgroup>
                     <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
-                      <tr>{sorter('name', 'Group')}{sorter('count', total, true)}{columns.map(([m]) => sorter(m, MEASURES[m], true))}</tr>
+                      <tr>{sorter('name', 'Group')}{sorter('count', total, true, page && figures ? 'Those listed under Pages. Figures also count addresses Google has that aren’t listed there.' : undefined)}{columns.map(([m]) => sorter(m, MEASURES[m], true))}</tr>
                     </thead>
                     <tbody>
                       {rows.map((row) => (
@@ -182,9 +183,9 @@ function Lists({ site }: { site: Site }) {
             </div>
           )}
         </div>
-        {open && <GroupPanel key={open.id} site={site} group={open} search={search} dates={dates} over={over} onEdit={() => void edit(open.id)} close={close} />}
+        {open && <GroupPanel key={open.id} site={site} group={open} search={search} dates={dates} over={over} round={JSON.stringify([edits, open.count, open.now, open.before])} compared={!!open.before} onEdit={() => void edit(open.id)} close={close} />}
       </div>
-      {editing && names.data && <GroupDialog site={site} start={editing} given={givenBy(names.data)} close={() => setEditing(null)} saved={() => { setMade((n) => n + 1); void names.reload(); void reload() }} />}
+      {editing && names.data && <GroupDialog site={site} start={editing} given={givenBy(names.data)} close={() => setEditing(null)} saved={() => { setEdits((n) => n + 1); void names.reload(); void reload() }} />}
     </div></Uneven>
   )
 }

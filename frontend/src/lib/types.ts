@@ -651,6 +651,7 @@ export type GroupFigures = {
   rows: { id: string; count: number | null; now: Numbers | null; before: Numbers | null; problem: string }[]
   search: SiteSearch | null
   missing: number
+  missing_before: number
 }
 export type SavedFilter = { id: string; name: string; filters: string; shared: boolean; mine: boolean; can_change: boolean }
 export type PerformanceRow = {

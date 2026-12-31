@@ -8,7 +8,7 @@ contains a word, but no row of a list of queries is both in one country and out 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from django.db.models import Q, QuerySet
@@ -24,6 +24,8 @@ from .places import ascii_path, spelled
 from .tree import DIMENSIONS, FIELDS, NONE, Group, Part, Refused, parts
 
 NEVER = Q(pk__in=[])
+# An empty Q would be dropped from an "any", and take what it lets in with it.
+ALWAYS = ~NEVER
 
 
 @dataclass(frozen=True)
@@ -122,23 +124,24 @@ class Compiler:
         # A group without rules has only what was added, and not everything.
         found = self._q(rules, lambda part: self._query(part, at)) if rules else NEVER
         if row.added:
-            found |= Q((f"{at}query__lower__in", [text.lower() for text in row.added]))
+            found |= any_case(f"{at}query", row.added)
         if row.removed:
-            found &= ~Q((f"{at}query__lower__in", [text.lower() for text in row.removed]))
+            found &= ~any_case(f"{at}query", row.removed)
         return found
 
     def _query(self, part: Part, at: str = "") -> Q:
         if part.on == "query_group":
             found = NEVER
             for row in groups.named(self.workspace, self.site_id, part):
-                found |= self.in_group(row, at)
+                with groups.naming(row):
+                    found |= self.in_group(row, at)
             return _signed(part, found)
         if part.on != "branded":
             return query_q(part, at)
         if "branded" not in self._known:
             self._known["branded"] = self._branded()
         if len(set(part.values)) > 1:
-            return NEVER if part.negative else Q()
+            return NEVER if part.negative else ALWAYS
         found = among(f"{at}id", self._known["branded"])
         return found if ("yes" in part.values) != part.negative else ~found
 
@@ -193,6 +196,11 @@ class Compiler:
 def among(field: str, ids: list[int]) -> Q:
     """As one value however many there are: Postgres takes no more than 65,535."""
     return Q((f"{field}__in", RawSQL("SELECT unnest(%s::bigint[])", (ids,))))
+
+
+def any_case(field: str, texts: Sequence[str]) -> Q:
+    """Any of these, made small by Postgres on both sides: Python does it otherwise for some letters."""
+    return Q((f"{field}__lower__in", RawSQL("SELECT lower(unnest(%s::text[]))", (list(texts),))))
 
 
 def _edge(on: str, limit: float, *, up: bool) -> float:
@@ -254,7 +262,7 @@ def query_q(part: Part, at: str = "") -> Q:
 
 def text_q(part: Part, text: str) -> Q:
     if part.test in ("is", "in"):
-        return Q((f"{text}__lower__in", [value.lower() for value in part.values]))
+        return any_case(text, part.values)
     if part.test == "matches":
         return _matching(text, part.values)
     lookup = {"contains": "icontains", "starts_with": "istartswith", "ends_with": "iendswith"}[part.test]

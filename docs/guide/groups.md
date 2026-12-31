@@ -39,7 +39,9 @@ in it is rising and falling. Select any of those to open it in Search Console.
 - A page or a search can be in more than one group and counts in each. Don't add groups up.
 - A keyword group has only searches Google names. Google leaves rare ones out, so the real figures are higher. See
   [how much Google hides](search-console.md#see-how-much-google-hides).
-- If any day is missing, the group isn't compared with the dates before.
+- If any day is missing, in these dates or those before, the group isn't compared.
+- A page group shows how many of the pages under **Pages** it has. Its figures also count addresses Google has that aren't listed there, such as
+  pages you left out, so they can be higher than the list adds up to.
 
 ## Use a group as a filter
 
@@ -48,5 +50,7 @@ filter, and in saved filters.
 
 Tick **Priority** on the groups that matter most. They come first in the list, and **Priority pages** and **Priority searches** in **Filters** show
 everything in any of them.
+
+If a group can't be used, for example because a tag in its rules was deleted, filters that use it say which one it is.
 
 If you delete a group, filters that use it say so and show nothing until you remove it.

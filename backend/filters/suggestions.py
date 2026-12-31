@@ -15,8 +15,6 @@ from uuid import UUID
 from django.db.models import QuerySet, Sum
 
 from googledata import performance, query, sitepages
-from googledata.models import SearchQuery
-from googledata.properties import of_site
 from sites.models import SitePage
 
 from . import tree
@@ -104,8 +102,8 @@ def _named(folder: str) -> str:
     return (last[:1].upper() + last[1:])[:80] or folder[:80]
 
 
-def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked) -> list[Suggestion]:
-    """Words shared by searches that lead to the same pages."""
+def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked, named: QuerySet) -> list[Suggestion]:
+    """Words shared by searches that lead to the same pages. `named` is every search of the site."""
     asked = replace(asked, periods=asked.periods[:1])
     compiler = Compiler(workspace, site_id)
     rows = BrandWords.objects.in_workspace(workspace).filter(site_id=site_id)
@@ -128,7 +126,6 @@ def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked) -> list
     out: list[Suggestion] = []
     kept: list[set[str]] = []
     taken = _taken(workspace, site_id, QUERY)
-    named = SearchQuery.objects.in_workspace(workspace).filter(property__in=of_site(workspace, site_id))
     for phrase in ranked:
         rules = [{"on": "query", "operator": "contains", "value": phrase}]
         if any(len(fits[phrase] & other) > OVERLAP * min(len(fits[phrase]), len(other)) for other in kept):

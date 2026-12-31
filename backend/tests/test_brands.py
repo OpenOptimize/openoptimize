@@ -296,3 +296,31 @@ def test_a_part_of_the_dates_is_not_compared_with_all_of_those_before(owner, fak
 )
 def test_a_list_too_long_says_so(owner, site, words, said):
     assert said in put(owner, site, words, status=400)["detail"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_figures_that_are_not_in_are_not_none(owner, site):
+    put(owner, site, ["Northwind"])
+    assert get(owner, site, "performance/brand/words", device="mobile")["branded"] is not None
+    # As in a first import, where searches by device come after the rest.
+    SearchPart.objects.filter(kind__contains="query").delete()
+    said = get(owner, site, "performance/brand/words", device="mobile")
+    assert said["branded"] is None and said["other"] is None and "aren't in" in said["why"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_google_is_not_blamed_for_an_import_that_goes_on(owner, site, monkeypatch):
+    SearchPart.objects.filter(kind__contains="brand").delete()
+    assert "enough searches" in get(owner, site, "performance/brand/google")["why"]
+    monkeypatch.setattr("googledata.performance.filling", lambda *_: True)
+    assert "aren't in" in get(owner, site, "performance/brand/google")["why"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_either_side_beside_another_filter_is_everything(owner, site):
+    put(owner, site, ["Northwind"])
+    every = {row["name"] for row in get(owner, site, "performance/table", by="queries")["rows"]}
+    both = {"on": "branded", "operator": "in", "values": ["yes", "no"]}
+    other = {"on": "query", "operator": "contains", "value": "northwind"}
+    said = get(owner, site, "performance/table", by="queries", filters=json.dumps([{"any": [both, other]}]))
+    assert len(every) > 1 and {row["name"] for row in said["rows"]} == every

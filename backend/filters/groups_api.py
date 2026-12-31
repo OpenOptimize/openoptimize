@@ -26,16 +26,18 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Tag
 from googledata import performance, query, sitepages
-from googledata.models import SearchQuery, Source
+from googledata.figures import in_scopes
+from googledata.models import QueryDay, SearchAddress, SearchQuery, Source, SourceQueryDay
 from googledata.performance_api import PerformanceIn, _answering, _asked, _dates
 from googledata.properties import of_site
 from googledata.sitepages_api import Asked as Standing
 from googledata.sitepages_api import NumbersOut, SearchOut, _search
 from sites import api as sites_api
-from sites.models import Site, SitePage
+from sites.models import Site, SitePage, SiteScope
 
 from . import groups, suggestions, tree
 from .models import NAME_MAX, SiteGroup
+from .places import matching
 from .sql import Compiler
 
 router = Router(auth=django_auth)
@@ -133,6 +135,8 @@ class AllFiguresOut(Schema):
     search: SearchOut | None = None
     # Days of these dates with a part missing. Then nothing is compared.
     missing: int = 0
+    # The same for those compared with.
+    missing_before: int = 0
 
 
 def _place(request: HttpRequest, site_id: UUID):
@@ -181,10 +185,16 @@ def _name(text: str) -> str:
 
 def _rules(kind: str, text: str) -> Any:
     try:
-        tree.read(text, tree.RULES[kind])
-        return tree.tidy(text or "[]")
+        read = tree.read(text, tree.RULES[kind])
+        tidy = tree.tidy(text or "[]")
     except tree.Refused as e:
         raise HttpError(400, str(e)) from None
+    written = [value for part in tree.parts(read) if part.test == "matches" for value in part.values]
+    if written:
+        # Only Postgres can say whether it reads one, and a group is no use when it doesn't.
+        with _answering():
+            matching([""], written)
+    return tidy
 
 
 def _lines(texts: list[str]) -> list[str]:
@@ -274,7 +284,7 @@ def preview(request: HttpRequest, site_id: UUID, payload: RulesIn):
 
 
 @router.get("/sites/{site_id}/groups/suggestions", response=list[SuggestionOut])
-def suggest(request: HttpRequest, site_id: UUID, kind: Kind):
+def suggest(request: HttpRequest, site_id: UUID, kind: Kind = "page"):
     """Groups to look at, over the newest 28 days. Saving one is up to whoever asked."""
     place = _place(request, site_id)
     _may(place, kind)
@@ -286,7 +296,7 @@ def suggest(request: HttpRequest, site_id: UUID, kind: Kind):
             found = []
         else:
             asked = performance.Asked(Source.WEB, [period])
-            found = suggestions.of_searches(place.workspace, site_id, asked)
+            found = suggestions.of_searches(place.workspace, site_id, asked, _named(place.workspace, site_id))
     return [{**vars(one), "rules": _said(one.rules)} for one in found]
 
 
@@ -329,7 +339,19 @@ def _own(workspace: Workspace, site_id: UUID):
 
 
 def _named(workspace: Workspace, site_id: UUID):
-    return SearchQuery.objects.in_workspace(workspace).filter(property__in=of_site(workspace, site_id))
+    """The searches Google named for any address of the site."""
+    properties = [p.id for p in of_site(workspace, site_id)]
+    found = SearchQuery.objects.in_workspace(workspace).filter(property__in=properties)
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    addresses = SearchAddress.objects.in_workspace(workspace).filter(property__in=properties)
+    if not addresses.exclude(in_scopes(scopes, at="")).exists():
+        return found
+    # A property can hold more than the site, and those searches are of another one.
+    here = Q()
+    for model in (QueryDay, SourceQueryDay):
+        rows = model.objects.in_workspace(workspace).filter(in_scopes(scopes), property__in=properties)
+        here |= Q(id__in=rows.values("query_id"))
+    return found.filter(here)
 
 
 def _searches(place, site_id: UUID, row: SiteGroup) -> dict:
@@ -357,13 +379,13 @@ def _texts(found):
 
 
 @router.get("/sites/{site_id}/groups/figures", response=AllFiguresOut)
-def get_figures(request: HttpRequest, site_id: UUID, kind: Kind, given: Query[PerformanceIn]):
+def get_figures(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn], kind: Kind = "page"):
     """How each group of a kind did. One that can't be worked out says why, and the rest still show."""
     place = _place(request, site_id)
     rows = list(_seen(place, site_id).filter(kind=kind).order_by("-priority", "name"))
-    if not place.allows(Action.MANAGE):
-        return {"rows": _counted(place, site_id, rows)}
     with _answering():
+        if not place.allows(Action.MANAGE):
+            return {"rows": _counted(place, site_id, rows)}
         stand, dates = _dates(place.workspace, site_id, given, given.type)
         search = _search(Standing(place.workspace, stand, dates), site_id)
         if dates is None:
@@ -383,21 +405,23 @@ class _Members:
     def __init__(self, workspace: Workspace, site_id: UUID) -> None:
         self.workspace, self.site_id = workspace, site_id
         self.compiler = Compiler(workspace, site_id)
+        self.named = _named(workspace, site_id)
         self.own = set(_own(workspace, site_id).values_list("page_id", flat=True))
 
     def said(self, row: SiteGroup) -> tuple[dict, list[int]]:
         try:
-            if row.kind == SiteGroup.Kind.PAGE:
-                found = self.compiler.places.of(row)
-                return {"id": row.id, "count": len(found.pages & self.own)}, found.addresses
-            rows = list(
-                _named(self.workspace, self.site_id)
-                .filter(self.compiler.in_group(row))
-                .values_list("id", "query")
-            )
-            return {"id": row.id, "count": len({text for _, text in rows})}, [id_ for id_, _ in rows]
-        except tree.Refused as e:
+            # Apart, so that one Postgres can't answer leaves the others theirs.
+            with query.one_of_many():
+                return self._found(row)
+        except (query.Refused, tree.Refused) as e:
             return {"id": row.id, "problem": str(e)}, []
+
+    def _found(self, row: SiteGroup) -> tuple[dict, list[int]]:
+        if row.kind == SiteGroup.Kind.PAGE:
+            found = self.compiler.places.of(row)
+            return {"id": row.id, "count": len(found.pages & self.own)}, found.addresses
+        rows = list(self.named.filter(self.compiler.in_group(row)).values_list("id", "query"))
+        return {"id": row.id, "count": len({text for _, text in rows})}, [id_ for id_, _ in rows]
 
 
 def _with_figures(place, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked: performance.Asked) -> dict:
@@ -426,8 +450,8 @@ def _with_figures(place, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked
             # Fewer days in either would look like a rise or a fall.
             one |= {"now": answer, "before": None if missing else answer["previous"]}
         out.append(one)
-    shown = sitepages.days_in(asked.periods[:1])
-    return {"rows": out, "missing": len(missing & shown)}
+    shown = len(missing & sitepages.days_in(asked.periods[:1]))
+    return {"rows": out, "missing": shown, "missing_before": len(missing) - shown}
 
 
 @router.get("/sites/{site_id}/groups/{group_id}", response=GroupOut)

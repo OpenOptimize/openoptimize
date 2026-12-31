@@ -34,6 +34,8 @@ from .tree import Group, Part
 
 router = Router(auth=django_auth)
 
+NOT_IN = "Google's figures for these searches aren't in for these dates."
+
 GONE = "Site not found"
 SHOWN = 50
 WORDS_MOST = 100
@@ -192,7 +194,10 @@ def get_split(
         def side(yes: bool) -> query.Narrow:
             return compiler.counted(Group("all", (Part("branded", "is", ("yes" if yes else "no",)),)))
 
-        return {"by": by, **_sides(workspace, site_id, asked, side)}
+        found = _sides(workspace, site_id, asked, side)
+        if _absent(found):
+            return {"by": by, "why": NOT_IN}
+        return {"by": by, **found}
 
 
 def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> dict:
@@ -214,9 +219,16 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
             return {**said, "why": "Google doesn't tell them apart for this kind of search."}
         return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
     none = not any(found[side]["now"]["impressions"] for side in ("branded", "other"))
-    if found["branded"]["absent"] or (none and found["missing"]):
+    if _absent(found) or (none and found["missing"]):
+        if performance.filling(workspace, site_id):
+            return {**said, "why": NOT_IN}
         return {**said, "why": "Google hasn't told any apart on these dates. It needs enough searches."}
     return {**said, **found}
+
+
+def _absent(found: dict) -> bool:
+    """Whether either side has no day at all, which isn't none of the searches."""
+    return any(found[side]["absent"] for side in ("branded", "other"))
 
 
 def _sides(
