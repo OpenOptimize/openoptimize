@@ -199,6 +199,7 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
     ("PUT", "/api/sites/{site_id}/google-index/automatic"): {"on": True},
+    ("PUT", "/api/sites/{site_id}/web-vitals/automatic"): {"on": True},
     ("POST", "/api/sites/{site_id}/google-index/check"): {"pages": ["0" * 32]},
     ("POST", "/api/search-console/kept/{property_id}/delete"): {
         "name": "https://example.com/",
