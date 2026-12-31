@@ -17,8 +17,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
+- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
+  kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
-  export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
+  export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
 
 ## 1.9.0
