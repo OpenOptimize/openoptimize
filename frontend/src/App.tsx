@@ -12,6 +12,7 @@ import { HowScoresWork } from './screens/HowScoresWork'
 import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
 import { Overview } from './screens/Overview'
+import { Crawlers } from '@/screens/Crawlers'
 import { SearchConsole } from './screens/SearchConsole'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
@@ -54,6 +55,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/crawlers', element: <Crawlers /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

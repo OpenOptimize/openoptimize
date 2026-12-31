@@ -4,16 +4,17 @@ import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
-import type { SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
+import type { CrawlerHistory, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
+import { History, PageCrawlers } from './CrawlerHistory'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
 
-export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimize: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
+export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onScore, type = 'web', named = true, why, crawled, close }: { crawled?: CrawlerHistory | null; site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimize: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
@@ -78,6 +79,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          {crawled === undefined ? <PageCrawlers site={site} page={row.id} search={search} /> : crawled && <History history={crawled} />}
         </div>
       </aside>
     </>

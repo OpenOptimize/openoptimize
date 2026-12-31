@@ -18,6 +18,7 @@ from ninja.security import django_auth
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
+from briefs import budget
 from googledata import keywords, query, sitepages, sitepages_api
 from googledata.sitepages_api import PAGE_SIZE, Compare, PeriodOut, Range, RowOut, SearchOut
 from sites import scoring
@@ -217,6 +218,9 @@ class OneOut(Schema):
     # The site's own page, as every other list of pages gives it, with its Search Console figures.
     row: RowOut | None
     search: SearchOut | None
+    # What optimizing it could cost at most, for the same.
+    cost: float
+    cost_paid: float
     history: HistoryOut | None
 
 
@@ -373,9 +377,15 @@ def list_missed(request: HttpRequest, site_id: UUID, given: Query[AskedIn], q: s
 
 @router.get("/sites/{site_id}/crawlers/address", response=OneOut)
 def get_address(
-    request: HttpRequest, site_id: UUID, given: Query[AskedIn], at: str = "", page: UUID | None = None
+    request: HttpRequest,
+    site_id: UUID,
+    given: Query[AskedIn],
+    at: str = "",
+    page: UUID | None = None,
+    only_history: bool = False,
 ):
-    """One address, or one of the site's pages by every address it has: who asked for it and when."""
+    """One address, or one of the site's pages by every address it has: who asked for it and when.
+    A panel that has the page's own row already asks for only the history."""
     try:
         with query.answering():
             workspace, log = _place(request, site_id)
@@ -383,9 +393,9 @@ def get_address(
             if page is None and log is not None:
                 page = figures.page_at(log, figures.bare(at))
             row = search = None
-            if page is not None:
+            if page is not None and not only_history:
                 row, search = _page_row(request, workspace, site_id, page, given)
-            if row is None and address is None:
+            if row is None and address is None and not only_history:
                 raise HttpError(404, "No crawler has asked for that address.")
             history = None
             if log is not None and (held := figures.days_held(log)):
@@ -401,7 +411,11 @@ def get_address(
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     said = row["address"] if row else f"https://{address.host}{address.path}" if address else ""
-    return {"address": said, "row": row, "search": search, "history": history}
+    return {"address": said, "row": row, "search": search, "history": history, **_costs()}
+
+
+def _costs() -> dict[str, float]:
+    return {"cost": budget.estimate_build(), "cost_paid": budget.estimate_import()}
 
 
 def _latest(log: CrawlerLog, ids: list[int]) -> list[dict[str, Any]]:

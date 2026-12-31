@@ -631,3 +631,47 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+// --- crawlers (decisions 0185 to 0187) --------------------------------------------------------
+
+export type CrawlerKind = 'search' | 'ai-answers' | 'ai-training' | 'seo' | 'preview' | 'other'
+export type CrawlerCheck = 'verified' | 'failed' | 'none'
+export type ByKind = Record<CrawlerKind, number>
+/** `now` is null when nothing came in on any of its days, which is not the same as no requests. */
+export type CrawlerPoint = DayRange & { now: ByKind | null; part: boolean }
+/** As a SiteSearch has them, so one date picker serves both. */
+export type CrawlerDates = { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; empty: string[]; period: DayRange; before: DayRange | null }
+export type CrawlerNamed = { id: string; name: string; kind: CrawlerKind }
+export type CrawlerRow = CrawlerNamed & { maker: string; about: string; now: number; before: number | null; errors: number; pages: number; last: string | null; checks: Record<CrawlerCheck, number> }
+export type CrawlerStatus = { status: number; now: number; before: number | null; pages: number }
+export type Crawled = {
+  /** `none` before anything is set up, and `waiting` until something from a crawler comes. */
+  state: 'none' | 'waiting' | 'ready'
+  dates: CrawlerDates | null
+  chart: { now: ByKind; before: ByKind | null; points: CrawlerPoint[] } | null
+  crawlers: CrawlerRow[]
+  statuses: CrawlerStatus[]
+  known: CrawlerNamed[]
+  /** Nearly every check fails, so the log probably has the address of something in front of the site. */
+  suspect: boolean
+  elsewhere: number
+  lost: number
+  kept_at: string | null
+}
+export type CrawledAddress = { at: string; address: string; page: string | null; title: string; now: number; before: number | null; crawlers: CrawlerNamed[]; of: number; last: string; status: number }
+export type CrawledAddresses = { rows: CrawledAddress[]; total: number; page: number; page_size: number }
+export type MissedPage = { page: string; at: string; address: string; title: string; last: string | null }
+export type MissedPages = { rows: MissedPage[]; total: number; all: number; page: number; page_size: number }
+export type CrawlerHistory = {
+  dates: CrawlerDates
+  points: CrawlerPoint[]
+  crawlers: (CrawlerNamed & { requests: number; last: string; status: number })[]
+  requests: number
+  last: string | null
+  failed: number
+  latest: { at: string; crawler: string; check: CrawlerCheck; status: number }[]
+}
+export type OneCrawled = { address: string; row: SitePageRow | null; search: SiteSearch | null; cost: number; cost_paid: number; history: CrawlerHistory | null }
+export type LogCounts = { lines: number; kept: number; people: number; inner: number; outside: number; dates: number; unreadable: number }
+export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
+export type CrawlerLog = { on: boolean; path: string; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
