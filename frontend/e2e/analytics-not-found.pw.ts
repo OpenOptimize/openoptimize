@@ -51,3 +51,17 @@ test('figures not in yet are never shown as nobody', async ({ page, api }) => {
   await expect(page.getByText('Pages not found are still coming in')).toBeVisible()
   await expect(page.getByText('Nobody landed')).toHaveCount(0)
 })
+
+test('with no import under way, it says how to start one', async ({ page, api }) => {
+  Object.assign(api.notFound!, { absent: true, coming: false, rows: [], total: 0 })
+  await page.goto('/sites/s1/analytics/not-found')
+  await expect(page.getByText('Pages not found haven’t come in yet')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Import now in Settings' })).toHaveAttribute('href', '/settings/sites')
+})
+
+test('views are not compared while days are missing', async ({ page, api }) => {
+  Object.assign(api.notFound!, { compared: false })
+  for (const one of api.notFound!.rows) one.before = null
+  await page.goto('/sites/s1/analytics/not-found')
+  await expect(page.getByText('so views aren’t compared')).toBeVisible()
+})

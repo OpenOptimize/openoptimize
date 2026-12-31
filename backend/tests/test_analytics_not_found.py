@@ -188,7 +188,7 @@ def test_google_is_asked_for_the_words_as_typed(owner, fake, site):
 
 def test_a_site_with_its_own_words_can_be_deleted(owner, fake, site):
     titles(owner, site, ["Oh dear"])
-    assert owner.delete(f"/api/sites/{site}").status_code == 204
+    assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
     assert not NotFoundTitles.objects.exists() and not Site.objects.filter(id=site).exists()
 
 
