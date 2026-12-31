@@ -47,16 +47,20 @@ def _key(address: str) -> str:
     return addresses.page_key(addresses.page_address(address))[0]
 
 
-def _out_of_sight(workspace_id, site: Site, **where) -> tuple[set[str], set[UUID]]:
-    """What the pages that could not be read this time linked to when last read: the addresses, and
-    the pages they lead to. Nothing about these is known to have changed."""
+def _out_of_sight(workspace_id, site: Site, **where) -> tuple[dict[str, set[UUID]], set[UUID]]:
+    """What the pages that could not be read this time linked to when last read: each address with
+    the pages that had it, and the pages the addresses lead to. Nothing about these is known to have changed."""
     pages = Page.objects.in_workspace(workspace_id).filter(
         id__in=linkgraph.listed(workspace_id, site), mark__in=UNREADABLE
     )
     links = PageLink.objects.in_workspace(workspace_id).filter(page__in=pages, **where)
-    addresses_ = list(links.values_list("address", flat=True).distinct())
-    targets = linkgraph.resolve(workspace_id, site, addresses_)
-    return {_key(a) for a in targets}, {t.page for t in targets.values() if t.page}
+    rows = list(links.values_list("address", "page_id").distinct())
+    targets = linkgraph.resolve(workspace_id, site, list({address for address, _ in rows}))
+    had: dict[str, set[UUID]] = {}
+    for address, page_id in rows:
+        if address in targets:
+            had.setdefault(_key(address), set()).add(page_id)
+    return had, {t.page for t in targets.values() if t.page}
 
 
 def _apart(look: Look, found: dict[str, list[str]], held: set[str]) -> dict[str, list[str]]:
@@ -79,10 +83,15 @@ def broken(look: Look) -> list[Found]:
     built = linkreport.build(look.workspace.id, look.site)
     if not built.coverage.read:
         raise CannotSay("No page's links have been read yet.")
-    faults = {_key(f.address): f for f in built.broken if len(f.sources) >= look.settings.least}
+    unseen = _out_of_sight(look.workspace.id, look.site)[0]
+    found = {_key(f.address): f for f in built.broken}
+    # A page that could not be read this time still has the link, as far as anyone knows.
+    for key, fault in found.items():
+        fault.sources |= unseen.get(key, set()) & built.nodes.keys()
+    faults = {key: f for key, f in found.items() if len(f.sources) >= look.settings.least}
     # An address waiting to be asked for again, or only on a page that could not be read, is not
     # known to be fixed.
-    unknown = {_key(a) for a in built.waiting} | _out_of_sight(look.workspace.id, look.site)[0]
+    unknown = {_key(a) for a in built.waiting} | set(unseen)
     held = {s for s, alert in look.going.items() if (unknown - set(faults)).intersection(alert.members)}
     look.unsure.update(held)
     out = []

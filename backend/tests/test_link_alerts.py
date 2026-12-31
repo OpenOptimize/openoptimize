@@ -6,7 +6,7 @@ import pytest
 
 from alerts.models import Alert
 from sites import link_alerts
-from sites.models import Page, Site, SitePage
+from sites.models import Page, PageLink, Site, SitePage
 
 from .test_link_report import linked_site  # noqa: F401 - a fixture
 from .test_site_index import by_path, fixture_site, site_web  # noqa: F401 - fixtures
@@ -50,3 +50,16 @@ def test_a_page_that_could_not_be_read_loses_nobody_their_links(linked_site):  #
     Page.objects.update(mark="failed")
     after = {i.page for f in look(held, link_alerts.lost) for i in f.items}
     assert after <= before
+
+
+def test_a_linking_page_that_could_not_be_read_stays_on_the_list_to_fix(linked_site):  # noqa: F811
+    held = Site.objects.get(id=linked_site["id"])
+    [found] = look(held, link_alerts.broken)
+    [source] = {i.page for i in found.items}
+    other = by_path("/au/flights")
+    assert other.id != source
+    address = PageLink.objects.filter(page_id=source, address__contains="gone").first().address
+    PageLink.objects.create(workspace=held.workspace, page=other, address=address, place="text", position=99)
+    Page.objects.filter(id=other.id).update(mark="failed")
+    [found] = look(held, link_alerts.broken)
+    assert {i.page for i in found.items} == {source, other.id}
