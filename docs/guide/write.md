@@ -73,6 +73,8 @@ and none of it scored:
   **Social image**. Left blank, they use the SEO title, meta description and
   featured image. Each site cuts long text at its own length.
 
+![Social sharing opened in Publishing: a preview of the shared page, then Social title, Social description and Social image, all still using the page's own.](./images/social-sharing.webp)
+
 Members, guests and writing share links can change them. Viewers and view-only
 links can read them, and see the switch only once something is set.
 
@@ -120,6 +122,8 @@ link to, in three groups:
 
 Each page shows the sentence with the words the link would go on. Use the arrows to see other places. Choose the sentence to find it in the draft, or the
 page's title to see its address and why it is listed.
+
+![Links open in the brief panel beside the draft: the site and how many of its pages were read, a Find a page box, two good matches with the words marked in their sentences, and two pages with words to try writing.](./images/links-panel.webp)
 
 **Add link** puts the link in. **Undo**, or undo in the editor, takes it out. **Skip** sets a page aside for this draft, and you can bring it back
 from **Skipped**. **In draft** lists every link the draft has to the site.

@@ -88,7 +88,7 @@ section holds:
 - **Categories** and **Tags**, looked up on the site. Type a new name to add it
   there. An Editor can add both; an Author can only add tags.
 
-![The WordPress section of Publishing, with Send to, Type, Status, Categories and Tags.](./images/publish-properties.webp)
+![The WordPress section of Publishing, with Send to, Type, Status, Categories, Tags and an Update an existing post button.](./images/publish-properties.webp)
 
 The featured image, excerpt and social sharing fields are the draft's own, further up the same panel.
 The SEO title, meta description and slug are above the draft. See
@@ -107,6 +107,8 @@ be sent and warns you if there is no slug or featured image. Choose
 Before a first send, OpenOptimize looks for the page the draft came from, such as
 one you brought in with **Import page** or a page the brief is for. It also looks for any
 post or page that has the draft's slug already. If it finds one, you choose:
+
+![The Send to WordPress dialog for a draft that came from a page on the site: the page's title and address, what updating replaces, and the buttons Change in Publishing, Send as a new draft and Update the live page.](./images/publish-existing.webp)
 
 - **Update the live page** (or **Update the post**) replaces its title and text with your
   draft, and its SEO title, meta description and social fields where the draft has them.

@@ -13,30 +13,26 @@ as you write. Click the score or any term to see which pages use it, how
 often, how much it weighs and what range you are aiming for. The same draft
 always gets the same score.
 
-## What 1.0 includes
+## What it does
 
 - **Briefs**: keyword in, brief out in a couple of minutes.
 - **Editor**: write against a live score, with next actions and term targets, and see each term marked where you used it.
-- **Images**: upload, paste or drop an image into a draft, then describe, caption, resize and align it. Uploads are kept in your own database.
-- **Shared writer links**: send a writer a link that needs no account.
-- **Scoring explorer**: every number and term explained, with its evidence.
-- **Paste and export**: paste from a word processor or a web page and keep the structure; copy the draft out as rich text, or download Markdown, HTML or Word.
-- **People**: invite colleagues with a link, as owners or members.
+- **AI search score**: a second score for how well the draft covers what AI answers say about the keyword.
+- **Your sites**: see each site's pages with their Search Console figures, and which ones to work on next.
+- **Internal links**: see which of your site's pages a draft could link to, and the words to link.
+- **WordPress**: send a draft to your site with its images and SEO fields, or update a page that is already there.
+- **Writers**: send a link that needs no account. They can write in the browser or in Google Docs.
+- **Paste and export**: paste from a word processor or a web page and keep the structure; copy the draft out, or download Markdown, HTML or Word.
+- **People**: invite colleagues, clients and writers, and choose what each can do.
+- **API, webhooks and AI agents**: build briefs, score drafts and publish from your own tools.
 
-The full list is in the [changelog](CHANGELOG.md).
+See the [guide](docs/guide/index.md) for how each works, and the [changelog](CHANGELOG.md) for what changed in each release.
 
-## What 1.0 does not include
+## What it does not do yet
 
-- Writing in Google Docs with the brief beside it.
-- A score for AI search.
-- Keyword research, Search Console and rank tracking.
-- Pages in languages other than English.
-- Email beyond invite and reset links, which can be emailed if you add mail
-  settings.
-- Single sign-on, and https without a reverse proxy of your own.
-
-These are planned in the
-[After 1.0 milestone](https://github.com/OpenOptimize/openoptimize/milestones).
+- Rank tracking or keyword research beyond your own Search Console queries.
+- Briefs in languages other than English.
+- Single sign-on, and https without a proxy or tunnel in front.
 
 ## Quick start
 
@@ -162,7 +158,7 @@ docker compose start web worker
 ```
 
 The `data` volume holds the page and search caches and a generated secret
-key. Losing the key signs everyone out, and the Links screen can no longer copy
+key. Losing the key signs everyone out, and **Shared links** can no longer copy
 share links made before: they still open, but to send one again you end it and
 make a new one. Webhooks made before stop sending until you make them again.
 To keep the key, set `DJANGO_SECRET_KEY` (or `OPENOPTIMIZE_LINK_KEY` for
