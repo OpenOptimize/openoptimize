@@ -17,6 +17,7 @@ the same search many times.
 - **A column with more than a quarter of its days missing is a gap**, and one with fewer missing says so. A gap is never drawn as a fall.
 - **The table is the searches of the last 28 days** with the position each had in the 28 before, so it always comes to the last column of 28 days.
   A property's own figures and its figures by page don't come to the same, so which of them is used is decided once, over everything stored.
+  By page, a search is counted once for each page shown, and the report says so.
 - **Searches with an operator, such as `site:`, are left out.** They are people checking the site.
 - **What a report draws above its table is asked for by itself**, at `/reports/{key}/chart`. It looks over everything stored, and is the same for
   every page and order of the table.
