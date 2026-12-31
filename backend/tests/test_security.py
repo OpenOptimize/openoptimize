@@ -34,7 +34,8 @@ from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from reports.models import SavedReport
-from sites.models import Page, Site, SitePage
+from sites.addresses import page_key
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import DOC, member_of, send
 
@@ -335,6 +336,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     now = timezone.now()
     page = Page.objects.create(workspace=other, address=site.home, first_seen=now, last_seen=now)
     SitePage.objects.create(workspace=other, site=site, page=page, listed=now)
+    key, host, rest = page_key(site.home)
+    PageUrl.objects.create(workspace=other, page=page, key=key, host=host, path=rest)
     connected = PublishConnection.objects.create(
         workspace=other,
         site=site,

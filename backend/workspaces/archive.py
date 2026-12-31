@@ -823,7 +823,7 @@ index-changes.json Every change in how a page stood in Google's index, and when 
 index-days.json    How many of each site's pages were indexed, by day, and Google's reasons.
 index-sitemaps.json       Each site's sitemaps, as Google and the last read had them.
 index-sitemap-pages.json  Which pages each of those sitemaps held.
-web-vitals-sites.json     Each site's Core Web Vitals, as Google last gave them.
+web-vitals-sites.json     Core Web Vitals for the host each site is on, as Google last gave them.
 web-vitals-pages.json     The same for each page.
 schedules.json     What is done again and again by itself, such as looking for new
                    days of one of the search-properties.json, and when it is next due.

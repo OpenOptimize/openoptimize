@@ -28,7 +28,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
   the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
   how it was worked out. For owners and admins (decision 0150).
-- **Groundwork for alerts.** Checks look at a site's figures, links and pages for problems and good news, and keep an alert for as long as each
+- **Alerts.** Checks look at a site's figures, links and pages for problems and good news, and keep an alert for as long as each
   lasts. A worker thread is kept for them, which `WORKER_ALERT_THREADS` changes (decision 0210).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
