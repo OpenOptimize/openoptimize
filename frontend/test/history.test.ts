@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byDay, dayOf, differences, labelText, personOf, sameText, scoreText, type Held } from '../src/lib/history'
+import { byDay, changedParts, dayOf, differences, labelText, personOf, sameText, scoreText, type Held } from '../src/lib/history'
 import { NO_PROPERTIES } from '../src/lib/properties'
 import type { VersionRow } from '../src/lib/types'
 
@@ -70,4 +70,12 @@ it('says how the score differs, and why', () => {
   expect(scoreText(59, 62, true)).toBe('Scored 59 at the time. The brief has changed since, and it is now 62.')
   expect(scoreText(null, 62, false)).toBe('Score 62 today. It was not scored at the time.')
   expect(scoreText(59, null, false)).toBe('Scored 59 at the time.')
+})
+
+describe('the parts beside the text', () => {
+  const held: Held = { doc: { type: 'doc' }, words: 9, title: 'Old', description: '', slug: '', props: NO_PROPERTIES, ticked: [], missing: [] }
+  it('lists only what differs', () => {
+    expect(changedParts(held, held)).toEqual([])
+    expect(changedParts(held, { ...held, title: 'New', slug: 'clean-gutters' })).toEqual([{ label: 'SEO title', was: 'Old', is: 'New' }, { label: 'Slug', was: '', is: '/clean-gutters' }])
+  })
 })
