@@ -1,0 +1,205 @@
+"""The links between a site's pages: where on a page each is, where it leads, and how much of
+the site they are known from (decision 0205)."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from briefs import jobs
+from engine import extract, pagefacts
+from sites import linkgraph
+from sites.models import LinkCheck, Page, PageLink, Site
+
+from .test_site_index import (  # noqa: F401 - fixtures
+    CARS,
+    HTML,
+    asked,
+    by_path,
+    fixture_site,
+    page,
+    read,
+    site_web,
+)
+from .test_url_import import web  # noqa: F401 - a fixture
+from .test_workspace_access import place  # noqa: F401 - a fixture
+
+ARTICLE = """
+<p>Most people book their <a href="/in-text">cheap Bali flights</a> early in the dry season,
+when the fares are lower and seats are easier to find.</p>
+<p><a href="/whole">A guide to packing light for two weeks in the tropics</a></p>
+<p>The weather turns in November, so plan around it and carry a light jacket for the plane.</p>
+"""
+
+
+def classified(html: str) -> dict[str, str]:
+    text = "\n\n".join(b["text"] for b in extract.extract(html, "https://example.com/a").blocks if b["text"])
+    return {
+        link.address.removeprefix("https://example.com"): link.place
+        for link in pagefacts.facts(html, "https://example.com/a", text).links
+    }
+
+
+def test_links_in_menus_headers_footers_and_sidebars_are_told_from_the_texts():
+    html = (
+        "<html><body>"
+        '<header><a href="/logo">Home</a><nav><a href="/menu">Flights</a></nav></header>'
+        f'<main><article><h1>Flying to Bali</h1>{ARTICLE}<aside><a href="/aside">Read next</a></aside>'
+        "</article></main>"
+        '<div role="navigation"><a href="/crumbs">Guides</a></div>'
+        '<footer><p>All about <a href="/foot">our company</a></p></footer>'
+        "</body></html>"
+    )
+    assert classified(html) == {
+        "/logo": "header",
+        "/menu": "nav",
+        "/in-text": "text",
+        "/whole": "text",
+        "/aside": "aside",
+        "/crumbs": "nav",
+        "/foot": "footer",
+    }
+
+
+def test_a_page_that_marks_no_menu_still_tells_its_text_from_the_rest():
+    html = (
+        "<html><body>"
+        '<div class="top"><a href="/a">Flights</a> <a href="/b">Hotels</a> <a href="/c">Cars</a></div>'
+        f"<div><h1>Flying to Bali</h1>{ARTICLE}</div>"
+        "</body></html>"
+    )
+    found = classified(html)
+    assert found["/in-text"] == "text"
+    assert [found[p] for p in ("/a", "/b", "/c")] == ["other"] * 3
+
+
+def test_a_picture_on_its_own_is_not_a_link_in_the_text():
+    body = f'<p><a href="/pic"><img src="x.png" alt="Beach"></a></p>{ARTICLE}'
+    assert classified(f"<html><body><main><h1>Bali</h1>{body}</main></body></html>")["/pic"] == "other"
+
+
+def test_a_huge_menu_never_pushes_out_the_links_in_the_text(monkeypatch):
+    monkeypatch.setattr(pagefacts, "MAX_LINKS", 3)
+    menu = "".join(f'<a href="/m{n}">Menu {n}</a>' for n in range(10))
+    html = f"<html><body><nav>{menu}</nav><main><h1>Bali</h1>{ARTICLE}</main></body></html>"
+    found = classified(html)
+    assert len([p for p in found.values() if p == "nav"]) == 3
+    assert found["/in-text"] == "text"
+
+
+# --- reading and checking --------------------------------------------------------------
+
+
+def check() -> None:
+    while jobs.run_next(("check_links",)):
+        pass
+
+
+def graph(site: dict) -> tuple[Site, dict]:
+    held = Site.objects.get(id=site["id"])
+    found = linkgraph.links(held.workspace_id, held)
+    return held, linkgraph.resolve(held.workspace_id, held, [link.address for link in found])
+
+
+LINKING = page(
+    "Car hire in Bali | Example",
+    "Car hire in Bali",
+    (
+        "Scooter rental",
+        'Scooter rental in Bali needs a licence, as <a href="/au/gone">this old guide</a> says, and '
+        '<a href="/au/old">the older one</a> or <a href="/au/hotels/">a hotel</a> too.',
+    ),
+)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_addresses_no_page_answers_for_are_asked_for_and_redirects_followed(fixture_site):  # noqa: F811
+    client, site, requests, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    replies["/au/gone"] = httpx.Response(404)
+    replies["/au/old"] = httpx.Response(301, headers={"location": "/au/flights"})
+    replies["/au/hotels/"] = httpx.Response(301, headers={"location": "/au/hotels"})
+    read(client, site)
+    before = asked(requests, "/au/hotels")
+    check()
+    # A page the run read at the linked address isn't asked for again.
+    assert asked(requests, "/au/hotels") == before + 1  # only where `/au/hotels/` leads
+    assert set(LinkCheck.objects.values_list("address", flat=True)) == {
+        "https://example.com/au/gone",
+        "https://example.com/au/old",
+        "https://example.com/au/hotels/",
+    }
+    held, targets = graph(site)
+    gone = targets["https://example.com/au/gone"]
+    assert (gone.status, gone.broken, gone.redirected, gone.page) == (404, True, False, None)
+    old = targets["https://example.com/au/old"]
+    assert (old.page, old.redirected, old.broken) == (by_path("/au/flights").id, True, False)
+    assert old.final == "https://example.com/au/flights"
+    slash = targets["https://example.com/au/hotels/"]
+    assert (slash.page, slash.redirected) == (by_path("/au/hotels").id, True)
+    # Other websites are never asked for.
+    assert not any("elsewhere" in address for address in targets)
+    assert linkgraph.coverage(held.workspace_id, held) == linkgraph.Coverage(3, 3)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_link_check_stopped_part_way_carries_on(fixture_site, monkeypatch):  # noqa: F811
+    client, site, requests, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    for path in ("/au/gone", "/au/old", "/au/hotels/"):
+        replies[path] = httpx.Response(404)
+    read(client, site)
+    seen = []
+    from sites import linkchecks
+
+    real = linkchecks.ask
+
+    def stops(address, rules, pace):
+        if seen:
+            raise SystemExit
+        seen.append(address)
+        return real(address, rules, pace)
+
+    monkeypatch.setattr(linkchecks, "ask", stops)
+    with pytest.raises(SystemExit):
+        check()
+    monkeypatch.setattr(linkchecks, "ask", real)
+    job = jobs.Job.objects.get(kind="check_links")
+    jobs.Job.objects.filter(id=job.id).update(status="queued")
+    check()
+    assert LinkCheck.objects.count() == 3
+    first = seen[0].removeprefix("https://example.com")
+    assert asked(requests, first) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pages_read_by_older_rules_are_read_in_full_again(fixture_site):  # noqa: F811
+    client, site, requests, replies = fixture_site
+    read(client, site)
+    Page.objects.update(links_version=None)
+    held = Site.objects.get(id=site["id"])
+    assert linkgraph.coverage(held.workspace_id, held) == linkgraph.Coverage(3, 0)
+    assert list(linkgraph.links(held.workspace_id, held)) == []
+
+    async def flights(request):
+        if "if-none-match" in request.headers:
+            return httpx.Response(304)
+        return httpx.Response(200, headers=HTML, stream=httpx.ByteStream(CARS.encode()))
+
+    replies["/au/flights"] = flights
+    requests.clear()
+    read(client, site)
+    assert by_path("/au/flights").links_version == pagefacts.LINKS_VERSION
+    assert not any("if-none-match" in r.headers for r in requests if r.url.path == "/au/flights")
+    assert linkgraph.coverage(held.workspace_id, held).read == 3
+
+
+@pytest.mark.django_db(transaction=True)
+def test_links_are_counted_only_from_pages_that_stand_for_themselves(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "/au/flights"})
+    read(client, site)
+    held = Site.objects.get(id=site["id"])
+    sources = {link.source for link in linkgraph.links(held.workspace_id, held)}
+    assert by_path("/au/cars").id not in sources
+    assert PageLink.objects.filter(page=by_path("/au/flights"), place="nav").exists()

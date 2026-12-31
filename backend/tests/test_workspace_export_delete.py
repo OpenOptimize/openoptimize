@@ -87,6 +87,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -179,6 +180,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     PageLink.objects.create(
         workspace=workspace, page=page, position=0, address="https://example.com/b", key="example.com/b"
     )
+    LinkCheck.objects.create(workspace=workspace, address="https://example.com/b", checked_at=timezone.now())
     Brief.objects.filter(id=brief.id).update(site=site, page=page)
     # A guest given this brief (decision 0051).
     guest = User.objects.create_user(f"{tag}-guest@example.com", PASSWORD, name=f"{tag} guest")
