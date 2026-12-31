@@ -210,6 +210,17 @@ def test_no_answer_for_any_page_is_said_though_another_check_waits(owner, fake, 
     assert now["state"] == "failed" and "answer" in now["error"]
 
 
+@pytest.mark.parametrize("code", [503, 403])
+def test_one_odd_last_page_doesnt_fail_a_check_that_made_way(owner, fake, site, monkeypatch, code):
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(chosen, "waiting", lambda: True)
+    fake.on_inspect = lambda address: refusal(code) if address.endswith("c") else None
+    ask(owner, site, add_pages(site, *"abc"))
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"], now["total"]) == ("done", 2, 3)
+
+
 def test_one_that_stood_aside_is_not_finished_by_the_worker_that_let_it_go(owner, fake, site, monkeypatch):
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
     waits = iter([True])
