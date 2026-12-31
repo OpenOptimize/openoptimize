@@ -79,7 +79,7 @@ def test_a_draft_is_not_offered_itself_and_unread_links_are_not_offered(mentione
         status=Brief.Status.READY,
         keyword="cheap flights to bali",
         site=held,
-        imported_from="https://example.com/au/cars",
+        imported_from="https://www.example.com/au/cars/?utm_source=news",
     )
     Draft.objects.create(workspace_id=held.workspace_id, brief=brief)
     assert client.get(f"/api/briefs/{brief.id}/linkers").json()["matches"] == []
