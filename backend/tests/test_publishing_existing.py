@@ -281,10 +281,8 @@ def test_a_site_that_will_not_say_where_it_starts_is_not_said_to_lack_the_page(o
     ("address", "is_it"),
     [
         (f"{GUIDE}?utm_source=x&gclid=1&_gl=2", True),
-        (f"{GUIDE}?lang=fr", False),
-        (f"{GUIDE}?p=41", False),
+        (f"{SITE}/guides/Gutter-Guards/", True),
         (f"{SITE}/search/?p=41", False),
-        (f"{SITE}/?p=41&lang=fr", False),
         (f"{SITE}/?p=41&fbclid=x", True),
         (f"{SITE}/?post_type=post&p=41", True),
     ],
@@ -294,6 +292,67 @@ def test_another_query_can_be_another_page(owner, wp, connected, brief, address,
     came_from(address)
     told = before(owner, brief, connected).json()
     assert (told["found"] is not None, told["missing"]) == (is_it, "" if is_it else address)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [f"{GUIDE}{query}" for query in ("?ref=newsletter", "?amp=1", "?v=2", "?lang=fr", "?p=41")]
+    + [f"{SITE}/?p=41&lang=fr"],
+)
+def test_almost_the_same_address_is_asked_about(owner, wp, connected, brief, address):
+    """It may be that page or another, so it is offered, and not suggested."""
+    page = live(wp)
+    wp.add_post("Another", "best-gutter-guards")
+    came_from(address)
+    told = before(owner, brief, connected).json()
+    assert (told["found"]["id"], told["found"]["by"], told["missing"]) == (page["id"], "near", "")
+    publication, attempt = go(owner, brief, connected)
+    assert (attempt.asked, publication.asks["found"]["by"], len(wp.posts)) == ("exists", "near", 2)
+
+
+def test_a_type_added_since_connecting_is_looked_in(owner, wp, connected, brief):
+    wp.types = {"product": {"rest_base": "products"}}
+    product = live(wp, type="product")
+    came_from(GUIDE)
+    assert before(owner, brief, connected).json()["found"]["id"] == product["id"]
+    # Kept, so the next look has no need to ask.
+    assert {"type": "product", "path": "wp/v2/products"} in PublishConnection.objects.get().searched
+    wp.requests.clear()
+    before(owner, brief, connected)
+    assert not wp.calls("GET", "^wp/v2/types$")
+
+
+def test_a_site_that_will_not_say_its_types_again_may_have_the_page(owner, wp, connected, brief):
+    came_from(GUIDE)
+    wp.fails("GET", "wp/v2/types", web_page(503))
+    told = before(owner, brief, connected).json()
+    assert (told["missing"], told["unchecked"]) == ("", True)
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_pages_on_another_host_than_wordpress_that_nobody_told_us_of(owner, wp, connected, brief, there):
+    PublishConnection.objects.update(home="")
+    wp.fails("GET", "", web_page(403), times=9)
+    address = "https://www2.example.test/guards/"
+    page = live(wp, slug="guards", link=address if there else GUIDE)
+    came_from(address)
+    told = before(owner, brief, connected).json()
+    if there:
+        assert (told["found"]["id"], told["found"]["by"]) == (page["id"], "source")
+    else:
+        assert (told["found"], told["missing"], told["unchecked"]) == (None, "", True)
+
+
+def test_a_page_that_is_found_and_cannot_be_read_is_named(owner, wp, connected, brief):
+    page = live(wp)
+    came_from(GUIDE)
+    wp.fails("GET", rf"wp/v2/posts/{page['id']}", web_page(403), times=2)
+    told = before(owner, brief, connected).json()
+    assert (told["found"], told["unchecked"]) == (None, True)
+    assert told["seen"] == {"title": "Gutter guards, the guide", "link": GUIDE}
+    publication, attempt = go(owner, brief, connected)
+    assert (attempt.asked, publication.asks["seen"]) == ("unchecked", told["seen"])
+    assert section(owner, brief)["publications"][0]["asks"]["seen"] == told["seen"]
 
 
 def test_many_types_are_looked_through_quickly(owner, wp, connected, brief):
@@ -306,8 +365,8 @@ def test_many_types_are_looked_through_quickly(owner, wp, connected, brief):
     )
     came_from(f"{SITE}/gone/")
     assert before(owner, brief, connected).json()["missing"]
-    # One for each type, and one for the address.
-    assert len(wp.requests) == 13
+    # One for each type, one for any added since, and one for the address.
+    assert len(wp.requests) == 14
     wp.requests.clear()
     live(wp)
     came_from(GUIDE)
@@ -429,7 +488,8 @@ def test_where_a_live_page_would_move(address, now):
     def post(status):
         return Post(41, address, status, "post", "gutter-guards", None, {})
 
-    assert moves(post("publish"), "new") == (now and {"was": address, "now": now})
+    for status in ("publish", "private"):
+        assert moves(post(status), "new") == (now and {"was": address, "now": now})
     assert moves(post("publish"), "gutter-guards") is None and moves(post("draft"), "new") is None
 
 

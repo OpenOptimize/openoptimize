@@ -116,9 +116,13 @@ post or page that has the draft's slug already. If it finds one, you choose:
   unless you choose a **Status** here.
 - **Send as a new draft** leaves that page alone and makes another post.
 
+If only the part after the `?` in the address differs, such as `?lang=fr`, it can be the same page or
+another one. Check the page before you choose.
+
 If the WordPress user can't edit the page, you are shown it, but can't update it. If
 OpenOptimize couldn't check the site, it says so: choose **Try again**, or **Send as a
-new draft** if you know the page isn't there.
+new draft** if you know the page isn't there. If it found the page but couldn't read it, it
+names the page.
 
 To choose the post yourself, open **Publishing** and choose **Update an existing post**
 in the **WordPress** section. Paste its address or type words from its title. **Unlink** undoes
@@ -186,7 +190,7 @@ replaces what is there.
 If someone changed the post in WordPress since your last send, nothing is
 written, and you choose:
 
-- **Overwrite** puts your draft over theirs. WordPress keeps the text that was
+- **Overwrite**, or **Overwrite the live page**, puts your draft over theirs. WordPress keeps the text that was
   there among the post's revisions. The dialog says when WordPress has no old
   version of the post to go back to.
 - **Send as a new draft** leaves their post alone and makes another beside it.

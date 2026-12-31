@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { moving, wantedFor } from '@/lib/publish'
+import type { SendChoice } from '@/lib/types'
+import { kindOf, moving, wantedFor } from '@/lib/publish'
 
 describe('moving', () => {
   it.each([
@@ -22,5 +23,16 @@ describe('wantedFor', () => {
     expect(wantedFor('draft', false, 'pending')).toBe('pending')
     expect(wantedFor('draft', true, 'pending')).toBe('draft')
     expect(wantedFor('publish', false, 'pending')).toBe('publish')
+  })
+})
+
+describe('kindOf', () => {
+  const to = (name: string, singular?: string) => ({ post_types: [{ type: 'page', name, singular, taxonomies: [], can_publish: true }] }) as unknown as SendChoice
+  it('uses the word WordPress has for one, and what it can without it', () => {
+    expect(kindOf(to('Páginas', 'Página'), 'page')).toBe('Página')
+    expect(kindOf(to('Pages'), 'page')).toBe('Page')
+    expect(kindOf(to('Páginas'), 'page')).toBe('Páginas')
+    expect(kindOf(to('Pages'), 'post')).toBe('Post')
+    expect(kindOf(to('Pages'), 'recipe')).toBe('recipe')
   })
 })

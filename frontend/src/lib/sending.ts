@@ -26,11 +26,17 @@ export const ASKED: Record<Asks['why'], string> = {
   unchecked: 'OpenOptimize couldn’t check whether this is already in WordPress.',
 }
 
+export const UNREAD = 'OpenOptimize found this in WordPress but couldn’t read it.'
+
 /** Linked to a post that was there already, and nothing has been sent to it yet. */
 export const onlyLinked = (row: Publication) => Boolean(row.post?.linked && !row.sent_at)
 
 /** The same for a send of this draft's, which may be the first to a post that was there already. */
-export const askedOf = (row: Publication, asks: Asks) => (asks.why === 'unsure' && onlyLinked(row) ? 'This is the first update of a post that was already there.' : ASKED[asks.why])
+export const askedOf = (row: Publication, asks: Asks) => (
+  asks.why === 'unsure' && onlyLinked(row) ? 'This is the first update of a post that was already there.'
+    : asks.why === 'live' && row.post?.status === 'private' ? 'Updating it would change its address.'
+    : asks.why === 'unchecked' && asks.seen ? UNREAD : ASKED[asks.why]
+)
 
 const words = (e: unknown, otherwise: string) => (e instanceof ApiError ? e.message : otherwise)
 

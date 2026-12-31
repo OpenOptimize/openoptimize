@@ -72,6 +72,8 @@ SCHEDULED = "future"
 GOES_LIVE = (SCHEDULED, LIVE, "private")
 # A post still being worked on, which an update may give any status.
 UNPUBLISHED = ("draft", "pending")
+# Those with an address someone may already use.
+SEEN = (LIVE, "private")
 STATUSES = (*UNPUBLISHED, *GOES_LIVE)
 
 
@@ -93,9 +95,16 @@ class Why:
 class Ask(Exception):
     """Someone has to choose before anything is written."""
 
-    def __init__(self, why: str, post: Post | None = None, match: existing.Match | None = None) -> None:
+    def __init__(
+        self,
+        why: str,
+        post: Post | None = None,
+        match: existing.Match | None = None,
+        seen: Post | None = None,
+    ) -> None:
         super().__init__(why)
-        self.why, self.post, self.match = why, post, match
+        # `seen` is one that was found and couldn't be read.
+        self.why, self.post, self.match, self.seen = why, post, match, seen
 
 
 @dataclass
@@ -578,7 +587,7 @@ def _look(sending: Sending, client: Client, saved: PublishConnection) -> None:
     if found.unchecked:
         if found.again and sending.attempt.tries < TRIES:
             raise TryAgain("OpenOptimize couldn't look through the site.")
-        raise Ask(Why.UNCHECKED)
+        raise Ask(Why.UNCHECKED, seen=found.seen)
 
 
 # --- what is sent -----------------------------------------------------------------------------
@@ -668,9 +677,9 @@ def slug_for(publication: Publication | None, slug: str, keyword: str) -> str:
 
 
 def moves(post: Post, slug: str) -> dict | None:
-    """From where to where a live post would move if it were given this slug. None if it wouldn't, as
-    on a site whose addresses don't have the slug in them."""
-    if post.status != LIVE or not slug or slug == post.slug or not post.link:
+    """From where to where a published or private post would move if it were given this slug.
+    None if it wouldn't, as on a site whose addresses don't have the slug in them."""
+    if post.status not in SEEN or not slug or slug == post.slug or not post.link:
         return None
     parts = urlsplit(post.link)
     path = [unquote(part) for part in parts.path.split("/")]
@@ -1127,10 +1136,10 @@ def _as_left(sending: Sending, client: Client, saved: PublishConnection, rest_ba
             raise Ask(Why.CHANGED, post)
         # A yes was to what could be seen.
         sending.unasked = posts.out_of_sight(post, found) if agreed else found
-    # Agreed to for another address than the one it would have now.
-    if post.status == LIVE and "slug" in answers:
+    # A script has to have been told of the address it would have now. On screen it is shown.
+    if post.status in SEEN and answers.get("token_id"):
         slug = _slug_to_give(sending, post)
-        if slug != answers["slug"] and moves(post, slug):
+        if slug != answers.get("slug") and moves(post, slug):
             raise Ask(
                 Why.LIVE if untouched or ours else Why.CHANGED if publication.left else Why.UNSURE, post
             )
@@ -1215,6 +1224,8 @@ def _stop(sending: Sending, ask: Ask) -> None:
             asks["found"], found = as_found(ask.match), {}
     elif ask.why == Why.UNCHECKED:
         found = {}
+        if ask.seen is not None:
+            asks["seen"] = as_seen(ask.seen)
     else:
         found = {"post_status": ask.why}
     with jobs.leased(sending.job):
@@ -1233,6 +1244,11 @@ def as_asked(post: Post) -> dict:
         # Without any, what is there now can't be got back.
         "keeps_versions": bool(post.revisions),
     }
+
+
+def as_seen(post: Post) -> dict:
+    """A post that was found and couldn't then be read, for the person to look at themselves."""
+    return {"title": posts.title(post), "link": post.link}
 
 
 def as_found(match: existing.Match) -> dict:

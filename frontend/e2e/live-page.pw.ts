@@ -41,7 +41,7 @@ for (const width of [390, 1366]) {
       await expect(dialog).toContainText('This draft came from a page on this site.')
       await expect(dialog).toContainText(PAGE.title)
       await expect(dialog).toContainText('example.com/guides/clean-gutters')
-      await expect(dialog).toContainText('Pages · Published')
+      await expect(dialog).toContainText('Page · Published')
       await expect(dialog).toContainText('Updating replaces its title and text. WordPress keeps the old title and text.')
       await expect(dialog.getByRole('status').first()).toContainText('This draft came from')
       if (width > 640) {
@@ -51,6 +51,12 @@ for (const width of [390, 1366]) {
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
       await expectNoPageOverflow(page)
       await shot(page, 'source')
+      if (width < 640) {
+        // One above another, the main one first, all as wide.
+        const boxes = await Promise.all(['Update the live page', 'Send as a new draft', 'Change in Publishing'].map((name) => dialog.getByRole('button', { name }).boundingBox()))
+        expect(boxes.map((b) => b!.y)).toEqual(boxes.map((b) => b!.y).sort((a, b) => a - b))
+        expect(new Set(boxes.map((b) => b!.width)).size).toBe(1)
+      }
       expect(api.publishing).toEqual([])
       await dialog.getByRole('button', { name: 'Update the live page' }).click()
       await expect(dialog).toContainText('Sent as published')
@@ -77,11 +83,35 @@ for (const width of [390, 1366]) {
       await expect(dialog).toContainText('what is there now can’t be got back')
       await expect(dialog).toContainText('The brief “gutter cleaning cost” last sent to it.')
       const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the post' })]
-      expect(await fresh.getAttribute('class')).toBe(await update.getAttribute('class'))
+      const look = (el: Element) => { const { backgroundColor, color, borderColor } = getComputedStyle(el); return [backgroundColor, color, borderColor] }
+      expect(await fresh.evaluate(look)).toEqual(await update.evaluate(look))
       await expectNoPageOverflow(page)
       await shot(page, 'slug')
       await update.click()
       await expect.poll(() => api.publishing.at(-1)).toMatchObject({ path: SEND, body: { overwrite: 'v1', live: false } })
+    })
+
+    test('a page at almost the same address is shown, and not suggested', async ({ page, api }) => {
+      api.found = { ...PAGE, by: 'near' }
+      const dialog = await openSend(page)
+      await expect(dialog).toContainText('This page has almost the same address as the one this draft came from.')
+      await expect(dialog).not.toContainText('slug')
+      const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the live page' })]
+      const [a, b] = await Promise.all([fresh.boundingBox(), update.boundingBox()])
+      expect(width < 640 ? a!.y < b!.y : a!.x < b!.x).toBe(true)
+      await expect(update).not.toHaveClass(/bg-primary/)
+      await shot(page, 'near')
+    })
+
+    test('a page that was found and couldn’t be read is named', async ({ page, api }) => {
+      api.unchecked = true
+      api.unread = { title: PAGE.title, link: PAGE.link }
+      const dialog = await openSend(page)
+      await expect(dialog.getByTestId('unchecked')).toContainText('OpenOptimize found this in WordPress but couldn’t read it.')
+      await expect(dialog.getByTestId('unchecked')).toContainText(PAGE.title)
+      await expect(dialog.getByRole('link', { name: 'example.com/guides/clean-gutters' })).toBeVisible()
+      await expectNoPageOverflow(page)
+      await shot(page, 'unread')
     })
 
     test('a page that would move says from where to where', async ({ page, api }) => {
@@ -111,6 +141,8 @@ for (const width of [390, 1366]) {
       const dialog = await openSend(page)
       await expect(page.getByTestId('missing')).toHaveText('This draft came from example.com/old-page. OpenOptimize couldn’t find a post at that address, so this will be sent as a new one.')
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+      const [said, facts] = await Promise.all([page.getByTestId('missing').boundingBox(), dialog.getByRole('term').first().boundingBox()])
+      expect(said!.y).toBeLessThan(facts!.y)
       await shot(page, 'missing')
     })
 
@@ -239,7 +271,24 @@ test('overwriting a live post that would move says so', async ({ page, api }) =>
   await page.getByLabel('Slug').fill('gutter-guide')
   await page.getByRole('button', { name: 'Choose what to do' }).click()
   await expect(page.getByTestId('address-moves')).toHaveText('Its live address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
+  await expect(page.getByRole('button', { name: 'Overwrite the live page' })).toBeEnabled()
+  // All in one row.
+  const tops = await Promise.all(['Cancel', 'Send as a new draft', 'Overwrite the live page'].map(async (name) => (await page.getByRole('dialog').getByRole('button', { name }).boundingBox())!.y))
+  expect(new Set(tops).size).toBe(1)
   await shot(page, 'overwrite-moves')
+})
+
+test('a private page that would move says so', async ({ page, api }) => {
+  api.connections = [connection()]
+  const post = { link: PAGE.link, edit_link: 'https://example.com/wp-admin/', status: 'private', date: null, slug: 'clean-gutters', asked_slug: 'clean-gutters' }
+  api.publications = [publication('c1', { post, asks: { why: 'live', version: 'v1', link: PAGE.link, keeps_versions: true } })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByLabel('Slug').fill('gutter-guide')
+  await page.getByRole('button', { name: 'Choose what to do' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('alert')).toContainText('Updating it would change its address.')
+  await expect(page.getByTestId('address-moves')).toHaveText('Its address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
+  await expect(dialog.getByRole('button', { name: 'Update the post' })).toBeVisible()
 })
 
 test('the first update of a linked post says why it asks', async ({ page, api }) => {

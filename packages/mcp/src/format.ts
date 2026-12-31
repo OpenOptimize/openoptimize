@@ -282,6 +282,12 @@ function toCheck(what: Record<string, unknown>): string[] {
   ]
 }
 
+const FOUND_BY = {
+  source: 'The draft was brought in from',
+  near: 'It has almost the same address as the page the draft was brought in from, and may be another page',
+  slug: 'It has the slug this draft would ask for',
+}
+
 export function formatSend(p: Publication, attempt: SendAttempt): string {
   if (attempt.status === 'sent') {
     const when = p.post?.date ? `, scheduled for ${p.post.date} by the site's clock` : ''
@@ -294,14 +300,15 @@ export function formatSend(p: Publication, attempt: SendAttempt): string {
   if (attempt.status === 'conflict' && p.conflict) {
     const there = p.conflict.found
     const kept = p.conflict.keeps_versions ? 'WordPress keeps what an overwrite replaces.' : 'Overwriting loses what is there now.'
-    const choices = p.conflict.choices.map((c) => `- ${Object.keys(c).length ? JSON.stringify(c) : 'nothing, to try the same again'}`)
+    const choices = p.conflict.choices.map((c) => `- ${Object.keys(c).length ? JSON.stringify(c) : 'nothing'}${p.conflict!.why === 'unchecked' && !c.as_new ? ', to try the same again' : ''}`)
     const { moves, status_change: turns, replaces = [] } = p.conflict
     return [
       p.conflict.detail,
-      ...(there ? [`${there.by === 'source' ? 'The draft was brought in from' : 'It has the slug this draft would ask for'}: "${there.title}" (${there.type}, ${there.status}) ${p.conflict.link}`] : []),
+      ...(there ? [`${FOUND_BY[there.by]}: "${there.title}" (${there.type}, ${there.status}) ${p.conflict.link}`] : []),
+      ...(p.conflict.why === 'unchecked' && p.conflict.link ? [p.conflict.link] : []),
       ...(p.conflict.choices.some((c) => c.overwrite) ? [kept] : []),
       ...(replaces.length ? [`Updating it replaces: ${replaces.join(', ')}.`] : []),
-      ...(moves ? [`Updating it changes its live address from ${moves.was} to ${moves.now}.`] : []),
+      ...(moves ? [`Updating it changes its address from ${moves.was} to ${moves.now}.`] : []),
       ...(turns ? [`Updating it changes its status from ${turns.was} to ${turns.now}.`] : []),
       ...(choices.length ? ['Ask the person which they want. Then call send_to_wordpress again with one of these added:', ...choices] : ['API tokens can\'t change what is live on this site, so someone has to do it on screen.']),
     ].join('\n')

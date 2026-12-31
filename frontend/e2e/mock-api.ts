@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -216,7 +216,7 @@ export function connection(more: Partial<PublishConnection> = {}): PublishConnec
   }
 }
 
-const POST_TYPES = [{ type: 'post', name: 'Posts', taxonomies: ['category', 'post_tag'], can_publish: true }, { type: 'page', name: 'Pages', taxonomies: [], can_publish: true }]
+const POST_TYPES = [{ type: 'post', name: 'Posts', singular: 'Post', taxonomies: ['category', 'post_tag'], can_publish: true }, { type: 'page', name: 'Pages', singular: 'Page', taxonomies: [], can_publish: true }]
 export function publication(connection: string, more: Partial<Publication> = {}): Publication {
   return { connection, settings: { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }, status_chosen: false, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
 }
@@ -424,6 +424,7 @@ export class MockApi {
   cameFrom = ''
   /** Whether the site can't be looked through, or the request to do it fails. */
   unchecked: boolean | 'fails' = false
+  unread: SeenPost | null = null
   sitePosts: ListedPost[] = []
   sends: Partial<Publication>[] = []
   /** What else is said of each connection, what a viewer sees, the history, and the site's own lists. */
@@ -929,7 +930,7 @@ export class MockApi {
     if (method === 'GET' && /^\/publishing\/briefs\/[^/]+\/connections\/[^/]+\/address$/.test(path)) {
       if (this.unchecked === 'fails') return json({ detail: 'The site did not answer.' }, 502)
       const first = !this.publications.some((p) => p.post)
-      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/`, found: first ? this.found : null, missing: first ? this.cameFrom : '', unchecked: first && this.unchecked } satisfies SendAhead)
+      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/`, found: first ? this.found : null, missing: first ? this.cameFrom : '', unchecked: first && this.unchecked, seen: this.unread } satisfies SendAhead)
     }
     if (method === 'GET' && /^\/publishing\/connections\/[^/]+\/posts$/.test(path)) {
       const words = (url.searchParams.get('search') ?? '').toLowerCase()

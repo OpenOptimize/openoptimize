@@ -304,6 +304,8 @@ def remove(request: HttpRequest, connection_id: UUID):
 class PostTypeOut(Schema):
     type: str
     name: str
+    # What one of them is called. Empty for a site connected before 1.9.
+    singular: str = ""
     taxonomies: list[str]
     # Whether the site's own user may publish one.
     can_publish: bool
@@ -373,13 +375,21 @@ class FoundOut(Schema):
     slug: str
     # Whether it is under another page, where the same slug is no clash.
     nested: bool = False
-    # Which rule found it: the page the draft came from, or the slug it would ask for.
-    by: Literal["source", "slug"]
+    # Which rule found it: the page the draft came from, one at that address but for its query, or the
+    # slug it would ask for.
+    by: Literal["source", "near", "slug"]
     can_update: bool
     # Whether WordPress would keep what an update replaces.
     keeps_versions: bool
     # The keyword of another brief here that last sent to it.
     other: str
+
+
+class UnreadOut(Schema):
+    """A post that was found and couldn't then be read."""
+
+    title: str
+    link: str
 
 
 class AsksOut(Schema):
@@ -393,6 +403,8 @@ class AsksOut(Schema):
     keeps_versions: bool = False
     # The post that is there already, when that is the question.
     found: FoundOut | None = None
+    # The post that was found and couldn't be read, when that is why it is `unchecked`.
+    seen: UnreadOut | None = None
 
 
 class PublicationOut(Schema):
@@ -476,6 +488,8 @@ class AddressOut(Schema):
     missing: str = ""
     # Nothing was found, but the site couldn't be looked through.
     unchecked: bool = False
+    # Unless this is set: it was found, and couldn't then be read.
+    seen: UnreadOut | None = None
 
 
 class ListedPostOut(Schema):
@@ -672,6 +686,7 @@ def live_address(
         "address": ahead.address,
         "missing": ahead.found.missing,
         "unchecked": ahead.found.unchecked,
+        "seen": ahead.found.seen and sending.as_seen(ahead.found.seen),
         "found": match
         and _found(sending.as_found(match) | {"other": ahead.other}, sending.as_asked(match.post)),
     }

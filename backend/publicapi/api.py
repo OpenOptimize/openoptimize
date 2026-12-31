@@ -1058,8 +1058,9 @@ class FoundPostOut(Schema):
     title: str
     status: str
     slug: str
-    by: Literal["source", "slug"] = Field(
-        description="How it was found: `source` is the page the draft was brought in from, `slug` is a "
+    by: Literal["source", "near", "slug"] = Field(
+        description="How it was found: `source` is the page the draft was brought in from, `near` is one "
+        "at that address but for what follows the `?`, which can be another page, `slug` is a "
         "post or page with the slug the draft would ask for."
     )
 
@@ -1084,12 +1085,12 @@ class ConflictOut(Schema):
     )
     choices: list[dict] = Field(
         description="What can be done: send again with one of these as the body. Empty if a token "
-        "may do none. `{}` tries the same again."
+        "may do none. After `unchecked`, the one without `as_new` tries the same again."
     )
     moves: WasNowOut | None = Field(
         default=None,
-        description="From where to where the live page's address would change if you update it. If the "
-        "draft's slug has changed again by then, you are asked again.",
+        description="From where to where the address of a published or private post would change if you "
+        "update it. If the draft's slug has changed again by then, you are asked again.",
     )
     status_change: WasNowOut | None = Field(
         default=None, description="The post's status, and the one updating it would give it."

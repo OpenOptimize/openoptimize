@@ -272,6 +272,8 @@ The answer is the attempt, with `status` as `sending`. Read
   written. Someone may have edited it in WordPress, put it in the Trash or
   published it. Or `why` is `exists`: this would be the first send, and the page the
   draft came from, or a post with its slug, is on the site already. `found` says which.
+  When `found.by` is `near`, only the part after the `?` differs from the page the draft came from,
+  so it can be another page.
   With `unchecked`, the site couldn't be looked through for one.
   The publication's `conflict` says why, and lists `choices`.
   Each is a body to send again with:
@@ -287,12 +289,14 @@ The answer is the attempt, with `status` as `sending`. Read
 
 A conflict also says what updating the post would do:
 
-- `moves`: the live page's address as it `was`, and as it would be `now`. If the draft's slug
-  has changed again when you answer, you are asked again.
+- `moves`: the address of a published or private post as it `was`, and as it would be `now`. You
+  always get this before a post moves, even if you sent `live`. If the draft's slug has changed
+  again when you answer, you are asked again.
 - `status_change`: the same for its status, such as `pending` to `draft`.
 - `replaces`: the fields this draft would write over, such as `title`, `content` and `seo_title`.
 
-Each is null or empty when there is nothing to say. After `unchecked`, the choice `{}` tries again.
+Each is null or empty when there is nothing to say. After `unchecked`, the choice
+without `as_new` tries again: `{}`, or `{"live": true}` if the draft was to go live.
 
 `overwrite` writes over the version that was found, and not one saved after it.
 After `exists`, it links the draft to that post and updates it, now and from then on.

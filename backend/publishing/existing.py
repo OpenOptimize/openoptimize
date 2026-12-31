@@ -1,9 +1,10 @@
 """Looking for a post that is there already, before a draft makes a second one. See
 docs/decisions/0127.
 
-Two rules, in this order. The page the draft came from, if it is on this site. Then any post or page
-with the slug the draft would ask for: WordPress keeps slugs apart within one type only, so a page
-and a post can end up at one address.
+Three rules, in this order. The page the draft came from, if it is on this site. Then one at the same
+address but for what follows the `?`, which can be another page. Then any post or page with the slug
+the draft would ask for: WordPress keeps slugs apart within one type only, so a page and a post can
+end up at one address.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from . import posts, wordpress
 from .models import Publication, PublishAttempt, PublishConnection
 from .posts import Client, Post, Refusal, SignedOut, TryAgain
 
-SOURCE, SLUG = "source", "slug"
+SOURCE, NEAR, SLUG = "source", "near", "slug"
 # How long one look may take in all, however many types the site has. The Send window's is shorter.
 LOOK_SECONDS = 30
 
@@ -34,7 +35,7 @@ _TRACKING = re.compile(
 @dataclass(frozen=True)
 class Match:
     post: Post
-    # Which rule found it: `SOURCE` or `SLUG`. Empty for one looked for by hand.
+    # Which rule found it: `SOURCE`, `NEAR` or `SLUG`. Empty for one looked for by hand.
     by: str = ""
     # Whether the site's own user may change it.
     can_update: bool = True
@@ -48,6 +49,8 @@ class Found:
     # Nothing was found, but not everywhere could be looked in. `again` is whether that may pass.
     unchecked: bool = False
     again: bool = False
+    # One that was found, but then couldn't be read.
+    seen: Post | None = None
 
 
 def came_from(brief: Brief) -> str:
@@ -80,12 +83,31 @@ class _Look:
     again: bool = False
     # What a connection made before 1.9 doesn't know, and the site wouldn't say.
     unknown: set[str] = field(default_factory=set)
+    # What it has said during this look.
+    asked: set[str] = field(default_factory=set)
 
     def went_wrong(self, error: Exception) -> None:
         if isinstance(error, SignedOut):
             raise error
         self.failed = True
         self.again = self.again or isinstance(error, TryAgain)
+
+    def newer(self) -> list[dict]:
+        """Types the site has that weren't there when it was last asked, as one can be added later."""
+        if "searched" in self.asked or "searched" in self.unknown:
+            return []
+        known = {k["type"] for k in self.kinds("")}
+        try:
+            added = [k for k in self.client.types() if k["type"] not in known]
+        except (Refusal, TryAgain) as e:
+            self.went_wrong(e)
+            return []
+        if added:
+            before = self.saved.searched
+            self.saved.searched = [*before, *added]
+            rows = PublishConnection.objects.in_workspace(self.saved.workspace)
+            rows.filter(id=self.saved.id, searched=before).update(searched=self.saved.searched)
+        return [kind | {"edits": False} for kind in added]
 
     def learn(self) -> None:
         """Ask for what a connection made before 1.9 doesn't have, once."""
@@ -103,6 +125,7 @@ class _Look:
                 self.unknown.add(name)
                 continue
             setattr(self.saved, name, value)
+            self.asked.add(name)
             # Not over what reconnecting it may have saved meanwhile.
             rows.filter(**{name: empty}).update(**{name: value})
 
@@ -153,16 +176,19 @@ def look(
     the type it would be sent as. What can't be asked is said, never taken for "there is none"."""
     this = _Look(client.within(seconds), saved, alive)
     this.learn()
-    if source and not on_site(source, saved):
-        # Not knowing where the site starts is no reason to say the page isn't on it.
-        near = "home" in this.unknown and wordpress.same_site(source, saved.address)
-        source = source if near else ""
-    kinds = this.kinds(first)
-    post, same = _through(this, kinds, source, slug)
+    # Not knowing where the site starts is no reason to say the page isn't on it. Its pages can even
+    # be on another host than WordPress.
+    if source and not on_site(source, saved) and "home" not in this.unknown:
+        source = ""
+    post, near, same = _through(this, this.kinds(first), source, slug)
+    if source and post is None and not near and (added := this.newer()):
+        post, near, more = _through(this, added, source, slug)
+        same += more
     by = SOURCE
     if post is None:
         # One people can see matters most.
-        post, by = min(same, key=lambda one: one.status != "publish", default=None), SLUG
+        by = NEAR if near else SLUG
+        post = min(near or same, key=lambda one: one.status != "publish", default=None)
     match = None
     if post is not None:
         try:
@@ -173,27 +199,36 @@ def look(
     partly = this.failed or bool(source and this.unknown)
     if match is not None:
         return Found(match, missing=source if by == SLUG and not partly else "")
-    return Found(missing="" if partly else source, unchecked=partly, again=this.again)
+    return Found(missing="" if partly else source, unchecked=partly, again=this.again, seen=post)
 
 
-def _through(this: _Look, kinds: list[dict], source: str, slug: str) -> tuple[Post | None, list[Post]]:
-    """The post at `source`, or else those with this slug. Both are asked for at once, and nothing
-    more is asked once the first is found."""
-    number, last = _number(source, this.saved), _last(source, this.saved)
-    if number and (post := _numbered(this, kinds, source, number)):
-        return post, []
+def _through(
+    this: _Look, kinds: list[dict], source: str, slug: str
+) -> tuple[Post | None, list[Post], list[Post]]:
+    """The post at `source`, or else those there but for the query, and those with this slug. All are
+    asked for at once, and nothing more is asked once the first is found."""
+    (number, alone), last = _number(source, this.saved), _last(source, this.saved)
+    near: list[Post] = []
+    if number and (post := _numbered(this, kinds, number)):
+        if alone:
+            return post, [], []
+        near.append(post)
     same = []
-    wanted = ",".join(dict.fromkeys(name for name in (last, slug) if name))
+    wanted = ",".join(dict.fromkeys(name for name in (last.lower(), slug) if name))
     for kind in kinds if wanted else []:
         for row in this.rows(kind, {"slug": wanted}):
-            if last and _same_address(row.link, source):
-                return row, []
-            if slug and (last == slug or row.slug != last):
+            if last and _same_path(row.link, source):
+                if _asked(row.link) == _asked(source):
+                    return row, [], []
+                near.append(row)
+            elif slug and (last.lower() == slug or row.slug != last.lower()):
                 same.append(row)
-    if last.isdigit():
-        # Some sites have the number alone in the address.
-        return _numbered(this, kinds, source, last), same
-    return None, same
+    # Some sites have the number alone in the address.
+    if last.isdigit() and (post := _numbered(this, kinds, last, source)):
+        if _asked(post.link) == _asked(source):
+            return post, [], []
+        near.append(post)
+    return None, near, same
 
 
 def by_address(
@@ -202,9 +237,13 @@ def by_address(
     """The post at an address someone gave. Raises `TryAgain` if that can't be told."""
     this = _Look(client.within(seconds), saved)
     this.learn()
-    if not on_site(address, saved):
+    if not on_site(address, saved) and "home" not in this.unknown:
         raise NotHere
-    post, _ = _through(this, this.kinds("post"), address, "")
+    post, near, _ = _through(this, this.kinds("post"), address, "")
+    if post is None and not near and (added := this.newer()):
+        post, near, _ = _through(this, added, address, "")
+    # Someone gave this address and sees what it found, so another query is no matter.
+    post = post or next(iter(near), None)
     if post is None and (this.failed or this.unknown):
         raise TryAgain("OpenOptimize couldn't look through the whole site.")
     return post
@@ -259,14 +298,13 @@ def _match(client: Client, saved: PublishConnection, post: Post, by: str) -> Mat
     return Match(full or post, by, can_update=full is not None)
 
 
-def _numbered(this: _Look, kinds: list[dict], source: str, number: str) -> Post | None:
-    """The post with this number, if it is the one at `source`."""
+def _numbered(this: _Look, kinds: list[dict], number: str, source: str = "") -> Post | None:
+    """The post with this number, if it is at the path of `source`, where one is given."""
     if not re.fullmatch(r"[0-9]{1,18}", number):
         return None
-    plain = _number(source, this.saved) == number
     for kind in kinds:
         for row in this.rows(kind, {"include": int(number)}):
-            if plain or _same_address(row.link, source):
+            if not source or _same_path(row.link, source):
                 return row
     return None
 
@@ -279,13 +317,13 @@ def _is_home(address: str, saved: PublishConnection) -> bool:
     return any(wordpress.same_site(address, h) and _path(address) == _path(h) for h in _homes(saved))
 
 
-def _number(address: str, saved: PublishConnection) -> str:
-    """The post's number in a plain address, `/?p=12`. Anywhere but on the home page, or with anything
-    else asked for, it can mean something else."""
+def _number(address: str, saved: PublishConnection) -> tuple[str, bool]:
+    """The post's number in a plain address, `/?p=12`, and whether nothing else is asked for there:
+    with more, it can be another page. Anywhere but on the home page it means something else."""
     asked = _asked(address)
     asked.pop("post_type", None)
-    alone = len(asked) == 1 and _is_home(address, saved)
-    return next((asked[name] for name in ("p", "page_id") if name in asked), "") if alone else ""
+    number = next((asked[name] for name in ("p", "page_id") if name in asked), "")
+    return (number if _is_home(address, saved) else ""), len(asked) == 1
 
 
 def _last(address: str, saved: PublishConnection) -> str:
@@ -307,11 +345,7 @@ def _asked(address: str) -> dict[str, str]:
     return {name: value for name, value in pairs if not _TRACKING.fullmatch(name)}
 
 
-def _same_address(one: str, other: str) -> bool:
-    """Whether two addresses are one page. Another query can be another page: `?lang=fr`."""
-    return (
-        bool(one)
-        and wordpress.same_site(one, other)
-        and _path(one) == _path(other)
-        and _asked(one) == _asked(other)
-    )
+def _same_path(one: str, other: str) -> bool:
+    """Whether two addresses are the same but for what follows the `?`. WordPress takes no notice of
+    capitals in a slug."""
+    return bool(one) and wordpress.same_site(one, other) and _path(one).casefold() == _path(other).casefold()

@@ -264,6 +264,45 @@ def test_a_site_that_cannot_be_looked_through_is_a_conflict(api, wp, connected, 
     assert go(api, brief, connected, **conflict["choices"][1])["post"]["status"] == "draft"
 
 
+def test_trying_again_can_still_go_live(api, wp, connected, brief):
+    allow()
+    wp.fails("GET", "wp/v2/pages", web_page(403), times=2)
+    conflict = go(api, brief, connected, settings={"status": "publish"}, live=True)["conflict"]
+    assert conflict["choices"] == [{"as_new": True}, {"live": True}]
+    assert go(api, brief, connected, **conflict["choices"][1])["post"]["status"] == "publish"
+
+
+def test_a_page_that_could_not_be_read_is_named(api, wp, connected, brief):
+    link = "https://wp.example.test/guards/"
+    page = wp.add_post("Guards", "best-gutter-guards", status="publish", link=link)
+    wp.fails("GET", rf"wp/v2/posts/{page['id']}", web_page(403))
+    conflict = go(api, brief, connected)["conflict"]
+    assert (conflict["why"], conflict["link"]) == ("unchecked", link) and "“Guards”" in conflict["detail"]
+
+
+@pytest.mark.parametrize("status", ["publish", "private"])
+def test_a_script_is_asked_before_it_moves_a_live_page(api, wp, connected, brief, status):
+    """However sure it was: it says `live` for the words, and may not know of the slug."""
+    allow()
+    go(api, brief, connected, settings={"status": status}, live=True)
+    page = wp.posts[0]
+    page["link"] = f"https://wp.example.test/{page['slug']}/"
+    write(brief, paragraph("Newer."), revision=5)
+    # Nothing to ask while the slug is as it was.
+    assert go(api, brief, connected, live=True)["conflict"] is None
+    was = page["slug"]
+    page["link"] = f"https://wp.example.test/{was}/"
+    Draft.objects.update(slug="newest", revision=6)
+    conflict = go(api, brief, connected, live=True)["conflict"]
+    assert (conflict["why"], page["slug"]) == ("live", was)
+    assert conflict["moves"] == {"was": page["link"], "now": "https://wp.example.test/newest/"}
+    assert conflict["detail"].startswith("Updating the post would change its address.")
+    assert go(api, brief, connected, **conflict["choices"][0])["conflict"] is None
+    assert page["slug"] == "newest"
+    # Once is enough.
+    assert go(api, brief, connected, live=True)["conflict"] is None
+
+
 def test_what_was_found_is_not_told_to_a_token_that_only_reads(owner, wp, workspace, connected, brief, api):
     wp.add_post("Not for everyone", "best-gutter-guards")
     found = go(api, brief, connected)

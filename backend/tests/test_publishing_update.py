@@ -449,7 +449,7 @@ def test_a_slug_in_the_trash_is_not_offered(owner, wp, connected, brief, post):
 def test_a_deleted_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     wp.posts.clear()
     again(owner, brief, connected)
-    nothing = {"version": "", "link": "", "keeps_versions": False, "found": None}
+    nothing = {"version": "", "link": "", "keeps_versions": False, "found": None, "seen": None}
     assert asks(owner, brief) == {"why": "deleted", **nothing}
     publication, _ = again(owner, brief, connected, as_new=True)
     assert publication.post_id == wp.posts[0]["id"] and publication.asks == {}

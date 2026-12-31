@@ -217,12 +217,12 @@ export type Conflict = {
   link: string
   keeps_versions: boolean
   /** The post that is there already, when `why` is `exists`. */
-  found?: { id: number; type: string; title: string; status: string; slug: string; by: 'source' | 'slug' } | null
+  found?: { id: number; type: string; title: string; status: string; slug: string; by: 'source' | 'near' | 'slug' } | null
   /** What updating the post would do: move its live address, change its status, and write over these. */
   moves?: { was: string; now: string } | null
   status_change?: { was: string; now: string } | null
   replaces?: string[]
-  /** Each is the body to send again with. An empty one tries the same again. */
+  /** Each is the body to send again with. After `unchecked`, the one without `as_new` tries the same again. */
   choices: SendInput[]
 }
 

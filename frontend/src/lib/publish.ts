@@ -34,6 +34,17 @@ export function moving(link: string, was: string, slug: string): { was: string; 
   return { was: from, now: parts.with(at, slug + parts[at].slice(was.length)).join('/') }
 }
 
+/** What one post of a type is called: "Page". A site connected before it said so has only "Pages". */
+export function kindOf(to: SendChoice, type: string): string {
+  const kind = to.post_types.find((t) => t.type === type)
+  const plain: Record<string, string> = { post: 'Post', page: 'Page' }
+  if (!kind) return plain[type] ?? type
+  return kind.singular || (kind.name === `${plain[type]}s` ? plain[type] : kind.name)
+}
+
+/** One with an address someone may already use. */
+export const hasAddress = (status: string) => status === 'publish' || status === 'private'
+
 /** An address with letters outside a to z as they read. */
 export const plainly = (address: string) => { try { return decodeURI(address) } catch { return address } }
 

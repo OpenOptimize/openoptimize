@@ -6,15 +6,17 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { ImageAddresses } from '@/lib/image-address'
 import { draftImages, featuredOf, socialImageOf, type Properties } from '@/lib/properties'
 import { api, ApiError } from '@/lib/api'
-import { endsAs, goesLive, moving, plainly, siteTime, standing, wantedFor, whyNotLive } from '@/lib/publish'
-import { ASKED, askedOf, DEFAULTS, leftOut, onlyLinked, sentAs, seoNames, STATUS, type SendState } from '@/lib/sending'
-import type { Asks, FoundPost, SendAhead, SendAnswers, SeoField } from '@/lib/types'
+import { endsAs, goesLive, hasAddress, kindOf, moving, plainly, siteTime, standing, wantedFor, whyNotLive } from '@/lib/publish'
+import { ASKED, askedOf, DEFAULTS, leftOut, onlyLinked, sentAs, seoNames, STATUS, UNREAD, type SendState } from '@/lib/sending'
+import type { Asks, FoundPost, SeenPost, SendAhead, SendAnswers, SeoField } from '@/lib/types'
 import { savedSlug, slugOf } from '@/lib/slug'
 
 /** The page as it is on the screen now. */
 export type SendPage = { doc: JSONContent; meta: PageMeta; slug: string; keyword: string; props: Properties; addresses: ImageAddresses }
 
 const link = 'inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-2'
+/** A window's buttons: in a row, or on a phone one above another with the last on top. */
+const buttons = 'flex flex-col-reverse gap-2 *:w-full *:justify-center sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:*:w-auto'
 const primary = 'flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 
 export function OpenPost({ href, children }: { href: string; children: ReactNode }) {
@@ -57,10 +59,21 @@ function SeoByHand({ page, fields }: { page: SendPage; fields: SeoField[] }) {
 
 export const without = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
-/** That a live page would move, and from where to where. Nothing if it stays put. */
-function Moves({ to }: { to: ReturnType<typeof moving> }) {
+/** That a page would move, and from where to where. Nothing if it stays put. */
+function Moves({ to, live }: { to: ReturnType<typeof moving>; live: boolean }) {
   if (!to) return null
-  return <p className="break-words [overflow-wrap:anywhere]" data-testid="address-moves">Its live address would change from <span className="font-medium">{without(to.was)}</span> to <span className="font-medium">{without(to.now)}</span>.</p>
+  return <p className="break-words [overflow-wrap:anywhere]" data-testid="address-moves">Its {live && 'live '}address would change from <span className="font-medium">{without(to.was)}</span> to <span className="font-medium">{without(to.now)}</span>.</p>
+}
+
+/** Which post it is: its title, address, and what it is. */
+function Named({ title, link, what }: { title: string; link: string; what?: string }) {
+  return (
+    <div className="grid gap-0.5 rounded-[10px] bg-muted px-3 py-2">
+      <p className="font-medium break-words">{title || 'No title'}</p>
+      {link && <p className="min-w-0 text-[13px]"><OpenPost href={link}><span className="break-all">{without(plainly(link))}</span></OpenPost></p>}
+      {what && <p className="text-[13px] text-muted-foreground">{what}</p>}
+    </div>
+  )
 }
 
 /** A post that is there already, which this draft may be meant for, and what can be done about it.
@@ -76,20 +89,16 @@ function Exists({ found, kind, wanted, address, own, replaces, becomes, barred }
   const shared = found.type !== wanted && address !== '' && without(plainly(address)) === without(plainly(found.link))
   return (
     <div className="grid gap-2.5" data-testid="exists">
-      <p className="font-medium">{source ? 'This draft came from a page on this site.' : `Another ${what} has the same slug.`}</p>
-      <div className="grid gap-0.5 rounded-[10px] bg-muted px-3 py-2">
-        <p className="font-medium break-words">{found.title || 'No title'}</p>
-        {found.link && <p className="min-w-0 text-[13px]"><OpenPost href={found.link}><span className="break-all">{without(plainly(found.link))}</span></OpenPost></p>}
-        <p className="text-[13px] text-muted-foreground">{kind} · {STATUS[found.status] ?? found.status}</p>
-      </div>
-      {!source && found.type === wanted && !found.nested && <p className="text-muted-foreground">WordPress would add a number to a new draft’s slug.</p>}
+      <p className="font-medium">{source ? 'This draft came from a page on this site.' : found.by === 'near' ? `This ${what} has almost the same address as the one this draft came from.` : `Another ${what} has the same slug.`}</p>
+      <Named title={found.title} link={found.link} what={`${kind} · ${STATUS[found.status] ?? found.status}`} />
+      {found.by === 'slug' && found.type === wanted && !found.nested && <p className="text-muted-foreground">WordPress would add a number to a new draft’s slug.</p>}
       {!source && shared && <p className="text-muted-foreground">A new one would have the same address, and visitors would see only one of them.</p>}
       {can && (
         <p className="text-muted-foreground">
           Updating replaces its {replaces}. {found.keeps_versions ? 'WordPress keeps the old title and text.' : 'WordPress keeps no old version, so what is there now can’t be got back.'} Anything not listed here stays as it is.
         </p>
       )}
-      {can && live && <Moves to={moving(found.link, found.slug, own)} />}
+      {can && hasAddress(found.status) && <Moves live={live} to={moving(found.link, found.slug, own)} />}
       {can && becomes && <p>{becomes}</p>}
       {found.other && <p>The brief “{found.other}” last sent to it.</p>}
       {!found.can_update ? <p>The WordPress user this site is connected as can’t edit it.</p> : barred && <p>{barred}</p>}
@@ -115,16 +124,16 @@ function Choose({ asks, said, live, starts, moved, going, ready, barred, busy, o
           </p>
         )}
         {live && <p className="text-muted-foreground">{changed ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
-        {(changed || asks.why === 'live') && !barred && <Moves to={moved} />}
+        {(changed || asks.why === 'live') && !barred && <Moves live={live} to={moved} />}
         {changed && going}
         {barred && (changed || asks.why === 'live') && <p>{barred}</p>}
         {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the Trash stays there' : ''}.{starts && ' It starts as a draft, for you to publish once it is there.'}</p>}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" className="btn mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>
+      <div className={buttons}>
+        <button type="button" className="btn sm:mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>
         {changed && <button type="button" className="btn" disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new draft</button>}
-        {changed && !barred && <button type="button" className={primary} disabled={busy || !ready} onClick={() => onSend({ overwrite: asks.version, live })}>Overwrite</button>}
-        {asks.why === 'live' && !barred && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ live: true })}>Update the live page</button>}
+        {changed && !barred && <button type="button" className={primary} disabled={busy || !ready} onClick={() => onSend({ overwrite: asks.version, live })}>{live ? 'Overwrite the live page' : 'Overwrite'}</button>}
+        {asks.why === 'live' && !barred && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ live: true })}>{live ? 'Update the live page' : 'Update the post'}</button>}
         {(asks.why === 'trashed' || asks.why === 'deleted') && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new post</button>}
       </div>
     </>
@@ -191,6 +200,9 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   // One the send found, or else one found on opening this.
   const found = asks ? (asks.why === 'exists' ? asks.found ?? null : null) : there || busy || failed ? null : ahead?.found ?? null
   const unchecked = asks ? asks.why === 'unchecked' : !there && !busy && !failed && !found && Boolean(ahead?.unchecked)
+  const seen: SeenPost | null | undefined = unchecked ? (asks ? asks.seen : ahead?.seen) : null
+  // The page it came from, when there is no post there.
+  const gone = !found && !unchecked && !there && !busy ? ahead?.missing ?? '' : ''
   const type = to.post_types.find((t) => t.type === filing.post_type)
   const takes = (taxonomy: string) => type?.taxonomies.includes(taxonomy) ?? false
   const featured = featuredOf(page.props, page.doc, page.addresses)
@@ -205,7 +217,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const slug = own || (there?.linked && !anew ? there.slug : '')
   // One it asked for before is not asked for again.
   const next = slug || slugOf(page.keyword)
-  const moved = live && next !== there!.asked_slug ? moving(there!.link, there!.slug, next) : null
+  const moved = hasAddress(current) && next !== there!.asked_slug ? moving(there!.link, there!.slug, next) : null
   const warnings = [
     ...(slug || found ? [] : [`There is no slug, so the keyword’s is used: ${slugOf(page.keyword) || 'WordPress will make one'}.`]),
     ...(featured || found ? [] : ['There is no featured image.']),
@@ -262,7 +274,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const post = pressed && !busy && !failed && !asks ? there : null
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else close() }}>
-      <DialogContent className={found || unchecked ? 'sm:max-w-xl' : 'sm:max-w-md'}>
+      <DialogContent className={found || unchecked || asks ? 'sm:max-w-xl' : 'sm:max-w-md'}>
         <DialogHeader>
           <DialogTitle>{post ? 'Sent to WordPress' : there && !anew ? 'Update in WordPress' : 'Send to WordPress'}</DialogTitle>
           <DialogDescription className="break-words">{to.name} · {without(to.address)}</DialogDescription>
@@ -282,16 +294,18 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               <div role="status" className="empty:absolute">
                 {found && (
                   <Exists
-                    found={found} kind={to.post_types.find((t) => t.type === found.type)?.name ?? found.type} wanted={filing.post_type} address={address ?? ''} own={own} becomes={turns}
+                    found={found} kind={kindOf(to, found.type)} wanted={filing.post_type} address={address ?? ''} own={own} becomes={turns}
                     replaces={seoNames(to.seo === 'no' ? [] : seo, ['title', 'text'])} barred={goesLive(left) ? whyNotLive(to, found.type) : ''}
                   />
                 )}
                 {unchecked && (
                   <div className="grid gap-1" data-testid="unchecked">
-                    <p className="font-medium">{ASKED.unchecked}</p>
-                    <p className="text-muted-foreground">{asks && 'Nothing was sent. '}If it is there, a new draft would be a second copy.</p>
+                    <p className="font-medium">{seen ? UNREAD : ASKED.unchecked}</p>
+                    {seen && <Named title={seen.title} link={seen.link} />}
+                    <p className="text-muted-foreground">{asks && 'Nothing was sent. '}{seen ? 'A' : 'If it is there, a'} new draft {seen ? 'may' : 'would'} be a second copy.</p>
                   </div>
                 )}
+                {gone && <p className="break-words" data-testid="missing">This draft came from <span className="break-all">{without(plainly(gone))}</span>. OpenOptimize couldn’t find a post at that address, so this will be sent as a new one.</p>}
               </div>
               {facts.length > 0 && (
                 <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 ${found || unchecked ? 'border-t pt-3' : ''}`}>
@@ -299,7 +313,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
                 </dl>
               )}
               {live && there?.link && !failed && <p>This post is live at <OpenPost href={there.link}><span className="break-all">{without(there.link)}</span></OpenPost>. Updating it changes that page at once.</p>}
-              <Moves to={moved} />
+              <Moves live={live} to={moved} />
               {!found && goingLive}
               {!found && !unchecked && barred && <p>{barred}</p>}
               {warnings.length > 0 && (
@@ -315,24 +329,23 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               )}
               <div role="status" className="empty:absolute">
                 {looking && !ahead && !busy && !failed && !unchecked && <p className="text-muted-foreground">Checking what is on the site…</p>}
-                {!found && ahead?.missing && !there && !busy && <p className="break-words" data-testid="missing">This draft came from <span className="break-all">{without(plainly(ahead.missing))}</span>. OpenOptimize couldn’t find a post at that address, so this will be sent as a new one.</p>}
                 {busy && sent && <p>{row?.progress || 'Saving the draft'}…</p>}
               </div>
               {failed && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{failed}</p>}
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn" disabled={busy} onClick={() => { reset(); setDismissed(false); onChange() }}>Change in Publishing</button>
+              <div className={buttons}>
+                <button type="button" className="btn sm:mr-auto" disabled={busy} onClick={() => { reset(); setDismissed(false); onChange() }}>Change in Publishing</button>
                 {found
-                  ? <span className="ml-auto flex flex-wrap justify-end gap-2">
-                    <button type="button" className="btn" disabled={busy || adding} onClick={() => press({ as_new: true })}>Send as a new draft</button>
-                    {/* Two posts at one address may have nothing to do with each other, so neither is suggested. */}
+                  ? <>
+                    <button type="button" className={`btn ${found.by === 'source' ? '' : 'max-sm:order-1'}`} disabled={busy || adding} onClick={() => press({ as_new: true })}>Send as a new draft</button>
+                    {/* It may have nothing to do with this draft, so it isn't suggested. */}
                     {found.can_update && !(goesLive(left) && whyNotLive(to, found.type)) && <button type="button" className={found.by === 'source' ? primary : 'btn'} disabled={busy || adding} onClick={() => void update()}>{found.status === 'publish' ? 'Update the live page' : `Update the ${found.type === 'page' ? 'page' : 'post'}`}</button>}
-                  </span>
+                  </>
                   : unchecked
-                  ? <span className="ml-auto flex flex-wrap justify-end gap-2">
+                  ? <>
                     <button type="button" className="btn" disabled={busy || adding} onClick={() => press({ as_new: true })}>Send as a new draft</button>
                     <button type="button" className={primary} disabled={busy || adding} onClick={lookAgain}>Try again</button>
-                  </span>
-                  : <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding || barred !== '' || !ready} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>}
+                  </>
+                  : <button type="button" className={primary} disabled={busy || adding || barred !== '' || !ready} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>}
               </div>
             </>
           )}

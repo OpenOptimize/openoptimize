@@ -115,6 +115,11 @@ CONFLICTS = {
 
 
 def _detail(why: str, row: Publication) -> str:
+    if why == Why.LIVE and row.asks.get("moves"):
+        return "Updating the post would change its address. Nothing was sent."
+    if why == Why.UNCHECKED and (seen := row.asks.get("seen")):
+        title = seen["title"] or "No title"
+        return f"OpenOptimize found “{title}” in WordPress but couldn't read it. Nothing was sent."
     if why == Why.UNSURE and row.linked and row.sent_at is None:
         return "This is the first update of a post that was already in WordPress. Nothing was sent."
     return CONFLICTS[why]
@@ -128,6 +133,9 @@ def _conflict(row: Publication) -> dict | None:
     found = row.asks.get("found")
     now = found["status"] if found else stands(row)
     ends = becomes(status_for(row.settings, now) if found else _status(row), now)
+    if why == Why.UNCHECKED:
+        # There is no post yet, so it would have the status that was chosen.
+        ends = _status(row)
     going = needs_leave(ends)
     live = {"live": True} if going else {}
     # Only what a token could do here.
@@ -139,7 +147,7 @@ def _conflict(row: Publication) -> dict | None:
         choices = [*([] if barred else [{"overwrite": version, **live}]), {"as_new": True}]
     elif why == Why.UNCHECKED:
         # The second tries the same again.
-        choices = [{"as_new": True}, {}]
+        choices = [{"as_new": True}, *([] if barred else [live])]
     else:
         choices = [{"as_new": True}]
     # What updating it would do, where that is one of the choices.
@@ -147,7 +155,7 @@ def _conflict(row: Publication) -> dict | None:
     return {
         "why": why,
         "detail": _detail(why, row),
-        "link": row.asks.get("link", ""),
+        "link": row.asks.get("link") or row.asks.get("seen", {}).get("link", ""),
         "keeps_versions": row.asks.get("keeps_versions", False),
         "found": found and {name: found[name] for name in ("id", "type", "title", "status", "slug", "by")},
         "moves": row.asks.get("moves") if updates else None,

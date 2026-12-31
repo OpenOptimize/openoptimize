@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { ago as agoFrom } from '@/lib/format'
-import { endsAs, siteTime, standing, statusesFor, zoneName } from '@/lib/publish'
+import { endsAs, kindOf, siteTime, standing, statusesFor, zoneName } from '@/lib/publish'
 import { AS, ASKED, leftOut, onlyLinked, sentAs, STATUS, type SendState } from '@/lib/sending'
 import type { ListedPost, SendAttempt, SendChoice, SentPost, SiteTerm } from '@/lib/types'
 import { savedSlug } from '@/lib/slug'
@@ -196,7 +196,7 @@ function LinkPost({ ids, to, busy, onPick, onLeave }: { ids: string; to: SendCho
               >
                 <span className="truncate font-medium">{p.title || 'No title'}</span>
                 <span className={`truncate ${quiet}`}>{without(p.link)}</span>
-                <span className={quiet}>{to.post_types.find((t) => t.type === p.type)?.name ?? p.type} · {STATUS[p.status] ?? p.status}</span>
+                <span className={quiet}>{kindOf(to, p.type)} · {STATUS[p.status] ?? p.status}</span>
               </div>
             ))}
           </div>

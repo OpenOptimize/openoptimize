@@ -1142,7 +1142,7 @@
       "ConflictOut": {
         "properties": {
           "choices": {
-            "description": "What can be done: send again with one of these as the body. Empty if a token may do none. `{}` tries the same again.",
+            "description": "What can be done: send again with one of these as the body. Empty if a token may do none. After `unchecked`, the one without `as_new` tries the same again.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -1183,7 +1183,7 @@
                 "type": "null"
               }
             ],
-            "description": "From where to where the live page's address would change if you update it. If the draft's slug has changed again by then, you are asked again."
+            "description": "From where to where the address of a published or private post would change if you update it. If the draft's slug has changed again by then, you are asked again."
           },
           "replaces": {
             "default": [],
@@ -1983,9 +1983,10 @@
       "FoundPostOut": {
         "properties": {
           "by": {
-            "description": "How it was found: `source` is the page the draft was brought in from, `slug` is a post or page with the slug the draft would ask for.",
+            "description": "How it was found: `source` is the page the draft was brought in from, `near` is one at that address but for what follows the `?`, which can be another page, `slug` is a post or page with the slug the draft would ask for.",
             "enum": [
               "source",
+              "near",
               "slug"
             ],
             "title": "By",

@@ -35,8 +35,14 @@ SEO_NAMESPACES = (
 SEO_FRAMEWORK_MARK = b"<!-- The SEO Framework by"
 
 POST_TYPES = [
-    {"type": "post", "rest_base": "posts", "name": "Posts", "taxonomies": ["category", "post_tag"]},
-    {"type": "page", "rest_base": "pages", "name": "Pages", "taxonomies": []},
+    {
+        "type": "post",
+        "rest_base": "posts",
+        "name": "Posts",
+        "singular": "Post",
+        "taxonomies": ["category", "post_tag"],
+    },
+    {"type": "page", "rest_base": "pages", "name": "Pages", "singular": "Page", "taxonomies": []},
 ]
 
 NO_HTTPS = (
@@ -403,10 +409,12 @@ def _post_types(data: Any) -> list[dict]:
         # A type with a REST namespace of its own is not under wp/v2, where drafts are sent.
         if kind.get("rest_namespace", "wp/v2") != "wp/v2":
             continue
+        labels = kind.get("labels")
         found.append(
             {
                 "type": name[:60],
                 "rest_base": base,
+                "singular": _text(labels.get("singular_name")) if isinstance(labels, dict) else "",
                 "name": _text(kind.get("name")) or name[:60],
                 "taxonomies": _strings(kind.get("taxonomies")),
             }
