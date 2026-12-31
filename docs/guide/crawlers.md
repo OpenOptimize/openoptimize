@@ -77,8 +77,8 @@ off:
 
 A gap in a line means nothing came in that day. It doesn't mean no crawler came.
 Days are in UTC and the dates end yesterday, as today isn't over. Under the lists'
-buttons it says how many days are missing, and when the last data was for if it has
-stopped.
+buttons it says when the log starts, how many days are missing, and when the last
+data was for if it has stopped.
 
 Under the chart are four lists:
 

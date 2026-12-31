@@ -75,6 +75,8 @@ class DatesOut(Schema):
     spans: dict[str, PeriodOut]
     first: date
     last: date
+    # The last day anything came in for, which can be today.
+    newest: date
     empty: list[date]
     period: PeriodOut
     before: PeriodOut | None
@@ -246,6 +248,7 @@ def _dates(held: list[date], given: AskedIn) -> tuple[sitepages.Dates, dict[str,
         "spans": {name: {"start": s, "end": e} for name, (s, e) in chosen.spans.items()},
         "first": chosen.first,
         "last": chosen.last,
+        "newest": held[-1],
         "empty": sorted(inside - some),
         "period": spans[0],
         "before": spans[1] if len(spans) > 1 else None,
@@ -294,7 +297,7 @@ def get_crawlers(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
                 "known": sorted(
                     (_named(c) for c in figures.ever(log)), key=lambda one: one["name"].casefold()
                 ),
-                "suspect": figures.suspect(found),
+                "suspect": figures.suspect(log, chosen.periods[0]),
                 "elsewhere": figures.elsewhere(log, asked, chosen.periods[0]),
                 "lost": log.lost,
                 "counting": busy,

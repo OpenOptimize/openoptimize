@@ -259,12 +259,14 @@ def _addresses(own: dict, requests: list[Request]) -> dict[tuple[str, str, str],
     have = {row.digest: row for row in rows.filter(digest__in=digests_of.values())}
     new = [at for at, digest in digests_of.items() if digest not in have]
     if new and rows.count() + len(new) > ADDRESSES_MAX:
-        rest = ("", "")
-        digests_of |= {at: address_digest(*rest) for at in new}
-        row, _made = rows.get_or_create(
-            digest=address_digest(*rest), defaults={**own, "host": "", "path": "", "page": False}
-        )
-        have[row.digest] = row
+        # Pages apart from files, as either can be asked for alone.
+        for page in {is_page(at[1]) for at in new}:
+            rest = ("", "" if page else "file")
+            digests_of |= {at: address_digest(*rest) for at in new if is_page(at[1]) is page}
+            row, _made = rows.get_or_create(
+                digest=address_digest(*rest), defaults={**own, "host": "", "path": rest[1], "page": page}
+            )
+            have[row.digest] = row
         new = []
     made = CrawledAddress.objects.bulk_create(
         (

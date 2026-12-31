@@ -1,7 +1,7 @@
 """What the Crawlers screen shows, from the daily totals. See docs/decisions/0187.
 
 Days are in UTC, as the logs' are. A day with nothing at all from any crawler is a gap and not a
-nought: nothing tells a quiet day from one whose log never came.
+zero: nothing tells a quiet day from one whose log never came.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from django.db.models import BigIntegerField, Count, ExpressionWrapper, F, Max, 
 from django.db.models.functions import Cast, Concat, Extract
 from django.utils import timezone
 
-from googledata import sitepages
+from googledata import query, sitepages
 from sites.models import Page, PageUrl, SitePage
 
 from .known import Kind, everyone
@@ -33,6 +33,8 @@ SUSPECT_LEAST = 20
 SUSPECT_SHARE = 0.9
 # How many crawlers a row names.
 NAMED = 4
+# Every word is looked for in every address, so many would take a long time.
+WORDS_MAX = 20
 
 CHECKS: dict[str, tuple[str, ...]] = {
     # Those shown to be someone else are left out unless asked for.
@@ -77,10 +79,10 @@ def days_held(log: CrawlerLog) -> list[date]:
 def dates(held: list[date], span: str, compare: str) -> sitepages.Dates:
     """The dates asked for, up to yesterday, the last whole day: today's figures would look like a fall.
     When a log stopped before that, the days since are missing and have to look it. On the first day there
-    is only today. Nothing is compared with dates that have nothing at all."""
+    is only today. Nothing is compared with dates that have nothing at all, or when these have nothing."""
     yesterday = timezone.now().astimezone(UTC).date() - timedelta(days=1)
     said = sitepages.dates(held[0], yesterday if held[0] <= yesterday else held[-1], span, compare)
-    if len(said.periods) > 1 and not any_held(held, said.periods[1]):
+    if len(said.periods) > 1 and not all(any_held(held, period) for period in said.periods):
         return replace(said, periods=said.periods[:1])
     return said
 
@@ -220,10 +222,13 @@ def crawlers(log: CrawlerLog, asked: Asked, periods: list[Period]) -> list[dict[
     return sorted(kept, key=lambda one: (-one["now"], one["name"].casefold()))
 
 
-def suspect(found: list[dict[str, Any]]) -> bool:
-    """Whether so much fails that the addresses in the log are more likely to be wrong."""
-    failed = sum(one["checks"][Check.FAILED] for one in found)
-    checked = failed + sum(one["checks"][Check.VERIFIED] for one in found)
+def suspect(log: CrawlerLog, period: Period) -> bool:
+    """Whether so much fails that the addresses in the log are more likely to be wrong. Of everything that
+    came: one crawler that many pretend to be says nothing about the log."""
+    rows = CrawlerDay.objects.in_workspace(log.workspace_id).filter(_within(period), log=log)
+    said = dict(rows.order_by().values_list("check_state").annotate(n=Sum("requests")))
+    failed = said.get(Check.FAILED, 0)
+    checked = failed + said.get(Check.VERIFIED, 0)
     return checked >= SUSPECT_LEAST and failed / checked >= SUSPECT_SHARE
 
 
@@ -292,9 +297,16 @@ def bare(search: str) -> str:
     return said.split("#", 1)[0]
 
 
+def _words(search: str) -> list[str]:
+    words = bare(search).split()
+    if len(words) > WORDS_MAX:
+        raise query.Refused(f"Search for {WORDS_MAX} words or fewer.")
+    return words
+
+
 def _searched(rows: QuerySet, search: str, host: str, path: str) -> QuerySet:
     rows = rows.annotate(spelled=Concat(F(host), F(path)))
-    for word in bare(search).split():
+    for word in _words(search):
         rows = rows.filter(spelled__icontains=word)
     return rows
 
@@ -442,8 +454,11 @@ def _own_pages(log: CrawlerLog) -> QuerySet[Page]:
 
 def elsewhere(log: CrawlerLog, asked: Asked, period: Period) -> int:
     """Requests for addresses past the most that are kept apart. They are in every total."""
-    rows = _page_rows(log, Asked(asked.kind, asked.crawler, asked.check, files=True))
-    return rows.filter(_within(period), address__host="").aggregate(n=Sum("requests", default=0))["n"]
+    return (
+        _page_rows(log, asked)
+        .filter(_within(period), address__host="")
+        .aggregate(n=Sum("requests", default=0))["n"]
+    )
 
 
 # --- pages nobody asked for -----------------------------------------------------------------------
@@ -476,7 +491,7 @@ def missed(
     came = _page_rows(log, Asked(asked.kind, asked.crawler, asked.check, files=True)).filter(_within(period))
     asked_for = _pages_asked_for(log, came)
     rows = own.exclude(id__in=asked_for)
-    for word in bare(search).split():
+    for word in _words(search):
         rows = rows.filter(Q(address__icontains=word) | Q(title__icontains=word))
     total = rows.count()
     if size:
