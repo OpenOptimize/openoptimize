@@ -224,7 +224,12 @@ BODIES = {
 }
 
 
+# Parts of an address that aren't IDs, where one that isn't on the list is refused before anything else.
+CHOICES = {"what": "script"}
+
+
 def fill(path: str, **ids: str) -> str:
+    ids = {**CHOICES, **ids}
     return re.sub(r"\{(\w+)\}", lambda m: str(ids.get(m.group(1), NOBODY)), path)
 
 
