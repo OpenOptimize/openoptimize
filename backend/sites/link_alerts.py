@@ -49,7 +49,8 @@ def _key(address: str) -> str:
 
 def _out_of_sight(workspace_id, site: Site, **where) -> tuple[dict[str, set[UUID]], set[UUID]]:
     """What the pages that could not be read this time linked to when last read: each address with
-    the pages that had it, and the pages the addresses lead to. Nothing about these is known to have changed."""
+    the pages that had it, and the pages the addresses lead to. Nothing about these is known to have
+    changed."""
     pages = Page.objects.in_workspace(workspace_id).filter(
         id__in=linkgraph.listed(workspace_id, site), mark__in=UNREADABLE
     )
