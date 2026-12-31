@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, PageLinks, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, PageLinks, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -241,6 +241,11 @@ export class MockApi {
   failSaves = false
   /** Held back this long before a version's new name is answered. */
   nameDelay = 0
+  /** Set to have every draft save refused with this. */
+  refuseSaves: { status: number; detail: string } | null = null
+  /** What was sent to be kept beside the draft, and how that is answered: null fails it. */
+  unsaved: { doc: unknown; revision: number }[] = []
+  unsavedAnswer: UnsavedKept | null = { id: 'mine', saved: false }
   /** Each change of terms asked for. */
   termsSent: { off: string[]; added: string[] }[] = []
   /** Held back this long before a change of terms is answered. */
@@ -695,7 +700,13 @@ export class MockApi {
       const back: Restored = { ...fullBrief(this, this.shapeBrief).draft, doc: version.doc, seo_title: version.seo_title, description: version.description, slug: version.slug, properties: version.properties, revision: sent.revision! + 1, kept: this.versions.at(-1)!.id }
       return json(back)
     }
-    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
+    if (method === 'POST' && (path === `/briefs/${BRIEF_ID}/draft/unsaved` || path === `/shared/${VIEW_TOKEN}/draft/unsaved`)) {
+      if (!this.unsavedAnswer) return json({ detail: 'Offline' }, 503)
+      this.unsaved.push(request.postDataJSON() as { doc: unknown; revision: number })
+      return json(this.unsavedAnswer)
+    }
+    if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft` || path === `/shared/${VIEW_TOKEN}/draft`)) {
+      if (this.refuseSaves) return json({ detail: this.refuseSaves.detail }, this.refuseSaves.status)
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
       this.draftSaves += 1
       if (this.draftDelay) await new Promise((r) => setTimeout(r, this.draftDelay))

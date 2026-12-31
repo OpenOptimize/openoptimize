@@ -22,7 +22,7 @@ export function dayOf(at: string, now: Date = new Date()): string {
 
 export const whenOf = (at: string, now?: Date) => `${dayOf(at, now)}, ${timeOf(at)}`
 
-const LABELS: Record<Exclude<VersionLabel['what'], 'named'>, string> = {
+const LABELS: Record<Exclude<VersionLabel['what'], 'named' | 'unsaved'>, string> = {
   imported: 'Imported from a web page',
   done: 'Marked as done',
   before_docs: 'Before a Google Docs sync',
@@ -30,7 +30,11 @@ const LABELS: Record<Exclude<VersionLabel['what'], 'named'>, string> = {
   before_restore: 'Before a restore',
 }
 
-export const labelText = (label: VersionLabel) => (label.what === 'named' ? label.name ?? '' : LABELS[label.what])
+export function labelText(label: VersionLabel): string {
+  if (label.what === 'named') return label.name ?? ''
+  if (label.what === 'unsaved') return label.by ? `${label.by}’s unsaved copy` : 'An unsaved copy'
+  return LABELS[label.what]
+}
 export const nameOf = (version: VersionRow) => version.labels.find((l) => l.what === 'named')?.name ?? ''
 
 const ROUTES: Partial<Record<SavedBy['via'], string>> = { docs: 'Google Docs', api: 'the API' }

@@ -21,7 +21,7 @@ import { useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useSites } from '@/lib/sites'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { HistorySource } from '@/components/History'
-import type { BriefFull, Cost, DoneInfo, DraftBody, Restored, Saved, VersionFull, VersionList, VersionRow } from '@/lib/types'
+import type { BriefFull, Cost, DoneInfo, DraftBody, Restored, Saved, VersionFull, VersionList, VersionRow, UnsavedKept } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
 
@@ -133,6 +133,7 @@ export function BriefEditor() {
   }, [])
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
+  const keepUnsaved = useCallback((draft: DraftBody, revision: number) => api.post<UnsavedKept>(`/briefs/${id}/draft/unsaved`, { ...draft, revision }), [id])
   const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
   const ignoreFacts = useCallback((facts: string[], ignored: boolean) => api.put<{ facts_ignored: string[] }>(`/briefs/${id}/draft/facts/ignored`, { facts, ignored }), [id])
   const reads = can('manage')
@@ -220,6 +221,7 @@ export function BriefEditor() {
   return (
     <SiteIcons key={brief.id} from={`/briefs/${brief.id}/site-icons`}><Workbench
       keepAs={brief.id}
+      keepUnsaved={keepUnsaved}
       brief={brief.data}
       keyword={brief.keyword}
       host={brief.site?.host}

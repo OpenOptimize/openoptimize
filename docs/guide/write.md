@@ -9,7 +9,12 @@ says so and tries again. Earlier versions are kept: see
 [Earlier versions](#earlier-versions).
 
 If the same draft is changed somewhere else, your copy turns read only and a
-bar offers **Reload the latest**.
+bar offers **Reload the latest**. What you had typed is kept as an unsaved
+copy in [History](#earlier-versions), and the bar opens it for you. Through a
+share link, or as a guest, it is kept for the team instead.
+
+While the draft can't be saved, this browser keeps what you typed for a week
+and offers it back when you open the brief again. Signing out clears it.
 
 The score on the right updates as you type, so you see each change at once.
 From an empty draft, choose **Import from URL** to
