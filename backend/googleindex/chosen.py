@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta
+from typing import NoReturn
 from uuid import UUID
 
 from django.db import transaction
@@ -184,50 +185,57 @@ def run(job: Job) -> None:
     left = {UUID(p) for p in job.payload["pages"]} - done
     day, kept = google_today(), bool(done)
     found = _through(workspace, site_id, left)
-    trouble: list[str] = []
+    # By property, with those found before it last stood aside.
+    trouble: dict[str, str] = dict(job.payload.get("trouble", {}))
     if (
         sum(len(pages) for pages in found.values())
         < checking.listed(workspace, site_id).filter(id__in=left).count()
     ):
-        trouble.append(CHANGED)
+        trouble.setdefault("", CHANGED)
     try:
         for prop, pages in found.items():
+            key = allowance.key_of(prop.site_url)
+            if key in trouble:
+                continue
             try:
                 for page, asked, answer in _answers(workspace, site_id, prop, pages, alive):
                     if google_today() != day:
                         if kept:
                             checking.keep_day(job, site_id, day)
                         day, kept = google_today(), False
-                    _keep(job, site_id, page, asked, answer, allowance.key_of(prop.site_url))
+                    _keep(job, site_id, page, asked, answer, key)
                     kept = kept or isinstance(answer, dict)
                     if time.monotonic() - started > checking.SLICE_SECONDS and waiting():
                         if kept:
                             # Before it is let go of, as the day can end while it waits.
                             checking.keep_day(job, site_id, day)
                             kept = False
-                        stand_aside(job)
-                        return
+                        stand_aside(job, trouble)
             except _Trouble as e:
                 # Another property's pages have nothing to do with it.
-                trouble.append(str(e))
+                trouble[key] = str(e)
     finally:
         if kept:
             checking.keep_day(job, site_id, day)
     if trouble:
-        raise jobs.JobFailed(trouble[0])
+        raise jobs.JobFailed(next(iter(trouble.values())))
 
 
-def stand_aside(job: Job) -> None:
-    """Let every check that waits go first. This one then goes on from where it is."""
+def stand_aside(job: Job, trouble: dict[str, str] | None = None) -> NoReturn:
+    """Let every check that waits go first. This one then goes on from where it is, and knows of the
+    `trouble` it had. It ends this attempt: another worker may have the job already."""
     with jobs.leased(job):
         now = timezone.now()
         rows = Job.objects.in_workspace(job.workspace_id).filter(id=job.id)
         payload = rows.values_list("payload", flat=True).get()
         payload["since"] = _since(job).isoformat()
+        if trouble:
+            payload["trouble"] = trouble
         # The queue goes by when each was made.
         rows.update(
             status=Job.Status.QUEUED, payload=payload, created=now, run_after=now, locked=None, attempts=0
         )
+    raise jobs.LeaseLost
 
 
 def _answers(workspace: Workspace, site_id: UUID, prop: Property, pages: list[checking.Candidate], alive):

@@ -185,6 +185,51 @@ def test_one_propertys_failure_leaves_anothers_pages_alone(owner, fake, site):
     assert (now["state"], now["done"]) == ("failed", 1) and "can't check" in now["error"]
 
 
+def test_why_a_property_failed_is_remembered_while_others_go_first(owner, fake, site, monkeypatch):
+    fake.add(DOMAIN, {})
+    use(owner, site, WWW, DOMAIN)
+    pages = add_pages(site, "a") + add_pages(site, "b", "c", home="https://blog.example.com/")
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED") if address == HOME + "a" else None
+    waits = iter([True])
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(chosen, "waiting", lambda: len(fake.order) > 1 and next(waits, False))
+    ask(owner, site, pages)
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"]) == ("failed", 2) and "can't check" in now["error"]
+    assert fake.order.count("a") == 1
+
+
+def test_one_that_stood_aside_is_not_finished_by_the_worker_that_let_it_go(owner, fake, site, monkeypatch):
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    waits = iter([True])
+    monkeypatch.setattr(chosen, "waiting", lambda: next(waits, False))
+    real, held = chosen.stand_aside, []
+
+    def taken(*args):
+        try:
+            real(*args)
+        finally:
+            # Another worker has it before this one has let go.
+            held.append(jobs.claim((chosen.JOB,)))
+
+    monkeypatch.setattr(chosen, "stand_aside", taken)
+    ask(owner, site, add_pages(site, *"abc"))
+    jobs.run_next((chosen.JOB,))
+    assert Job.objects.get(kind=chosen.JOB).status == "running"
+    jobs.run(held[0])
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"]) == ("done", 3)
+
+
+def test_checks_by_themselves_leave_what_was_promised(owner, fake, site, monkeypatch):
+    add_pages(site, *"abcd")
+    monkeypatch.setattr(chosen, "_promised", lambda: {allowance.key_of(WWW): allowance.A_DAY - 2})
+    switch(owner, site)
+    work()
+    assert len(fake.inspected) == 2
+
+
 def test_a_property_taken_off_before_it_starts_is_said(owner, fake, site):
     ask(owner, site, add_pages(site, "a"))
     SiteProperty.objects.all().delete()
@@ -223,7 +268,7 @@ def test_long_checks_take_turns(owner, fake, site, monkeypatch):
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
     kept = []
     real = chosen.stand_aside
-    monkeypatch.setattr(chosen, "stand_aside", lambda job: (kept.append(IndexDay.objects.count()), real(job)))
+    monkeypatch.setattr(chosen, "stand_aside", lambda *a: (kept.append(IndexDay.objects.count()), real(*a)))
     ask(owner, site, add_pages(site, "a", "b"))
     for name, tails_ in (("Two", "cd"), ("Three", "ef")):
         other = site_for(owner, f"{WWW}{name.lower()}/", name=name)

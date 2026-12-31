@@ -309,7 +309,6 @@ def _read_files(
             return
         if chosen.waiting():
             chosen.stand_aside(job)
-            return
         alive()
         try:
             keys, error, cached = _read(row, barred)
