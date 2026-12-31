@@ -564,19 +564,20 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
     await factChoices.saver.settle()
     return (await settle.current()) === null || factChoices.saver.sending() ? unsavedYet : null
   }
+  const draftHeld = (from: Editor): Held => {
+    const now = current.current
+    const choice = (wanted: 'covered' | 'missing') => Object.entries(factChoices.choices).filter(([, c]) => c === wanted).map(([fact]) => fact)
+    return { doc: from.getJSON(), words: result?.words ?? draft.words, title: now.meta.title, description: now.meta.description, slug: keptSlug.current, props: now.props, ticked: choice('covered'), missing: choice('missing') }
+  }
+  // Once someone else has saved, the draft is no longer the one on this screen.
+  const draftNow = async (): Promise<Held> => (conflict || !editor ? history!.current() : draftHeld(editor))
   const askRestore = async (version: VersionFull, reader: Editor) => {
     setRestoreError('')
     const wrong = await readyToRestore()
     // Another version was opened, or this one closed, while that saved.
     if (pickedNow.current !== version.id) return
     if (wrong || !editor) return setRestoreError(wrong ?? unsavedYet)
-    const now = current.current
-    const choice = (wanted: 'covered' | 'missing') => Object.entries(factChoices.choices).filter(([, c]) => c === wanted).map(([fact]) => fact)
-    setRestoring({
-      version,
-      then: heldOf(version, reader.getJSON()),
-      now: { doc: editor.getJSON(), words: result?.words ?? draft.words, title: now.meta.title, description: now.meta.description, slug: keptSlug.current, props: now.props, ticked: choice('covered'), missing: choice('missing') },
-    })
+    setRestoring({ version, then: heldOf(version, reader.getJSON()), now: draftHeld(editor) })
   }
   const restore = async (id: string, parts: RestorePart[], note: (back: Restored) => { kept: string; text: string } | null): Promise<string | null> => {
     if (!history || !editor) return unsavedYet
@@ -834,7 +835,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
 
   return (
     <div className="flex h-full gap-2">
-      {past.picked && <VersionPage state={past} brief={brief} keyword={keyword} addresses={addresses} cannot={cannotRestore} wrong={restoreError} takesFocus={narrow} onBack={past.leave} onRestore={(version, reader) => void askRestore(version, reader)} />}
+      {past.picked && <VersionPage state={past} brief={brief} keyword={keyword} addresses={addresses} draftNow={draftNow} cannot={cannotRestore} wrong={restoreError} takesFocus={narrow} onBack={past.leave} onRestore={(version, reader) => void askRestore(version, reader)} />}
       {restoring && past.picked && (
         <RestoreDialog
           key={restoring.version.id} {...restoring} sent={sendState.info.publications.some((p) => p.post !== null || p.sent_at !== null || p.sending)} onClose={() => setRestoring(null)}
@@ -912,7 +913,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
             </span>
             <span className="ml-auto flex flex-none gap-2">
               {clash?.how === 'kept' && clash.id && history
-                ? <button className="btn bg-(--page-bg) text-foreground" onClick={() => { setDrawer(false); void past.openAt(clash.id!) }}>Open it</button>
+                ? <button className="btn bg-(--page-bg) text-foreground" onClick={() => { setDrawer(false); void past.openAt(clash.id!) }}>See what differs</button>
                 : clash && clash.how !== 'saved' && clash.how !== 'sending' && copyMineButton}
               {/* Kept in the browser it is offered back, so the browser need not ask about losing it. */}
               <button className="btn bg-(--page-bg) text-foreground" disabled={clash?.how === 'sending'} onClick={() => { if (clash?.how === 'here') autosave.discard(); window.location.reload() }}>Reload the latest</button>

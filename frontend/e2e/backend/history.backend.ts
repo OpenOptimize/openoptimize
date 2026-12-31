@@ -46,4 +46,10 @@ test('a named version is put back over a cleared draft, and what it replaced is 
   await opener.click()
   await history.getByRole('button', { name: /Before a restore/ }).click()
   await expect(page.getByTestId('version-page')).toContainText('Gone.')
+  // The version before it is the one that was named.
+  await page.getByRole('button', { name: 'What it changed' }).click()
+  await expect(page.getByTestId('changes-summary')).toHaveText(/^1 word added, [\d,]+ words removed/)
+  await expect(page.getByRole('document', { name: 'What changed in the draft' }).locator('del').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Changed since' }).click()
+  await expect(page.getByTestId('changes-summary')).toHaveText(/^[\d,]+ words added, 1 word removed/)
 })

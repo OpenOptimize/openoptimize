@@ -28,8 +28,11 @@ for (const width of [375, 1366]) {
     await expectNoPageOverflow(page)
     expect(api.unsaved).toHaveLength(1)
     expect(JSON.stringify(api.unsaved[0]!.doc)).toContain('My words.')
-    await clash(page).getByRole('button', { name: 'Open it' }).click()
+    await clash(page).getByRole('button', { name: 'See what differs' }).click()
     await expect(page.getByTestId('version-page')).toContainText('Sam’s unsaved copy')
+    await expect(page.getByRole('button', { name: 'What differs' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'What it changed' })).toHaveCount(0)
+    await expect(page.getByTestId('changes-summary')).toContainText('added')
     await page.getByTestId('version-page').getByRole('button', { name: 'Back' }).click()
     await expect(page.getByRole('complementary', { name: 'History' })).toContainText('Sam’s unsaved copy')
     // The server has it, so nothing is asked on the way out and nothing is offered back.
