@@ -130,10 +130,18 @@ def _ask(workspace: Workspace, level: str, site_url: str) -> tuple[list[console.
 
 
 def adopt(
-    workspace: Workspace, user_id, sites: list[Site], level: str, site_url: str, asked: dict | None
+    workspace: Workspace,
+    user_id,
+    sites: list[Site],
+    level: str,
+    site_url: str,
+    asked: dict | None,
+    figures: bool = True,
 ) -> None:
-    """Give new sites this property and import everything Google has for it. Inside the
-    transaction that made them, so there is never a site without the figures asked for."""
+    """Give new sites this property and import everything Google has for it, unless `figures` is
+    off: then nothing comes in until someone presses Import. Inside the transaction that made
+    them, so there is never a site without the figures asked for."""
     for site in sites:
         properties.give(workspace, user_id, site.id, level, site_url, asked)
-    properties.start(workspace, user_id, sites[0].id, properties.MONTHS_MAX)
+    if figures:
+        properties.start(workspace, user_id, sites[0].id, properties.MONTHS_MAX)

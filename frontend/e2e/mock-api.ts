@@ -390,6 +390,8 @@ export class MockApi {
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleConnection['problem'] = ''
   aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
+  /** For those that differ. */
+  aboutProperties: Record<string, AboutProperty> = {}
   workspaceProperties: WorkspaceProperties = { properties: [], problems: {} }
   /** Whether Google could be told a connection ended. */
   googleRevoked = true
@@ -934,7 +936,10 @@ export class MockApi {
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }
-    if (method === 'POST' && path === '/search-console/about') return json(this.aboutProperty)
+    if (method === 'POST' && path === '/search-console/about') {
+      const { site_url } = request.postDataJSON() as { site_url: string }
+      return json(this.aboutProperties[site_url] ?? this.aboutProperty)
+    }
     if (method === 'POST' && path === '/new-sites') {
       const sent = request.postDataJSON() as { sites: { name: string; home: string; country: string }[] }
       this.siteCreates.push(sent)
