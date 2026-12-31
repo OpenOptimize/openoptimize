@@ -269,7 +269,7 @@ class Draft(WorkspaceOwned):
     # did, a label (maybe empty) when a share link did.
     done_by_name = models.CharField(max_length=254, blank=True, default="")
     done_by_link_label = models.CharField(max_length=120, null=True, blank=True)
-    # Who last saved it and how, as text and plain ids for the same reason (decision 0127).
+    # Who last saved it and how, as text and plain ids for the same reason (decision 0128).
     saved_at = models.DateTimeField(null=True, blank=True)
     saved_by = models.UUIDField(null=True, blank=True)
     saved_by_name = models.CharField(max_length=254, blank=True, default="")
@@ -293,7 +293,7 @@ class Draft(WorkspaceOwned):
 
 class DraftVersion(WorkspaceOwned):
     """An earlier draft, kept when a save replaced it or at a moment worth coming back to (decision
-    0127). Written only with its brief held. People, links and images are plain ids: a version
+    0128). Written only with its brief held. People, links and images are plain ids: a version
     outlives them, and deleting one never writes here."""
 
     class Via(models.TextChoices):

@@ -33,7 +33,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 - The HTML download asks X for a large image when the page has one.
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
-  which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0127).
+  which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
 - Moving to a field low in **Publishing**, or in any other scrolling panel, no longer shifts the whole app up.
 
 ## 1.8.0

@@ -1,4 +1,4 @@
-# 0127: The draft a save replaces is kept when it would be missed
+# 0128: The draft a save replaces is kept when it would be missed
 
 **Status:** accepted (2026-12-31, issue #76). Follows [0038](0038-one-lock-order-for-drafts-and-jobs.md), [0052](0052-draft-done-state.md) and
 [0060](0060-postgres-keeps-a-briefs-rows-in-its-workspace.md).
