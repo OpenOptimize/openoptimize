@@ -528,3 +528,13 @@ def test_crawling_and_links_are_shown_as_bing_gave_them(owner, fake):
     sources = owner.get(f"/api/sites/{site}/bing/links/one", {"address": PAGE}).json()
     assert [(r["source"], r["anchor"]) for r in sources["rows"]] == [(OTHER, "a starter")]
     assert owner.get(f"/api/sites/{site}/bing/links/one", {"address": OTHER}).status_code == 404
+
+
+def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
+    site = connected(owner)
+    work()
+    old = date.today() - timedelta(days=200)
+    QueryTrafficDay.objects.update(day=old)
+    one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
+    assert one["points"], "the list's own figures"
+    assert all(p["start"] > old.isoformat() for p in one["points"])

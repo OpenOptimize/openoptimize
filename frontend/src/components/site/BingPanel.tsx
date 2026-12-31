@@ -37,14 +37,14 @@ export function BingPanel({ site, by, name, asked, search, over, close }: { site
             <>
               {by === 'pages' && (
                 <div className="flex flex-wrap gap-2">
-                  {data.page_id && <Link className={action} to={pageLink(site, name, data.page_id)}>Open page</Link>}
+                  {data.page_id && <Link className={action} to={pageLink(site, data.page_address ?? name, data.page_id)}>Open page</Link>}
                   <a className={action} href={name} target="_blank" rel="noreferrer">Visit</a>
                 </div>
               )}
               {data.now && (
                 <p className="tabular-nums text-muted-foreground">{plural(data.now.clicks, 'click')}, {plural(data.now.impressions, 'impression')}{data.now.position !== null && `, position ${shown(data.now.position, 'position')}`}</p>
               )}
-              {data.points.length > 0 && <PerformanceChart small measures={['clicks', 'impressions', 'ctr']} now={data.now ?? { clicks: 0, impressions: 0, ctr: null, position: null }} before={null} points={data.points} period={search.period!} compared={null} height={170} />}
+              {data.points.length > 0 && <PerformanceChart small measures={['clicks', 'impressions', 'ctr']} now={data.now!} before={null} points={data.points} period={search.period!} compared={null} height={170} />}
               {data.rows.length === 0 ? <p className="text-muted-foreground">Bing lists no {by === 'pages' ? 'queries for this page' : 'pages for this query'} on these dates.</p> : (
                 <section>
                   <h3 className="mb-1 font-medium">{by === 'pages' ? 'Queries' : 'Pages shown'}</h3>
@@ -56,7 +56,7 @@ export function BingPanel({ site, by, name, asked, search, over, close }: { site
                             : <a href={row.name} target="_blank" rel="noreferrer" title={row.name} className="block truncate font-medium hover:underline">{shortAddress(row.name, site.home)}</a>}
                           <span className="block text-[12.5px] tabular-nums text-muted-foreground">{count(row.now.clicks)} {row.now.clicks === 1 ? 'click' : 'clicks'}, {plural(row.now.impressions, 'impression')}{row.now.position !== null && `, position ${shown(row.now.position, 'position')}`}</span>
                         </span>
-                        {row.page_id && <Link className={action} to={pageLink(site, row.name, row.page_id)}>Open page</Link>}
+                        {row.page_id && <Link className={action} to={pageLink(site, row.page_address ?? row.name, row.page_id)}>Open page</Link>}
                       </li>
                     ))}
                   </ul>
