@@ -37,6 +37,8 @@ The download is a zip file. It holds:
   `search-addresses.json` and `search-queries.json` say what each number is;
 - the notes people put on its sites' charts and the pages each is about (`notes.json`,
   `note-pages.json`);
+- the alerts of its sites (`alerts.json`), and which checks are on for each and with what limits
+  (`alert-checks.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 

@@ -102,6 +102,8 @@ ORDER = [
     "publishing_publication",
     "publishing_publishattempt",
     "publishing_publishedmedia",
+    "alerts_sitecheck",
+    "alerts_alert",
     "publicapi_webhook",
     "publicapi_webhookdelivery",
 ]
