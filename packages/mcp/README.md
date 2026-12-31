@@ -76,6 +76,8 @@ editing. Use the full path to `node` if the client cannot find it.
 | `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
+| `list_alerts` | What changed on a site (`site_id`), or on every site, as the app's checks and your own alerts found it, most serious first. Optional `status` (default `open`), `severity` (`look`, `watch` or `good`), `check`, `limit` (default 25, up to 200) and `offset`. Starts with the checks that are off or can't answer yet. |
+| `get_alert` | One alert (`id`): the pages or searches behind it with their figures, its figure by day, how the check decides and what the figures leave out. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.

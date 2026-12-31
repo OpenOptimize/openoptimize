@@ -545,13 +545,38 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## Read a site's alerts
+
+`GET /api/v1/alerts` lists what has changed on your sites, for a token made by an owner or an admin:
+
+```bash
+curl -H "Authorization: Bearer oo_..." \
+  "https://openoptimize.example.com/api/v1/alerts?site=SITE_ID&severity=look"
+```
+
+| Field | What it takes |
+| --- | --- |
+| `site` | One site's ID. Left out, every site's |
+| `status` | `open` (the default), `resolved`, `dismissed` or `snoozed` |
+| `severity` | `look` (Needs a look), `watch` (Watch) or `good` (Good news) |
+| `check` | One check's, by the `check` name in an alert |
+| `limit`, `offset` | Up to 200 at a time. Left out, 50 |
+
+`GET /api/v1/alerts/{id}` adds the pages or searches behind one, its figure by day and how the check decides.
+
+**Read `notes` before you take an empty list for good news.** It names the checks that are off, and those that can't answer yet and why. A figure of
+`null` isn't known, which isn't 0. A field that isn't in the table gets a 422 that names it.
+
+Alerts can only be read here. Resolve them, and choose checks and where they go, [in the app](alerts.md). To be told of new ones, use a
+[webhook](#alerts).
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, with a token. It is in
+WordPress site, read alerts, and answer questions from your Search Console figures, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -576,6 +601,7 @@ The agent can then score a draft written in Markdown against a brief, and
 see which terms are missing. Ask it to "link this draft to our other pages where it helps
 the reader" and it reads the suggestions, picks the ones that make sense and adds them. With a site's Search Console imported, ask it things like:
 
+- "What needs a look on our sites this week, and why?"
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"

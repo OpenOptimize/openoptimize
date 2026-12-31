@@ -80,3 +80,8 @@ It covers the last seven days Google has finished with, and the dates are in the
 moved by more than chance.
 
 To stop, follow the link at the end of any message and turn it off.
+
+## Read alerts from somewhere else
+
+Your own tools can read alerts through the [API](api.md#read-a-sites-alerts), and an AI agent through the [MCP server](api.md#use-it-from-an-ai-agent-mcp).
+Ask it "What needs a look on our sites?", and it says what changed and which checks couldn't answer.
