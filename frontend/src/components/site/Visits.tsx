@@ -1,11 +1,13 @@
 // Google Analytics figures: a chart with a tile for each, how each moved, and one landing page beside its list.
 import { useContext, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { Check, ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { timeShown, visitMoved, VISITS, visitShown, visitValue } from '@/lib/analytics'
 import { api } from '@/lib/api'
-import { shortAddress } from '@/lib/sites'
-import type { DayRange, PageVisits, Site, SiteSearch, VisitMeasure, VisitPoint, VisitRow, Visits } from '@/lib/types'
+import { lengthOf } from '@/lib/days'
+import { plural, shortAddress } from '@/lib/sites'
+import type { DayRange, PageVisits, Site, SiteSearch, VisitMeasure, VisitPoint, VisitRow, Visits, VisitsAbout, VisitsBeside } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Uneven } from './bits'
 import { named } from './LineChart'
@@ -101,14 +103,73 @@ export function PageVisitsSection({ site, name, search }: { site: Site; name: st
   const { data, error, fresh, reload } = useLoad(() => api.get<PageVisits>(`/sites/${site.id}/visits/page?${asked}`), [site.id, asked])
   if (error) return <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>
   if (!data || !fresh) return <p className="text-muted-foreground">Loading…</p>
+  return <PageVisitsBody data={data} period={data.period} compared={data.before_period} />
+}
+
+function PageVisitsBody({ data, period, compared }: { data: Pick<PageVisits, 'now' | 'before' | 'points' | 'measures' | 'currency' | 'channels' | 'sources' | 'events'>; period: DayRange; compared: DayRange | null }) {
   return (
     <div className="space-y-6">
-      <VisitsChart small measures={data.measures} now={data.now} before={data.before} points={data.points} period={data.period} compared={data.before_period} currency={data.currency} height={150} />
+      <VisitsChart small measures={data.measures} now={data.now} before={data.before} points={data.points} period={period} compared={compared} currency={data.currency} height={150} />
       {data.now.time !== null && <p className="text-muted-foreground">The site was in view for <b className="font-semibold tabular-nums text-foreground">{timeShown(data.now.time)}</b> in an average visit that began here.</p>}
       <Split title="Channels" head="Channel" rows={data.channels} of="sessions" />
       <Split title="Sources" head="Source / medium" rows={data.sources} of="sessions" />
       {data.events.length > 0 && <Split title="Key events" head="Event" rows={data.events} of="key_events" />}
     </div>
+  )
+}
+
+/** What the figures beside search leave out, or nothing. */
+export function VisitsLack({ about, period, compared, revenue }: { about: Pick<VisitsAbout, 'missing' | 'revenue_unknown'> & { compared: boolean }; period: DayRange; compared: boolean; revenue: boolean }) {
+  const all = about.missing >= lengthOf(period)
+  const said = [
+    all ? 'Google Analytics has no figures for these dates.' : about.missing > 0 && `Google Analytics has no figures for ${plural(about.missing, 'day')} of these dates, so its figures can be too low.`,
+    !all && compared && !about.compared && 'It hasn’t every day of both dates, so its figures aren’t compared.',
+    !all && revenue && about.revenue_unknown && (about.revenue_unknown === 'hidden' ? 'The Google account can’t see revenue.' : 'Revenue came in more than one currency, so it isn’t added up.'),
+  ].filter(Boolean)
+  return said.length ? <p className="text-[12.5px] text-muted-foreground">{said.join(' ')}</p> : null
+}
+
+const BESIDE: VisitMeasure[] = ['sessions', 'key_events', 'revenue']
+type Dates = { period: DayRange; before: DayRange | null }
+function useBeside(site: Site, { period, before }: Dates, more: Record<string, string>, on = true) {
+  const asked = new URLSearchParams({ start: period.start, end: period.end, ...(before && { before_start: before.start, before_end: before.end }), ...more }).toString()
+  return useLoad(() => (on ? api.get<VisitsBeside>(`/sites/${site.id}/visits/beside?${asked}`) : Promise.resolve(null)), [site.id, asked, on])
+}
+const Failed = ({ error, again }: { error: Error; again: () => void }) => <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={again}>Try again</button></Notice>
+
+/** One page's visits under its Search Console figures, on the same dates. Nothing for a site without a property. */
+export function PageBeside({ site, page, period, before }: Dates & { site: Site; page: string }) {
+  const { data, error, fresh, reload } = useBeside(site, { period, before }, { page })
+  if (!error && fresh && !data?.connected) return null
+  return (
+    <section aria-label="Google Analytics" className="space-y-3 border-t pt-5">
+      <div>
+        <h3 className="font-medium">Google Analytics</h3>
+        <p className="mt-0.5 text-[12.5px] text-muted-foreground">Visits that began on this page, from everywhere. Google doesn’t say which query a visit or a key event came from.</p>
+      </div>
+      {error ? <Failed error={error} again={() => void reload()} /> : !data || !fresh ? <p className="text-muted-foreground">Loading…</p> : (
+        <>
+          <VisitsLack about={{ ...data, compared: !!data.before }} period={period} compared={!!before} revenue={data.measures.includes('revenue')} />
+          {data.now && <PageVisitsBody data={{ ...data, now: data.now }} period={period} compared={data.before && before} />}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The site's visits under its Search Console chart, with the same days one above the other. */
+export function SiteBeside({ site, period, before, until, narrowed, height }: Dates & { site: Site; until?: string; narrowed: boolean; height: number }) {
+  const { data, error, fresh, reload } = useBeside(site, { period, before }, until ? { until } : {}, !narrowed)
+  if (narrowed) return <Notice>Google Analytics can’t be narrowed to what is chosen here, so its figures are hidden. Clear the filters and choose web search to see them.</Notice>
+  if (error) return <Failed error={error} again={() => void reload()} />
+  if (!data) return <p className="text-muted-foreground">Loading…</p>
+  if (!data.connected) return <Notice>This site has no Google Analytics property. <Link to="/settings/sites" className="font-semibold underline underline-offset-2">Choose one</Link></Notice>
+  return (
+    <section aria-label="Google Analytics" aria-busy={!fresh} className={`space-y-2 ${fresh ? '' : 'opacity-60'}`}>
+      {data.now && <VisitsChart measures={BESIDE.filter((m) => data.measures.includes(m))} now={data.now} before={data.before} points={data.points} changing={data.changing} period={period} compared={data.before && before} currency={data.currency} height={height} />}
+      <VisitsLack about={{ ...data, compared: !!data.before }} period={period} compared={!!before} revenue={data.measures.includes('revenue')} />
+      <p className="text-[12.5px] text-muted-foreground">From Google Analytics: visits from everywhere, not only from Google Search. Its days are in the property’s time zone, and Search Console’s in Pacific time, so the two never match exactly. <Link to={`/sites/${site.id}/analytics`} className="underline underline-offset-2 hover:text-foreground">Open Analytics</Link></p>
+    </section>
   )
 }
 

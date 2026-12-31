@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PageVisits, PerformanceTable, VisitList, VisitScreen, VisitTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PageVisits, PerformanceTable, VisitList, VisitsBeside, VisitScreen, VisitTable, QueryDetail } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -434,6 +434,9 @@ export class MockApi {
   visitTables: Partial<Record<VisitList, VisitTable>> = {}
   pageVisits: PageVisits | null = null
   visitsAsked: Record<string, string>[] = []
+  /** Google Analytics beside a Search Console chart or page (decision 0144). */
+  visitsBeside: VisitsBeside | null = null
+  besideAsked: Record<string, string>[] = []
   visitTablesAsked: Record<string, string>[] = []
   tablesAsked: Record<string, string>[] = []
   scoresAsked: { pages: string[] | null; agreed: number }[] = []
@@ -920,10 +923,14 @@ export class MockApi {
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
     }
-    const visits = method === 'GET' ? /^\/sites\/[^/]+\/visits(\/table|\/page)?$/.exec(path) : null
+    const visits = method === 'GET' ? /^\/sites\/[^/]+\/visits(\/table|\/page|\/beside)?$/.exec(path) : null
     if (visits) {
       const asked = Object.fromEntries(url.searchParams)
       if (visits[1] === '/page') return json(this.pageVisits)
+      if (visits[1] === '/beside') {
+        this.besideAsked.push(asked)
+        return json(this.visitsBeside ?? { connected: false })
+      }
       if (visits[1] === '/table') {
         this.visitTablesAsked.push(asked)
         return json(this.visitTables[asked.by as VisitList])

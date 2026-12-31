@@ -14,6 +14,7 @@ import { Marked, MarksBar } from './Marks'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
+import { PageBeside } from './Visits'
 
 /** The very dates on the screen: a range by its name can start on another day for another kind of search. */
 const between = ({ start, end }: DayRange) => `${start}_${end}`
@@ -89,6 +90,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          {search?.period && <PageBeside site={site} page={row.id} period={search.period} before={search.before} />}
         </div>
       </aside>
     </>

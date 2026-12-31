@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
+from django.utils import timezone
 
 from accounts.models import Workspace
 from analytics.models import AnalyticsPart, LandingDay, SiteAnalytics
@@ -64,7 +65,7 @@ def test_visits_are_in_the_list_only_when_asked_for(fixture_site, held):  # noqa
     held.visit(NEW, "/au/flights", host=HOST, sessions=7, key_events=2, revenue=12.5)
     held.visit(NEW + 28, "/au/flights", host=HOST, sessions=3)
     without = pages(client, site)
-    assert without["visits"] is None and without["rows"][0]["visits"] is None
+    assert without["analytics"] and without["visits"] is None and without["rows"][0]["visits"] is None
     said = pages(client, site, visits=True)
     assert said["visits"] == {
         "measures": ["sessions", "key_events", "revenue"], "currency": "AUD", "revenue_unknown": "",
@@ -95,9 +96,7 @@ def test_a_page_with_two_addresses_has_the_visits_of_both_in_the_list_and_its_pa
 ):
     client, site, _, _ = fixture_site
     page = by_path("/au/flights")
-    PageUrl.objects.create(
-        workspace=page.workspace, page=page, key=f"{HOST}/old", address=f"https://{HOST}/old"
-    )
+    PageUrl.objects.create(workspace=page.workspace, page=page, key=f"{HOST}/old", host=HOST, path="/old")
     held.visit(NEW, "/au/flights", host=HOST, sessions=7)
     held.visit(NEW, "/old", host=HOST, sessions=2)
     # Outside the site's scopes, so not counted for it.
@@ -136,7 +135,8 @@ def test_periods_with_a_day_missing_are_not_compared(fixture_site, held):  # noq
 def test_a_site_without_a_property_has_none(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     fill(site, 56)
-    assert pages(client, site, visits=True)["visits"] is None
+    said = pages(client, site, visits=True)
+    assert said["visits"] is None and said["analytics"] is False
     assert beside(client, site)["connected"] is False
 
 
@@ -185,10 +185,10 @@ def test_odd_dates_are_refused(fixture_site, held, dates):  # noqa: F811
     beside(client, site, 400, **dates)
 
 
-def test_the_first_and_last_dates_there_are_do_no_harm(fixture_site, held):  # noqa: F811
+def test_the_first_and_last_dates_there_are_are_refused(fixture_site, held):  # noqa: F811
     client, site, _, _ = fixture_site
-    beside(client, site, start="0001-01-01", end="0001-01-03")
-    beside(client, site, start="9999-12-30", end="9999-12-31")
+    beside(client, site, 400, start="0001-01-01", end="0001-01-03")
+    beside(client, site, 400, start="9999-12-30", end="9999-12-31")
 
 
 # --- who may see it -----------------------------------------------------------------------
@@ -202,7 +202,11 @@ def test_only_owners_and_admins_get_visits(place, fixture_site):  # noqa: F811
     for who in ("mel", "vic"):
         them = _login(f"{who}@example.com")
         said = pages(them, site, visits=True, sort="sessions")
-        assert said["visits"] is None and {row["visits"] for row in said["rows"]} == {None}
+        assert (
+            said["visits"] is None
+            and not said["analytics"]
+            and {row["visits"] for row in said["rows"]} == {None}
+        )
         beside(them, site, 403)
     assert pages(_login("ada@example.com"), site, visits=True)["rows"][0]["visits"]["sessions"] == 7
 
@@ -212,7 +216,8 @@ def test_another_workspaces_pages_and_figures_stay_there(fixture_site, held):  #
     mine = Site.objects.get(id=site["id"]).workspace
     other = Workspace.objects.create(name="Other", organisation=mine.organisation)
     theirs = Site.objects.create(workspace=other, name="Theirs", home=SITE)
-    page = Page.objects.create(workspace=other, address=FLIGHTS)
+    now = timezone.now()
+    page = Page.objects.create(workspace=other, address=FLIGHTS, first_seen=now, last_seen=now)
     beside(client, {"id": str(theirs.id)}, 404)
     beside(client, site, 404, page=page.id)
     beside(client, site, 404, page=uuid4())

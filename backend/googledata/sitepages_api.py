@@ -24,6 +24,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from analytics import visits
+from analytics.properties import of_site
 from analytics.shapes import FiguresOut, Measure
 from filters import tree
 from filters.pages import keep
@@ -190,7 +191,9 @@ class PagesOut(Schema):
     scoring: RunOut | None
     # None for someone who may not see the figures.
     search: SearchOut | None
-    # None without a Google Analytics property, or when it isn't asked for.
+    # Whether there is a Google Analytics property to ask about, for whoever may see its figures.
+    analytics: bool
+    # None without one, or when it isn't asked for.
     visits: VisitsAboutOut | None
 
 
@@ -373,6 +376,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
         "cost_paid": budget.estimate_import(),
         "scoring": run,
         "search": search,
+        "analytics": asked.stand is not None and bool(of_site(asked.workspace, site_id)),
         "visits": {
             "measures": [m for m in visits.measures("", beside.pay) if m in sitepages.VISITS],
             "currency": beside.pay.currency,

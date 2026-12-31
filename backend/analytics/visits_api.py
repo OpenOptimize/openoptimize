@@ -398,7 +398,8 @@ ODD_DATES = "Those dates can't be used. Choose others and try again."
 
 
 def _span(first: date, last: date) -> sitepages.Period:
-    if not 0 <= (last - first).days < DAYS_MOST:
+    # Counting back from the very first date there is would fail.
+    if not 0 <= (last - first).days < DAYS_MOST or first.year < 2000 or last.year > 2100:
         raise HttpError(400, ODD_DATES)
     return first, last
 

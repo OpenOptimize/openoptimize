@@ -66,6 +66,24 @@ the totals.
 A dash means unknown, not zero. Revenue is unknown when the connected account isn't
 allowed to see it, or when the dates have more than one currency.
 
+## See visits beside search
+
+With Search Console connected too, owners and admins also see these figures there:
+
+- **Pages** has columns for sessions, key events and revenue. Press a heading to put
+  the list in that order. **Columns** hides them.
+- Open a page to see its visits under its searches, and where they came from.
+- On **Search Console**, press **Google Analytics** to put a second chart under the
+  first, on the same days. This browser remembers.
+
+These are visits from everywhere, not only from Google Search, and Google never says
+which search a visit or a key event came from. The two sources also start their days
+at different times, so clicks and sessions never match exactly.
+
+If Google Analytics is missing any of the days, the screen says how many and compares
+nothing. The second chart is hidden while you filter the first, as Google Analytics
+can't be filtered the same way.
+
 ## New days come in by themselves
 
 From the first import on, OpenOptimize looks for new days every six hours. Google

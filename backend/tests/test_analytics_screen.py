@@ -9,7 +9,6 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from django.utils import timezone
 
-from accounts.models import Workspace
 from analytics import kinds
 from analytics.models import (
     AnalyticsGap,
@@ -28,7 +27,7 @@ from analytics.models import (
     SiteAnalytics,
 )
 from sites.addresses import page_key
-from sites.models import Page, PageUrl, SitePage
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .test_site_pages import make_site
 
@@ -49,7 +48,7 @@ class Held:
     """A property of a site, filled in without asking Google."""
 
     def __init__(self, site: str, number: str = "1", currency: str = "AUD", days=range(1, 61)) -> None:
-        self.ws = Workspace.objects.get()
+        self.ws = Site.objects.get(id=site).workspace
         self.currency = currency
         self.p = AnalyticsProperty.objects.create(
             workspace=self.ws, number=number, name=f"Property {number}", zone="Etc/UTC", status="done",

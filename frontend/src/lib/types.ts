@@ -579,6 +579,9 @@ export type SitePageRow = {
   now: Numbers | null
   before: Numbers | null
   queries: number | null
+  /** Google Analytics' figures, when they are asked for. Null when it has none for these dates. */
+  visits?: Visits | null
+  visits_before?: Visits | null
 }
 export type ScoringRun = { state: 'queued' | 'running' | 'done' | 'stopped' | 'failed'; total: number; done: number; failed: number; error: string }
 /** What scoring pages could cost at most, before anything is spent. */
@@ -596,7 +599,12 @@ export type SitePageList = {
   scoring: ScoringRun | null
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
+  /** Whether the site has a Google Analytics property. */
+  analytics?: boolean
+  visits?: VisitsAbout | null
 }
+/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is in days. */
+export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; compared: boolean }
 export type Reason = 'losing' | 'close'
 /** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
 export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
@@ -759,6 +767,15 @@ export type PageVisits = {
   channels: VisitRow[]
   sources: VisitRow[]
   events: VisitRow[]
+}
+/** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
+export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
+  connected: boolean
+  now: Visits | null
+  changing: (Visits & { day: string })[]
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** Days of the period with no figures. */
+  missing: number
 }
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'

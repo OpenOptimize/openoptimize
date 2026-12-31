@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See visits beside search.** With Google Analytics connected, **Pages** has columns for sessions, key events and revenue, and a page's panel shows its
+  visits under its searches. On **Search Console**, press **Google Analytics** to put a second chart under the first, on the same days (decision 0144).
 - **See Google Analytics for a site.** Its menu has **Analytics**: sessions, new people, engagement, key events and revenue over time, by channel, source,
   landing page, country, device, key event or date. Press a row to see only that. A landing page shows where its visits came from, and leads to its brief
   (decision 0143).
