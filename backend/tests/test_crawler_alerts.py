@@ -223,6 +223,14 @@ def test_a_rise_on_top_of_a_rise_starts_again(owner, site):  # noqa: F811
         assert names(found) == ["server"] and found[0].began == TODAY - 20 * DAY
 
 
+def test_a_spike_on_top_of_a_rise_doesnt_end_it(owner, site):  # noqa: F811
+    bring(owner, site, *steady(70, 1), *steady(70, 1, path="/au/b"), *errors(27, 1, 5), *errors(14, 14, 90))
+    spike = alerting.errors(look(site, of="errors", back=12))
+    assert names(spike) == ["server"] and spike[0].began == TODAY - 14 * DAY
+    after = alerting.errors(look(site, of="errors", back=1))
+    assert names(after) == ["server"] and after[0].began == TODAY - 27 * DAY
+
+
 def test_addresses_past_the_most_kept_apart_arent_pages_that_worked(owner, site, monkeypatch):  # noqa: F811
     bring(owner, site, *steady(20, 1))
     monkeypatch.setattr(counting, "ADDRESSES_MAX", 1)

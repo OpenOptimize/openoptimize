@@ -262,6 +262,8 @@ class _Rise:
     # The week from before it, which it stays beside.
     before: list[date]
     began: date
+    # The one it came on top of.
+    under: _Rise | None = None
 
 
 @dataclass(frozen=True)
@@ -343,25 +345,26 @@ def _rise(look: Look, held: set[date], counts: _Counts) -> tuple[_Rise | None, b
         unsure = False
         if _held(now, held) < ENOUGH:
             continue
-        if rise and (day - rise.began).days > SETTLED:
-            rise = None
         just = _span(now[0] - DAY, WEEK)
+        known = _held(just, held) >= ENOUGH and counts.of(just)[1] > 0
         # A level that had settled can rise again, and that one's days are its own.
-        if rise and just[0] >= rise.began and _held(just, held) >= ENOUGH and rose(now, just, going=False):
-            rise = None
-        before = rise.before if rise else just
-        (bad, asked), (was, asked_was) = counts.of(now), counts.of(before)
-        if _held(before, held) < ENOUGH or not asked_was:
+        again = rise is not None and just[0] >= rise.began and known and rose(now, just, going=False)
+        if rise and not again:
+            # When the newer one is over, the one under it may not be.
+            while rise and ((day - rise.began).days > SETTLED or not rose(now, rise.before, going=True)):
+                rise = rise.under
+            continue
+        bad, asked = counts.of(now)
+        if not known:
             # Nothing to put it beside, which matters only if there are errors.
             unsure = bad >= look.settings.least
-            continue
-        if not rose(now, before, going=rise is not None):
-            rise = None
-        elif rise is None:
+        elif again or rose(now, just, going=False):
             # The first day nearer to what it is now than to what it was.
+            was, asked_was = counts.of(just)
             middle = (bad / asked + was / asked_was) / 2
             daily = ((d, *counts.of([d])) for d in now)
-            rise = _Rise(before, next(d for d, no, all_ in daily if all_ and no / all_ >= middle))
+            began = next(d for d, no, all_ in daily if all_ and no / all_ >= middle)
+            rise = _Rise(just, began, rise)
     return rise, unsure
 
 

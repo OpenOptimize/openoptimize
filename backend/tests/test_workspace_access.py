@@ -56,7 +56,7 @@ from workspaces.removed import purge_suspended
 
 from .helpers import DOC, OWNER, member_of, send
 from .test_publicapi import bearer, sent  # noqa: F401 - a fixture
-from .test_security import BODIES, PRIVATE, fill
+from .test_security import BODIES, PRIVATE, QUERIES, fill
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -415,7 +415,9 @@ def test_a_login_in_the_organization_without_access_to_a_workspace_reaches_nothi
     of asking `access` about the workspace: Nora is in it, with no workspace."""
     ids = _ids(place)
     nora = _login("nora@example.com")
-    response = send(nora, method.lower(), fill(path, **ids), _body(place, method, path))
+    response = send(
+        nora, method.lower(), fill(path, **ids) + QUERIES.get((method, path), ""), _body(place, method, path)
+    )
     assert response.status_code in (403, 404), (response.status_code, response.content[:200])
     _unchanged(place, ids)
 
@@ -524,7 +526,12 @@ def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
     """The control for the two tests below: an owner, with the same ids and bodies, gets
     past the lookup. A 403 or 404 there comes from access, not from a missing row."""
     ids = _ids(place)
-    response = send(place["owner"], method.lower(), fill(path, **ids), _body(place, method, path))
+    response = send(
+        place["owner"],
+        method.lower(),
+        fill(path, **ids) + QUERIES.get((method, path), ""),
+        _body(place, method, path),
+    )
     expected = CONTROL_STATUS.get((method, path))
     if expected is None:
         assert response.status_code < 400, (response.status_code, response.content[:200])
@@ -546,7 +553,9 @@ VIEWERS_OWN = {
 def test_a_viewer_changes_nothing_through_the_app(place, method, path):
     ids = _ids(place)
     vic = _login("vic@example.com")
-    response = send(vic, method.lower(), fill(path, **ids), _body(place, method, path))
+    response = send(
+        vic, method.lower(), fill(path, **ids) + QUERIES.get((method, path), ""), _body(place, method, path)
+    )
     assert response.status_code in (403, 404), (response.status_code, response.content[:200])
     _unchanged(place, ids)
 
