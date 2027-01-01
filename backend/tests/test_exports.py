@@ -565,7 +565,7 @@ def test_the_fewest_first_without_saying_of_what(owner, site):  # noqa: F811
 def test_a_page_has_not_fallen_to_what_is_not_known(monkeypatch):
     lost = {"a": (60, 0), "b": (60, 0), "c": (60, 0)}
     monkeypatch.setattr(opportunities, "_lost", lambda *_a: lost)
-    monkeypatch.setattr(opportunities, "clicked_at_goal", lambda *_a: 0.1)
+    monkeypatch.setattr(opportunities, "clicked_at", lambda *_a: 0.1)
     none = {"clicks": 0, "impressions": 0, "position": None}
     rows = [
         sitepages.Row("a", "", "", found=None, before={"clicks": 60}),
