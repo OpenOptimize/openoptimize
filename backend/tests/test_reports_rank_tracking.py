@@ -1,14 +1,26 @@
 """Rank tracking: docs/decisions/0157. Everything here is made up, and nothing is searched for."""
 
 import pytest
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from accounts.models import Membership
 from googledata import tracked
-from googledata.models import Kind, OwnQueryDay, QueryDay, SearchAddress, SearchPart, SearchQuery, Source
+from googledata.models import (
+    Kind,
+    OwnQueryDay,
+    PageDay,
+    QueryDay,
+    SearchAddress,
+    SearchPart,
+    SearchQuery,
+    Source,
+)
+from reports import following
 from reports.models import FollowedSearch
 from reports.words import percent, tenth
-from sites.models import Page, PageUrl, Site, SitePage
+from sites.models import Page, PageKeyword, PageUrl, Site, SitePage
 
 from .helpers import send
 from .test_reports import database, get
@@ -320,7 +332,9 @@ def test_a_page_that_left_the_site_can_be_stopped_and_a_merged_one_moves(fixture
         6,
     )
     follow(client, site, "trips", page=str(hotels.id), followed=False)
-    assert get(client, site, RANKS)["rows"] == [] and not FollowedSearch._base_manager.exists()
+    assert get(client, site, RANKS)["rows"] == []
+    # What is left only counts against suggestions.
+    assert FollowedSearch._base_manager.get().only_suggested
 
 
 @database
@@ -345,6 +359,57 @@ def test_only_a_decision_against_what_happens_anyway_is_kept(fixture_site):  # n
     assert names() == ["trips"] and not FollowedSearch._base_manager.exists()
     target(client, site, FLIGHTS, "other")
     assert names() == ["other"]
+
+
+@database
+def test_stopping_reads_no_figures(fixture_site, django_assert_max_num_queries):  # noqa: F811
+    """Working out the site's suggestions takes seconds on a large one."""
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 10, 6.0)] for n in range(60)})
+    page = str(target(client, site, FLIGHTS, "flights").id)
+    follow(client, site, "anything", page=page)
+    with django_assert_max_num_queries(60) as asked:
+        follow(client, site, "anything", "flights", page=page, followed=False)
+    read = " ".join(q["sql"] for q in asked.captured_queries)
+    assert PageKeyword._meta.db_table in read
+    assert QueryDay._meta.db_table not in read and PageDay._meta.db_table not in read
+    kept = dict(FollowedSearch._base_manager.values_list("search", "only_suggested"))
+    assert kept == {"anything": True, "flights": False}
+    assert get(client, site, RANKS)["rows"] == []
+
+
+@database
+@pytest.mark.parametrize("had_it", [False, True])
+def test_an_older_database_gets_the_column(fixture_site, had_it):  # noqa: F811
+    """0003 has been out both with and without it."""
+    _, site, _, _ = fixture_site
+    table = FollowedSearch._meta.db_table
+    of = Site._base_manager.get(id=site["id"])
+
+    def migrate(to=None) -> None:
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(to or executor.loader.graph.leaf_nodes())
+
+    migrate([("reports", "0003_followed_searches")])
+    try:
+        with connection.cursor() as cursor:
+            for search, on in (("trips", True), ("rooms", False)):
+                cursor.execute(
+                    f"INSERT INTO {table} (id, workspace_id, site_id, search, followed, decided)"
+                    " VALUES (gen_random_uuid(), %s, %s, %s, %s, now())",
+                    [of.workspace_id, of.id, search, on],
+                )
+            if had_it:
+                cursor.execute(
+                    f"ALTER TABLE {table} ADD COLUMN only_suggested boolean NOT NULL DEFAULT false"
+                )
+                cursor.execute(f"ALTER TABLE {table} ALTER COLUMN only_suggested DROP DEFAULT")
+    finally:
+        migrate()
+    rows = FollowedSearch._base_manager.values_list("search", "followed", "only_suggested")
+    assert set(rows) == {("trips", True, False), ("rooms", False, False)}
+    assert [one.search for one in following.followed(of.workspace, of.id, None)] == ["trips"]
 
 
 @database

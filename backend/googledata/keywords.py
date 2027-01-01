@@ -89,6 +89,13 @@ def of_briefs(workspace, page_ids) -> dict[UUID, tuple[UUID, str]]:
     return {page: (id_, keyword) for page, id_, keyword in briefs.values_list("page_id", "id", "keyword")}
 
 
+def fixed(workspace, site_id, page: UUID) -> str:
+    """One page's target keyword when a person or a brief gave it one, as in `targets`. Never a suggestion."""
+    own = PageKeyword.objects.in_workspace(workspace).filter(site_id=site_id, page_id=page)
+    said = own.values_list("keyword", flat=True).first()
+    return said if said is not None else of_briefs(workspace, [page]).get(page, (None, ""))[1]
+
+
 def recent(last: date) -> Period:
     return last - timedelta(days=DAYS - 1), last
 

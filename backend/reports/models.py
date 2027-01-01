@@ -57,7 +57,7 @@ class FollowedSearch(WorkspaceOwned):
     # None for the whole site.
     page = models.ForeignKey(Page, on_delete=models.CASCADE, null=True, related_name="+")
     followed = models.BooleanField()
-    # It was stopped as a suggested target keyword, so it is followed if someone chooses it.
+    # It is only stopped as a suggested target keyword, so it is followed if someone chooses it.
     only_suggested = models.BooleanField(default=False)
     decided = models.DateTimeField(auto_now=True)
 

@@ -8,10 +8,10 @@ from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
-from googledata import sitepages, tracked
+from googledata import keywords, sitepages, tracked
 from googledata.tracked import Tracked
 from sites import addresses
-from sites.models import Page, PageUrl
+from sites.models import Page, PageUrl, SitePage
 
 from .models import FollowedSearch
 
@@ -59,21 +59,20 @@ def follows(workspace, site_id, search: str) -> bool:
 
 
 def targeted(workspace, site_id, searches: Collection[str], page: UUID, stop: bool) -> dict[str, bool]:
-    """Which of these are the page's target keyword, and whether it is only suggested.
-    Asked before `decide`, as it can take a few seconds. One
-    that is only suggested counts to stop it, but not to follow it, as those come and go."""
-    wanted = {Tracked(search, page) for search in searches}
-    found = {one.search: False for one in wanted & targets(workspace, site_id, None).keys()}
-    if stop and len(found) < len(wanted):
-        last = sitepages.standing(workspace, site_id).last
-        found = {one.search: True for one in wanted & targets(workspace, site_id, last).keys()} | found
-    return found
+    """Which of these could be the page's target keyword, and whether only as a suggestion. To stop one,
+    any of them could be suggested some day, and working out which are means reading the whole site's figures.
+    To follow one it has to be the target keyword now, as suggestions come and go."""
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page_id=page)
+    if not listed.filter(page__excluded=False).exists():
+        return {}
+    own = tracked.asked(keywords.fixed(workspace, site_id, page))
+    return {search: search != own for search in searches if stop or search == own}
 
 
 def decide(
     workspace, site_id, searches: Collection[str], page: UUID | None, on: bool, target: Mapping[str, bool]
 ) -> None:
-    """Follow some searches, or stop. `target` is those that are followed without anyone deciding to, and only
+    """Follow some searches, or stop. `target` is as `targeted` gives it, and only
     a decision against those is kept. Called in a transaction that holds the
     workspace, the site and the page."""
     own = FollowedSearch.objects.in_workspace(workspace).filter(site_id=site_id, search__in=searches)

@@ -19,7 +19,8 @@ know nothing from before they were set up. Search Console already gives the aver
   one is followed at once and an old one no longer is. Those only suggested are a setting, as they can change with each day's figures, and a list that
   changes by itself can't be tracked. With nothing else to follow, the report offers them.
 - **Only what a person decides is stored**: another search to follow, or a target keyword to stop following (`reports.FollowedSearch`).
-  Stopping one that isn't a target keyword leaves nothing behind, so it is followed if it becomes one. One that was only suggested is remembered as that, and is followed if someone chooses it. Following a stopped target keyword again only undoes the
+  Stopping a page's search that nobody chose as its target keyword only counts against suggestions: it isn't followed if it is suggested later, and is if someone chooses it.
+  So nothing has to work out the site's suggestions when someone selects **Stop following**. Following a stopped target keyword again only undoes the
   stop. One followed for a page that left the site stays until someone stops it, and for a page that now leads to another it goes to that one, even when the
   same search was stopped there.
 - **A day has a position, wasn't seen, or hasn't come in.** They are told apart, and neither of the last two is ever drawn as 0. Google leaves out rare
