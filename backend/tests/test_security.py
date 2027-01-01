@@ -142,6 +142,7 @@ PRIVATE = [route for route in routes() if route not in OPEN | SITE_SECRET and ro
 # What each route needs in its body to get past validation and reach the lookup.
 FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
+    ("PUT", "/api/sites/{site_id}/not-found/titles"): {"titles": ["page not found"]},
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
     ("PUT", "/api/v1/briefs/{brief_id}/links/skipped"): {"address": "https://example.com/", "skipped": True},
     ("PUT", "/api/briefs/{brief_id}/draft/links-skipped"): {
