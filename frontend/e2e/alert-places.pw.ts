@@ -67,6 +67,33 @@ test('a test says whether it went', async ({ page, api }) => {
   await expect(page.getByText('Test sent.')).toHaveCount(0)
 })
 
+test('a test stops at a sign-in redirect', async ({ page }) => {
+  const signIn = '/sign-in-for-test'
+  const requested: string[] = []
+  page.on('request', (request) => requested.push(new URL(request.url()).pathname))
+  await page.route('**/api/sites/s1/alerts/places/place-1/test', (route) =>
+    route.fulfill({ status: 302, headers: { location: signIn } }),
+  )
+  await open(page)
+  const button = page.getByRole('button', { name: 'Send a test to sam@example.com' })
+  await button.click()
+  await expect(page.getByText('Reload and sign in again to send a test.')).toBeVisible()
+  await expect(button).toBeEnabled()
+  expect(requested).not.toContain(signIn)
+})
+
+test('a test whose request stalls stops waiting', async ({ page }) => {
+  await page.clock.install()
+  await page.route('**/api/sites/s1/alerts/places/place-1/test', () => {})
+  await open(page)
+  const button = page.getByRole('button', { name: 'Send a test to sam@example.com' })
+  await button.click()
+  await expect(button).toBeDisabled()
+  await page.clock.fastForward(20_000)
+  await expect(page.getByText('The test took too long. Check the destination before trying again.')).toBeVisible()
+  await expect(button).toBeEnabled()
+})
+
 test('without email or webhooks it says what to do', async ({ page, api }) => {
   api.alertPlaces = { places: [], people: api.alertPlaces.people, webhooks: [], mail: false }
   await open(page)

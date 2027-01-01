@@ -12,6 +12,8 @@ import { useSites } from '@/lib/sites'
 import type { AlertPlace, AlertPlaces, AlertSeverity, PlaceIn, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
+const TEST_TIMEOUT_MS = 20_000
+
 const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
 
 const KINDS: [PlaceIn['kind'], string][] = [['email', 'Email'], ['slack', 'Slack'], ['webhook', 'Webhook']]
@@ -43,19 +45,31 @@ export function Places({ site }: { site: Site }) {
     try {
       const text = await work()
       if (text) setSaid({ id, text, bad: false })
-      await reload()
     } catch (e) {
       setSaid({ id, text: failed(e), bad: true })
     }
     setBusy('')
   }
   const test = (p: AlertPlace) => act(p.id, async () => {
-    const { problem } = await api.post<{ problem: string }>(`/sites/${site.id}/alerts/places/${p.id}/test`)
-    if (problem) throw new ApiError(400, problem)
-    return p.kind === 'webhook' ? 'Test queued. API and webhooks shows how it went.' : 'Test sent.'
+    const stop = new AbortController()
+    const timer = window.setTimeout(() => stop.abort(), TEST_TIMEOUT_MS)
+    try {
+      const { problem } = await api.postUnasked<{ problem: string }>(
+        `/sites/${site.id}/alerts/places/${p.id}/test`, undefined, { redirect: 'manual', signal: stop.signal },
+      )
+      if (problem) throw new ApiError(400, problem)
+      return p.kind === 'webhook' ? 'Test queued. API and webhooks shows how it went.' : 'Test sent.'
+    } catch (e) {
+      if (stop.signal.aborted) throw new ApiError(0, 'The test took too long. Check the destination before trying again.')
+      if (e instanceof ApiError && e.status === 401) throw new ApiError(401, 'Reload and sign in again to send a test.')
+      throw e
+    } finally {
+      window.clearTimeout(timer)
+    }
   })
   const turn = (p: AlertPlace) => act(p.id, async () => {
     await api.put(`/sites/${site.id}/alerts/places/${p.id}`, { ...sendable(p), on: !p.on })
+    await reload()
     return ''
   })
   return (
