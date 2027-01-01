@@ -178,6 +178,14 @@ def chart(workspace, site_id, asked: Asked) -> dict:
     }
 
 
+def daily(workspace, site_id, source: Source, first: date, last: date) -> list[sitepages.Point]:
+    """The site's figures on every day, with none for a day nothing is known of."""
+    asked = Asked(source, [(first, last)])
+    held = _held(workspace, site_id, asked, query.ask(workspace, site_id, asked.question()))
+    rows = query.rows_of(workspace, site_id, asked.question())
+    return sitepages.points(rows, asked.periods, held, daily=True)
+
+
 def _missing(said: dict) -> set[date]:
     """The days nothing is known of, whether part of an import or never asked for."""
     return {*said["days"]["missing"], *said["days"]["never_imported"]}

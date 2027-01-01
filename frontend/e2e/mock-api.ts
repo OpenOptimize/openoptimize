@@ -6,8 +6,8 @@ import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { AlertDetail, AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, AnonymizedQueries, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
+import type { AboutProperty, AiCheck, AiPage, AlertCheck, AlertDetail, AlertPlace, AlertPlaces, AlertRow, AlertStatus, AnalyticsAvailable, AnalyticsProperty, AnalyticsSummary, AnalyticsWarning, AnonymizedQueries, Automation, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingKept, BingKey, BingLinks, BingOnPage, BingPerformance, BingSite, BingSources, BingTable, BingWarning, BrandPreview, BrandSplit, BrandWords, BriefFull, BriefPage, BriefRow, Cost, DoneInfo, FoundPage, FoundPost, FoundWordPress, GoogleAccount, GoogleAfter, GoogleStatus, Group, GroupFigures, GroupPreview, GroupSuggestion, Guest, IdeaList, KeptAnalytics, KeptHistory, ListedPost, Meta, MyBrief, OpportunityList, OptimizeCost, OwnAlert, OwnIn, OwnRule, OwnTried, People, Performance, PerformanceList, PerformanceTable, PlaceIn, PropertiesBody, Publication, PublishConnection, PublishConnections, QueryDetail, Restored, Role, SavedFilter, SearchFigures, SearchProperties, SearchProperty, SearchWarning, SeenPost, SendAhead, SendAttempt, SendChoice, SendingInfo, SentPost, Session, SharedBrief, ShareLink, Site, SiteAnalytics, SiteGroupDetail, SitePageDetail, SitePageList, Sites, SiteSearchConsole, SiteSummary, SiteTerm, UnmatchedAddresses, UnsavedKept, Usage, VersionFull, VersionRow, WorkspaceAnalytics, WorkspaceExport, WorkspaceExports, WorkspaceProperties, WorkspaceSettings } from '../src/lib/types.ts'
+import type { ChartPoint, Linkers, PageLinks, ReportAnswer, ReportDays, ReportList, ReportStack, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
@@ -465,8 +465,13 @@ export class MockApi {
   dismissed: { pages: string[]; back: boolean }[] = []
   /** The Reports screen, one report's answer whatever is asked, and what was asked. */
   reports: ReportList | null = null
+  reportChart: ReportStack | ReportDays | null = null
   report: ReportAnswer | null = null
   reportsAsked: Record<string, string>[] = []
+  /** Searches followed for the whole site, what was sent to change them, and one's days. */
+  followed: string[] = []
+  followedSent: { searches: string[]; page?: string | null; address?: string; followed: boolean }[] = []
+  followedDays: ChartPoint[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
@@ -1185,10 +1190,19 @@ export class MockApi {
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/reports$/.test(path) && this.reports) return json(this.reports)
     if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+\/card$/.test(path) && this.report) return json(this.report.card)
+    if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+\/chart$/.test(path)) return json(this.reportChart)
     if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+$/.test(path) && this.report) {
       const asked = Object.fromEntries(url.searchParams)
       this.reportsAsked.push(asked)
       return json({ ...this.report, settings: { ...this.report.settings, ...JSON.parse(asked.settings ?? '{}') } } satisfies ReportAnswer)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/followed$/.test(path)) return json({ followed: this.followed.includes(url.searchParams.get('search')!) })
+    if (method === 'GET' && /^\/sites\/[^/]+\/followed\/days$/.test(path)) return json(this.followedDays)
+    if (method === 'PUT' && /^\/sites\/[^/]+\/followed$/.test(path)) {
+      const sent = request.postDataJSON()
+      this.followedSent.push(sent)
+      this.followed = this.followed.filter((s) => !sent.searches.includes(s)).concat(sent.followed ? sent.searches : [])
+      return route.fulfill({ status: 204 })
     }
     const savedReports = /^\/sites\/[^/]+\/saved-reports(?:\/([^/]+))?$/.exec(path)
     if (savedReports && this.reports) {

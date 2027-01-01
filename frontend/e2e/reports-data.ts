@@ -7,11 +7,11 @@ import { fill as fillSearchConsole } from './search-console-data.ts'
 
 const setting = (name: string, label: string, usual: number, help = ''): ReportSetting => ({ kind: 'number', name, label, help, default: usual, least: 1, most: 1000, whole: true, options: [] })
 export const INFO: ReportInfo = {
-  key: 'close-to-the-top', title: 'Close to the top', about: 'Searches that a push could move up to where people click', needs_search: true,
+  key: 'close-to-the-top', title: 'Close to the top', about: 'Searches that a push could move up to where people click', needs_search: true, dates: true,
   settings: [setting('first', 'From position', 4), setting('last', 'To position', 20), setting('impressions', 'Fewest impressions', 100), setting('goal', 'Position to reach', 3, 'Extra clicks are estimated from how often people click on your site at this position.')],
 }
 export const row = (n: number, more: Partial<ReportRow> = {}): ReportRow => ({
-  name: `how to clean a gutter without a ladder ${n}`, on: 'query', values: { extra: 40 - n, clicks: 20, impressions: 1500, ctr: 0.0133, position: 8.2 },
+  id: `how to clean a gutter without a ladder ${n}`, name: `how to clean a gutter without a ladder ${n}`, on: 'query', values: { extra: 40 - n, clicks: 20, impressions: 1500, ctr: 0.0133, position: 8.2 },
   address: `https://www.example.com/guides/gutter-guide-${n}/`, why: 'Position 8.2, with 1,500 impressions. At position 3, 1,500 × 4.0% is about 60 clicks. It gets 20 now.', page: one(n), ...more,
 })
 const column = (key: string, label: string, kind: 'count' | 'percent' | 'position' = 'count') => ({ key, label, kind, help: '' })

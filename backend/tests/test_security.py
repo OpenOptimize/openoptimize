@@ -35,7 +35,7 @@ from engine import fetch
 from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
-from reports.models import SavedReport
+from reports.models import FollowedSearch, SavedReport
 from sites.addresses import page_key
 from sites.models import Page, PageUrl, Site, SitePage
 
@@ -177,6 +177,7 @@ BODIES = {
     ("PATCH", "/api/tags/{tag_id}"): {"name": "mine now"},
     ("POST", "/api/sites/{site_id}/saved-reports"): {"report": "close-to-the-top", "name": "mine now"},
     ("PUT", "/api/sites/{site_id}/saved-reports/{saved_id}"): {"name": "mine now"},
+    ("PUT", "/api/sites/{site_id}/followed"): {"searches": ["mine now"]},
     ("POST", "/api/publishing/start"): {"address": "example.com"},
     ("POST", "/api/publishing/finish"): {"state": "x", "login": "x", "password": "x"},
     ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
@@ -191,6 +192,7 @@ BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/also"): {"also": ["a keyword"]},
     ("POST", "/api/v1/briefs/{brief_id}/score"): {"doc": DOC},
     ("POST", "/api/v1/sites/{site_id}/search-console/query"): {},
+    ("POST", "/api/v1/sites/{site_id}/reports/{key}"): {},
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
     ("POST", "/api/google/connect"): {"product": "search_console", "level": "workspace"},
@@ -446,7 +448,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
-    assert SavedReport.objects.get().name == "Theirs"
+    assert SavedReport.objects.get().name == "Theirs" and not FollowedSearch.objects.exists()
     assert Alert.objects.get().status == "open" and not SiteCheck.objects.exists()
     assert OwnAlert.objects.get().name == "Theirs"
     assert Destination.objects.get().kind == "webhook"
@@ -809,6 +811,8 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites"),
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
+        ("GET", "/api/v1/sites/{site_id}/reports"),
+        ("POST", "/api/v1/sites/{site_id}/reports/{key}"),
         ("GET", "/api/v1/sites/{site_id}/internal-links"),
         ("GET", "/api/v1/sites/{site_id}/page-links"),
         ("GET", "/api/v1/sites/{site_id}/page-linkers"),

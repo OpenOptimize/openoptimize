@@ -113,7 +113,7 @@ from googleindex.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from reports.models import SavedReport
+from reports.models import FollowedSearch, SavedReport, SearchCount
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -246,8 +246,19 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     NotePage.objects.create(workspace=workspace, note=note, key=f"{tag}.example.com/", address=page.address)
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
+    SearchCount.objects.create(
+        workspace=workspace,
+        site=site,
+        start="2026-06-01",
+        end="2026-06-28",
+        mark="made-up",
+        counts=[1, 2, 3, 4],
+    )
     SavedReport.objects.create(
         workspace=workspace, site=site, report="close-to-the-top", name=f"{tag} report", settings={"goal": 3}
+    )
+    FollowedSearch.objects.create(
+        workspace=workspace, site=site, page=page, search=f"{tag} rank", followed=True
     )
     said = [{"on": "query", "operator": "contains", "value": tag}]
     own = {"workspace": workspace, "site": site, "conditions": said}

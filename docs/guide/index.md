@@ -15,7 +15,8 @@ server, and your briefs and drafts stay there.
 ## What you get
 
 - **Your sites.** Add a website and see its pages, their Search Console figures
-  and which ones to work on next. See [Sites](sites.md).
+  and which ones to work on next. See [Sites](sites.md) and
+  [Reports](reports.md).
 - **A brief.** The terms the ranking pages use, with a target range for each,
   plus the structure those pages share and an outline of their headings. See
   [Read a brief](read-a-brief.md).

@@ -272,6 +272,8 @@ def _part(found: dict) -> Part:
 def _limits(on: str, operator: str, name: str, found: dict) -> Part:
     def number(key: str) -> float:
         try:
+            if isinstance(found.get(key), bool):
+                raise TypeError
             value = float(found.get(key))  # type: ignore[arg-type]
         except (TypeError, ValueError, OverflowError):
             raise Refused(f"Filter {_small(name)} by a number.") from None

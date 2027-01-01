@@ -7,6 +7,7 @@ sealed (`token_sealed`) and is unsealed in one place, `connections._token`.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 
 from django.conf import settings
@@ -243,6 +244,10 @@ class SearchAddress(WorkspaceOwned):
             models.UniqueConstraint(fields=["property", "digest"], name="google_searchaddress_unique")
         ]
         indexes = [models.Index(fields=["workspace", "key"], name="google_searchaddress_key")]
+
+
+def digest_of(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 class SearchQuery(WorkspaceOwned):

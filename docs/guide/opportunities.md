@@ -58,4 +58,4 @@ An idea is left out when a page's title, address or target keyword already has a
 that use search operators and queries shown fewer than 10 times. Google anonymizes rare queries, so the list is
 never complete.
 
-Next: [See a site's pages](site-pages.md).
+Next: [Read your search reports](reports.md).

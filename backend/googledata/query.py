@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator, Set
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
@@ -457,12 +457,17 @@ def _final(workspace, site_id, q: Question) -> dict:
 def rows_of(workspace, site_id, q: Question) -> QuerySet:
     """The rows an answer to the question adds up, for one that has to be split another way and still
     come to the same."""
+    return figures_of(workspace, site_id, q).rows
+
+
+def figures_of(workspace, site_id, q: Question) -> SiteFigures:
+    """Those rows, with how they were counted."""
     needed = _checked(q)
     listed = figures.listed_days(workspace, of_site(workspace, site_id), q.source)
     if not listed:
         raise Refused(f"There are no figures for {q.source.label} yet.")
     found, _kind = _rows(workspace, site_id, q, needed, _periods(q, listed))
-    return found.rows.filter(_where(q))
+    return replace(found, rows=found.rows.filter(_where(q)))
 
 
 def spread(workspace, site_id, q: Question, metric: str, edges: list[tuple[float, float]]) -> list[int]:

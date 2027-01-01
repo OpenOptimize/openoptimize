@@ -88,6 +88,15 @@ def _held_by(site_url: str) -> Q:
     return Q(address__host=domain) | Q(address__host__endswith="." + domain)
 
 
+def holds(site_url: str, address: str) -> bool:
+    """The same, of one address."""
+    domain = domain_of(site_url)
+    if domain is None:
+        return address.startswith(site_url)
+    host = urlsplit(address).hostname or ""
+    return host == domain or host.endswith("." + domain)
+
+
 def _overlap(narrower: str, broader: str) -> bool:
     """Whether an address could be in both. Those that can't share one never affect each other,
     and a workspace can use a great many."""
@@ -490,6 +499,13 @@ def absent(
             if any(within):
                 found.append(Absent(prop, period, *within))
     return found
+
+
+def behind(prop: Property, own: set[date], others: set[date]) -> set[date]:
+    """The days after a property's last that others have, and that it can't be known to have had nothing
+    on. `never_asked` can't tell for the newest ones, as Google may not have finished them."""
+    last = max(own, default=date.min)
+    return {day for day in others if day > last and not _looked(prop, day)}
 
 
 def never_asked(

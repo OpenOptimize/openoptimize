@@ -14,7 +14,7 @@ import { scaleOf } from './LineChart'
 
 /** What a chart of search figures says of itself. The measures drawn come from the chart. */
 /** `old` while the figures are still those of an earlier choice, which `about` no longer describes. */
-export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; hiddenAbout?: string[]; old?: boolean; missing?: SiteSearch['missing']; source?: string }
+export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; hiddenAbout?: string[]; old?: boolean; missing?: SiteSearch['missing']; notes?: string[]; source?: string }
 type Figures = {
   measures: Measure[]
   now: Numbers
@@ -26,12 +26,12 @@ type Figures = {
 }
 const TONES: Record<Measure, Tone> = { clicks: 'brand', impressions: 'foreground', ctr: 'good', position: 'over' }
 
-export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing, source = 'Google Search Console' }: Subject, { measures, now, before, points, changing = 0, period, compared }: Figures, uneven: boolean): Picture {
+export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing, notes = [], source = 'Google Search Console' }: Subject, { measures, now, before, points, changing = 0, period, compared }: Figures, uneven: boolean): Picture {
   const tone = (m: Measure): Tone => (measures.length === 1 ? 'brand' : TONES[m])
   return {
     title, hidden, site, about, hiddenAbout, period, compared, changing,
     source,
-    notes: [...(missing ? [missingSaid(missing)] : []), ...notesOn(points, changing, measures)],
+    notes: [...(missing ? [missingSaid(missing)] : []), ...notes, ...notesOn(points, changing, measures)],
     days: points.map((p) => p.start),
     figures: measures.map((m) => {
       const change = before && moved(now, before, m)

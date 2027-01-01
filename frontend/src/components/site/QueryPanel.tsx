@@ -6,10 +6,11 @@ import { api } from '@/lib/api'
 import { plural, shortAddress, type Measure } from '@/lib/sites'
 import type { QueryDetail, Site, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { Follow } from './Following'
 import { NextStep, titleOf } from './Optimize'
 import { PerformanceChart } from './PerformanceChart'
 
-export function QueryPanel({ site, query, asked, search, measures, about, hiddenAbout, old, over, why, onOptimize, close }: { site: Site; query: string; asked: string; search: SiteSearch; measures: Measure[]; about: string[]; hiddenAbout: string[]; old: boolean; over: boolean; why?: ReactNode; onOptimize: (page: SitePageRow) => void; close: () => void }) {
+export function QueryPanel({ site, query, asked, search, measures, about, hiddenAbout, old, over, why, follow, onOptimize, close }: { site: Site; query: string; asked: string; search: SiteSearch; measures: Measure[]; about: string[]; hiddenAbout: string[]; old: boolean; over: boolean; why?: ReactNode; follow?: ReactNode; onOptimize: (page: SitePageRow) => void; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [query])
   const { data, error, fresh, reload } = useLoad(() => api.get<QueryDetail>(`/sites/${site.id}/performance/query?${asked}&${new URLSearchParams({ text: query })}`), [query, asked])
@@ -26,6 +27,7 @@ export function QueryPanel({ site, query, asked, search, measures, about, hidden
           <button ref={closer} aria-label="Close" className="tool tool-touch flex-none" onClick={close}><X className="size-4" /></button>
         </div>
         <div className="space-y-6 px-5 pb-6">
+          {follow ?? <Follow key={query} site={site.id} search={query} />}
           {why}
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {!error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}

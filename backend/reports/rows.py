@@ -5,15 +5,28 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from filters.rows import passing
 from googledata import performance
 from googledata.models import Source
 
 from .registry import Ask, Listing, Row
 
+# What a report of searches can be filtered by without its figures. One of pages has the address.
+SEARCHES = ("query", "query_is", "query_words")
+
 
 def matching(rows: Iterable[Row], search: str) -> list[Row]:
     words = search.casefold().split()
     return [r for r in rows if all(w in r.name.casefold() or w in r.address.casefold() for w in words)]
+
+
+def narrowed(rows: Iterable[Row], listing: Listing) -> list[Row]:
+    """Those with the words searched for that the filters let through."""
+    return passing(matching(rows, listing.search), listing.filters, _value)
+
+
+def _value(row: Row, on: str) -> Any:
+    return row.name if on == "query" else row.address if on == "address" else row.values.get(on)
 
 
 def add_addresses(ask: Ask, rows: list[Row]) -> None:

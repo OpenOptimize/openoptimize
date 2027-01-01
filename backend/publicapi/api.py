@@ -79,6 +79,7 @@ from .bingdata import router as bing_router
 from .indexing import router as indexing_router
 from .links import router as links_router
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
+from .reports import router as reports_router
 from .searchdata import router as search_router
 from .shapes import attempt_out, bearer_properties, full, publication_out, summary
 from .sitegroups import router as groups_router
@@ -121,6 +122,7 @@ v1 = NinjaAPI(
     openapi_url="/openapi.json",
 )
 v1.add_router("", search_router)
+v1.add_router("", reports_router)
 v1.add_router("", links_router)
 v1.add_router("", indexing_router)
 v1.add_router("", groups_router)

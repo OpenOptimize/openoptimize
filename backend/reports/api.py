@@ -14,12 +14,14 @@ from django.http import HttpRequest
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
+from pydantic import StrictFloat, StrictInt, StrictStr
 
 from accounts import access
 from accounts.access import Action, Place
 from accounts.api import allowed, refusal
 from accounts.models import hold_workspace
-from googledata import performance, query, sitepages
+from filters import kept, tree
+from googledata import history, performance, query
 from googledata.models import Source
 from googledata.performance_api import with_pages
 from googledata.sitepages_api import PAGE_SIZE, Asked, Range, RowOut, SearchOut, _asked, _search
@@ -68,6 +70,11 @@ class ReportOut(Schema):
     title: str
     about: str
     needs_search: bool
+    dates: bool
+    # Whether it has something drawn above its table, which is asked for by itself.
+    chart: bool
+    # What its rows can be filtered by, as `filters.tree` names them.
+    filters: list[str]
     settings: list[SettingOut]
 
 
@@ -90,16 +97,56 @@ class ColumnOut(Schema):
     label: str
     kind: str
     help: str
+    shaded: bool = False
+
+
+class TurnsOut(Schema):
+    start: str
+    addresses: list[str]
+    led: list[int | None]
+
+
+class FollowsOut(Schema):
+    page: UUID | None
 
 
 class ReportRowOut(Schema):
+    # Tells it from the others, as two can have the same name.
+    id: str
     name: str
     on: str
     values: dict[str, float | str | None]
     address: str
     why: str
+    # Which page was first on each day, for a search several of them are shown for.
+    turns: TurnsOut | None = None
+    # For one that is followed, what it is followed for.
+    follows: FollowsOut | None = None
+    # How dark to draw each column of it, for a table that is shaded.
+    shades: dict[str, float] = {}
     # None when its address isn't one of the site's own pages.
     page: RowOut | None = None
+
+
+class StepOut(Schema):
+    start: str
+    end: str
+    values: list[int] | None
+    part: bool
+
+
+class StackOut(Schema):
+    kind: Literal["stack"]
+    title: str
+    parts: list[str]
+    steps: list[StepOut]
+
+
+class DaysOut(Schema):
+    kind: Literal["days"]
+    title: str
+    start: str
+    values: list[int | None]
 
 
 class OfferOut(Schema):
@@ -112,6 +159,8 @@ class AnswerOut(Schema):
     # As they were used: a setting left out is the site's usual one.
     settings: dict[str, float | str]
     search: SearchOut | None
+    # The dates it is about, when they aren't chosen.
+    over: str
     # None until there are figures to make it from.
     card: CardOut | None
     columns: list[ColumnOut]
@@ -140,6 +189,8 @@ class SettingsIn(Schema):
 
 class AskedIn(SettingsIn):
     q: str = ""
+    # As `filters.tree` reads them.
+    filters: str = "[]"
     sort: str = ""
     direction: Annotated[str, Field(pattern="^(asc|desc|)$")] = ""
     page: int = 1
@@ -188,6 +239,9 @@ def _describe(report: Report, site: Site) -> dict:
         "title": report.title,
         "about": report.about,
         "needs_search": report.needs_search,
+        "dates": report.dates,
+        "chart": report.chart is not None,
+        "filters": list(report.filters),
         "settings": [
             {
                 "kind": "number",
@@ -255,7 +309,7 @@ def get_card(request: HttpRequest, site_id: UUID, key: str, given: Query[Setting
     settings = _read(report, _given(given.settings), site)
     try:
         with query.answering():
-            asked = _asked(request, site_id, given.range, report.compare)
+            asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
             if report.needs_search and not asked.periods:
                 raise HttpError(400, NO_FIGURES)
             if report.needs_search and _coming_in(asked, site_id):
@@ -266,14 +320,48 @@ def get_card(request: HttpRequest, site_id: UUID, key: str, given: Query[Setting
         raise HttpError(400, str(e)) from None
 
 
+@router.get("/sites/{site_id}/reports/{key}/chart", response=StackOut | DaysOut | None)
+def get_chart(request: HttpRequest, site_id: UUID, key: str, given: Query[SettingsIn]):
+    """What is drawn above the table. Nothing for a report without one, or with too little to draw."""
+    place = allowed(request, Action.SEE_ALL)
+    report, site = _report(place, key), _site(place, site_id)
+    settings = _read(report, _given(given.settings), site)
+    if report.chart is None:
+        return None
+    try:
+        with query.answering():
+            asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
+            if report.needs_search and not asked.periods:
+                return None
+            ask = _ask(asked, site, settings, Listing(limit=0))
+            chart = report.chart(ask)
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    _keep(ask)
+    return chart
+
+
+def _keep(ask: Ask) -> None:
+    if not ask.keep:
+        return
+    with transaction.atomic():
+        # Gone since, or going: then there is nothing to keep it for.
+        if not hold_workspace(ask.workspace.id, wait=False):
+            return
+        site = Site.objects.in_workspace(ask.workspace).filter(id=ask.site.id)
+        if site.select_for_update(no_key=True).exists():
+            for write in ask.keep:
+                write()
+
+
 def _coming_in(asked: Asked, site_id: UUID) -> bool:
     """An import lists every day before it reads what was searched on them. Until most of the days asked
     for are read, a report would find nothing or too little, and nothing isn't what is known."""
     if not asked.periods or asked.stand is None or not asked.stand.importing:
         return False
     start, end = asked.periods[0]
-    missing = sitepages.left_out(asked.workspace, site_id, asked.periods[:1])["missing"]
-    return len(missing) * 4 > (end - start).days + 1
+    # What another property has of the same pages is no loss.
+    return history.missing(asked.workspace, site_id, [(start, end)])[0] * 4 > (end - start).days + 1
 
 
 def _card(card: Card) -> dict:
@@ -289,7 +377,7 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
     answer, rows = None, []
     try:
         with query.answering():
-            asked = _asked(request, site_id, given.range, report.compare)
+            asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
             search = _search(asked, site_id)
             if asked.periods or not report.needs_search:
                 answer, page = _answer(report, asked, site, settings, given, page)
@@ -302,6 +390,7 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
         "report": _describe(report, site),
         "settings": settings,
         "search": search,
+        "over": answer.over if answer else "",
         "card": _card(answer.card) if answer else None,
         "columns": answer.columns if answer else [],
         "rows": rows,
@@ -325,9 +414,13 @@ def _answer(
 ) -> tuple[Answer, int]:
     """The page asked for, or the last one when there are fewer by now."""
     down = {"asc": False, "desc": True}.get(given.direction)
+    try:
+        filters = kept.read(asked.workspace, site.id, given.filters, frozenset(report.filters))
+    except tree.Refused as e:
+        raise HttpError(400, str(e)) from None
 
     def of(page: int) -> Answer:
-        listing = Listing(given.q, given.sort, down, PAGE_SIZE, (page - 1) * PAGE_SIZE)
+        listing = Listing(given.q, given.sort, down, PAGE_SIZE, (page - 1) * PAGE_SIZE, filters)
         return report.work(_ask(asked, site, settings, listing))
 
     answer = of(page)
@@ -340,7 +433,18 @@ def _answer(
 def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
     """Each with the site's own page, so that it can be optimized from here."""
     rows = [
-        {"name": r.name, "on": r.on, "values": r.values, "address": r.address, "why": r.why}
+        {
+            "id": r.id or r.name,
+            "name": r.name,
+            "on": r.on,
+            "values": r.values,
+            "address": r.address,
+            "why": r.why,
+            "turns": r.turns,
+            "follows": r.follows,
+            "page_id": r.follows.page if r.follows else None,
+            "shades": r.shades,
+        }
         for r in answer.rows
     ]
     # A report that needs no Search Console leads to the site's pages without it too.
@@ -355,7 +459,8 @@ def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
 class SaveIn(Schema):
     name: Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
     range: Range = "28"
-    settings: dict[str, float | str] = {}
+    # Strict, so that `true` isn't taken for 1.
+    settings: dict[str, StrictInt | StrictFloat | StrictStr] = {}
 
 
 class SaveNewIn(SaveIn):

@@ -10,9 +10,14 @@ export function figure(value: number | string | null | undefined, kind: ReportKi
   if (typeof value === 'string') return kind === 'date' ? dayName(value, true) : value
   if (kind === 'percent') return `${(value * 100).toFixed(1)}%`
   if (kind === 'position') return value.toFixed(1)
+  if (kind === 'average') return value > 0 && value < 0.05 ? '<0.1' : value > 0 && value < 9.95 ? value.toFixed(1) : count(Math.round(value))
   if (kind === 'change') return value > 0 ? `+${count(value)}` : value < 0 ? `−${count(-value)}` : '0'
   return count(value)
 }
+
+/** One ink over the panel, from nothing to the most. It falls off faster than the figure, as most of a row is close to
+    its best, and text stays readable on all of it. */
+export const shadeOf = (part: number) => `color-mix(in oklab, var(--foreground) ${Math.round(part ** 2 * 26)}%, transparent)`
 
 /** Which way a column is first sorted: names and positions from the first, and figures and dates from the most and the newest. */
 export const firstWay = (kind: ReportKind | undefined) => (kind === undefined || kind === 'position' || kind === 'text' ? 'asc' : 'desc')
@@ -37,6 +42,18 @@ export function inAddress(said: string, offered: ReportSetting[]): Settings {
 export function savedTo(site: string, saved: SavedReport): string {
   const asked = new URLSearchParams({ saved: saved.id, settings: JSON.stringify(saved.settings), ...(saved.range !== '28' && { range: saved.range }) })
   return `/sites/${site}/reports/${saved.report}?${asked}`
+}
+
+/** The unbroken stretches of one value, as the first and last place of each. */
+export function stretchesOf(all: (number | null)[], value: number): [number, number][] {
+  const found: [number, number][] = []
+  all.forEach((v, n) => {
+    if (v !== value) return
+    const last = found.at(-1)
+    if (last?.[1] === n - 1) last[1] = n
+    else found.push([n, n])
+  })
+  return found
 }
 
 /** Runs what it is given so many at a time, in order, as each card's figures are work for the database. */
