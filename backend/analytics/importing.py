@@ -51,8 +51,11 @@ log = logging.getLogger(__name__)
 # for some to arrive, and twelve days to say which visit a key event belongs to.
 # https://support.google.com/analytics/answer/11198161
 SETTLES = 12
-# The newest days, which change most. A day this old with nothing at all had nothing.
+# The newest days, which change most.
 RECENT = 3
+# How many of them Google may not have counted yet, as that can take 48 hours from a day's end. An
+# older one with nothing at all had nothing.
+UNCOUNTED = 2
 # How long the older of those that can still change are left alone, so they are read once a day.
 DAILY = timedelta(hours=20)
 # There was no Google Analytics 4 before this, for a property that doesn't say when it was made.
@@ -124,6 +127,11 @@ class Held:
 def settled(day: date, asked: datetime, zone: tzinfo) -> bool:
     """Whether Google was last asked for the day after it had stopped changing."""
     return asked.astimezone(zone).date() >= day + timedelta(days=SETTLES)
+
+
+def counted(day: date, asked: date) -> bool:
+    """Whether Google had finished counting the day when it was asked, though it can still change."""
+    return asked >= day + timedelta(days=UNCOUNTED + 1)
 
 
 def wanted(
@@ -202,12 +210,14 @@ def run(job: Job) -> None:
         _pause(job)
     except google.Withdrawn:
         if not _pass_on(job):
-            raise jobs.JobFailed(WITHDRAWN) from None
+            # An account that works but lost the property says more than a dead one tried after it.
+            raise jobs.JobFailed(NO_ACCESS if job.payload.get("shut_out") else WITHDRAWN) from None
     except google.KeysRefused:
         raise jobs.JobFailed(KEYS) from None
     except console.ApiOff:
         raise jobs.JobFailed(API_OFF) from None
     except console.NoAccess:
+        job.payload["shut_out"] = True
         if not _pass_on(job):
             raise jobs.JobFailed(NO_ACCESS) from None
     except console.BadRequest:
@@ -420,7 +430,7 @@ def _days(share: _Run, today: date) -> set[date]:
     if answer.held_back and days:
         # Google left something out, so a day that isn't there may still have had visits. The newest
         # may only not be counted yet.
-        older = (min(days) + timedelta(days=n) for n in range((today - min(days)).days - RECENT))
+        older = (min(days) + timedelta(days=n) for n in range((today - min(days)).days - UNCOUNTED))
         return days | set(older)
     return days
 
@@ -440,7 +450,7 @@ def _quiet(share: _Run, listed: set[date], today: date) -> None:
     newest may only not be counted yet."""
     found, held = share.found, _held(share.workspace, share.found.id)
     first, now = min(listed), timezone.now()
-    days = (first + timedelta(days=n) for n in range((today - first).days - RECENT))
+    days = (first + timedelta(days=n) for n in range((today - first).days - UNCOUNTED))
     parts = [
         AnalyticsPart(
             workspace=share.workspace,
@@ -566,11 +576,12 @@ def _holding(job: Job) -> Iterator[AnalyticsProperty]:
 def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, zone: tzinfo) -> None:
     """One kind of a day, whole, in place of what is held of it. Far less than is held is only taken
     once Google has said so a few times, and never in place of what it gave once the day had stopped
-    changing."""
+    changing. Nor is revenue that is known given up for an account that isn't shown it, unless the day
+    was still being counted: half a day's visits are worth less."""
     spec, job = kinds.SPECS[kind], share.job
     hidden = answer.revenue_hidden and kinds.REVENUE in spec.figures
-    counted = list(spec.figures.values()).index(spec.counts)
-    adds_up = sum(figures[counted] for _names, figures in answer.rows)
+    column = list(spec.figures.values()).index(spec.counts)
+    adds_up = sum(figures[column] for _names, figures in answer.rows)
     now = timezone.now()
     with _holding(job) as found:
         workspace_id = job.workspace_id
@@ -582,7 +593,9 @@ def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, zone: tzi
         if held is not None:
             was_settled = settled(day, held.imported, zone)
             less = adds_up < held.adds_up * FAR_LESS
-            if (less and (was_settled or held.fewer + 1 < FEWER_MAX)) or (was_settled and hidden):
+            was_whole = counted(day, held.imported.astimezone(zone).date()) and not held.revenue_hidden
+            spare = hidden and (was_settled or was_whole)
+            if (less and (was_settled or held.fewer + 1 < FEWER_MAX)) or spare:
                 parts.update(asked=now, fewer=held.fewer + 1 if less else 0)
                 _mine(job).update(blind=share.found.blind, pauses=0, misses=0)
                 return

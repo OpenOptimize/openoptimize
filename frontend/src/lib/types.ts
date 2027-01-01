@@ -217,7 +217,7 @@ export type WorkspaceAnalytics = {
   problems: GoogleProblem[]
 }
 /** Visits over the newest 28 days held. `nowhere`: visits Google names no page for, in no other figure. */
-export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number }
+export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number; missing: number }
 /** What a property says about a site made from it, and a site for each country folder it has. */
 export type AboutProperty = {
   home: string
