@@ -101,6 +101,11 @@ class FakeBing:
             return refused
         if method == "GetUserSites":
             return httpx.Response(200, json={"d": self.sites})
+        # What Bing does with text in quotes: no search is called that, and no address starts so.
+        if any(value.startswith('"') for value in params.values()):
+            if "query" in params:
+                return httpx.Response(200, json={"d": []})
+            return httpx.Response(400, json={"ErrorCode": 7, "Message": "InvalidUrl"})
         return httpx.Response(200, content=json.dumps({"d": self.answers[method]}))
 
 
@@ -221,6 +226,18 @@ def test_a_key_that_stops_working_is_shown(owner, fake):
     warnings = owner.get("/api/bing/warnings").json()
     assert [w["site_id"] for w in warnings] == [site]
     assert TotalDay.objects.count() == 2
+
+
+def test_what_was_refused_is_forgotten_once_bing_no_longer_lists_it(owner, fake):
+    refuse = httpx.Response(400, json={"ErrorCode": 7})
+    fake.on_call = lambda method, params: refuse if method == "GetPageQueryStats" else None
+    site = connected(owner)
+    work()
+    assert state(owner, site)["skipped"] == 1
+    fake.answers["GetPageStats"] = []
+    assert send(owner, "post", f"/api/sites/{site}/bing/import", {}).status_code == 200
+    work()
+    assert state(owner, site)["skipped"] == 0
 
 
 def test_a_throttled_import_waits_and_carries_on(owner, fake):
