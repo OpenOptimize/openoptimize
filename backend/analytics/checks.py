@@ -289,9 +289,7 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
         usual, lowest = before
         expected = usual
         last_year, then = days.week(day - YEAR), days.usual(began - YEAR)
-        notes = [
-            "A usual week is the middle one of the four before the fall, without any counting stopped in."
-        ]
+        notes = ["A usual week is the middle one of the four before the fall that were counted whole."]
         if last_year is None or then is None or then[0] < limits.least:
             notes.append("There are too few figures for last year to tell whether it falls every year.")
         elif then[0] - last_year >= CHANCE * sqrt(then[0]):
