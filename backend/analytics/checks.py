@@ -7,7 +7,7 @@ from days Google has finished counting, so the same figures always give the same
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from math import sqrt
@@ -114,9 +114,12 @@ class _Days:
         days = [self.at(day) for day in days_in([_span(last, WEEK)])]
         return None if None in days else sum(d for d in days if d is not None)
 
-    def usual(self, began: date) -> tuple[float, float] | None:
-        """The middle one of the four weeks before, and the lowest. None with fewer than three."""
-        weeks = [w for n in range(4) if (w := self.week(began - (n * WEEK + 1) * DAY)) is not None]
+    def usual(self, began: date, out: Collection[date] = ()) -> tuple[float, float] | None:
+        """The middle one of the four weeks before, and the lowest. None with fewer than three. A week
+        with a day counting had stopped on isn't one of them."""
+        lasts = [began - (n * WEEK + 1) * DAY for n in range(BACK_WEEKS)]
+        four = [last for last in lasts if not days_in([_span(last, WEEK)]) & set(out)][:4]
+        weeks = [w for last in four if (w := self.week(last)) is not None]
         return (median(weeks), min(weeks)) if len(weeks) >= 3 else None
 
     def series(self, last: date) -> list[Point]:
@@ -144,8 +147,12 @@ class CountingStopped(Schema):
 
 # How many days with next to nothing.
 QUIET_DAYS = 2
+# How far back counting is looked through: the newest time it stopped, and a whole one before it.
+LOOKED = 3 * SETTLED
 # A weekday that usually has fewer visits than this says nothing, whatever comes in on it.
 TELLING = 4
+# How far back what is usual is looked for, past the days counting had stopped on.
+BACK_WEEKS = 24
 
 
 @dataclass(frozen=True)
@@ -156,6 +163,8 @@ class _Outage:
     days: list[tuple[date, float, float]]
     # Whether it still goes on.
     lasts: bool
+    # Whether it had its eight weeks. It is how things are then, and part of what is usual.
+    settled: bool = False
 
     @property
     def began(self) -> date:
@@ -166,14 +175,14 @@ def _usual_day(days: _Days, day: date, began: date, out: set[date]) -> float | N
     """The quietest of the last four of the same weekday before it began, without those counting had
     stopped on. A site that is closed on weekends has none then."""
     same = day - (day - began).days // WEEK * WEEK * DAY
-    before = [same - n * WEEK * DAY for n in range(1, 2 * 4 + 1)]
-    known = [v for d in before if d not in out and (v := days.at(d)) is not None][:4]
+    before = [d for n in range(1, BACK_WEEKS + 1) if (d := same - n * WEEK * DAY) not in out]
+    known = [v for d in before[: 2 * 4] if (v := days.at(d)) is not None][:4]
     return min(known) if len(known) >= 3 else None
 
 
 def _outages(days: _Days, last: date, least: float) -> list[_Outage]:
-    """Every time counting stopped, oldest first, worked out from the figures alone. One older than
-    `SETTLED` can have the wrong first day, and is of no more interest."""
+    """Every time counting stopped, oldest first, worked out from the figures alone. It starts far
+    enough back to have the whole of one before the one that matters."""
     found: list[_Outage] = []
     out: set[date] = set()
     quiet: list[tuple[date, float, float]] = []
@@ -181,7 +190,10 @@ def _outages(days: _Days, last: date, least: float) -> list[_Outage]:
     def is_one() -> bool:
         return len(quiet) >= QUIET_DAYS and sum(usual for _day, _now, usual in quiet) >= least
 
-    for day in sorted(days_in([(last - SETTLED - WEEK * DAY, last)])):
+    for day in sorted(days_in([(last - LOOKED, last)])):
+        if is_one() and day - quiet[0][0] >= SETTLED:
+            found.append(_Outage(quiet, lasts=False, settled=True))
+            quiet = []
         now, usual = days.at(day), _usual_day(days, day, quiet[0][0] if quiet else day, out)
         if now is None or usual is None or usual < TELLING:
             continue
@@ -197,8 +209,15 @@ def _outages(days: _Days, last: date, least: float) -> list[_Outage]:
 
 
 def _all_days(look: Look) -> _Days:
-    # The oldest day looked at, and the eight weeks before it.
-    return _Days(look, (look.day - 2 * SETTLED - WEEK * DAY, look.day), "sessions")
+    return _Days(look, (look.day - LOOKED - BACK_WEEKS * WEEK * DAY, look.day), "sessions")
+
+
+def _stops(look: Look) -> tuple[bool, list[_Outage]]:
+    """Whether the site has the check for it on, and every time counting stopped, by its own limit."""
+    name = f"{SOURCE}.counting-stopped"
+    row = SiteCheck.objects.in_workspace(look.workspace).filter(site=look.site, check_name=name).first()
+    least = CountingStopped(**(row.limits if row else {})).least
+    return not (row and row.on is False), _outages(_all_days(look), look.day, least)
 
 
 @_check
@@ -206,14 +225,13 @@ def counting_stopped(look: Look) -> list[Found]:
     days = _all_days(look)
     if days.at(look.day) is None:
         raise CannotSay("The newest day is missing.")
+    # One that had its eight weeks doesn't last any more.
     now = next((one for one in _outages(days, look.day, look.settings.least) if one.lasts), None)
     if now is None:
         had = look.was("")
         young = had and had.began and look.day - had.began < SETTLED
         if young and _usual_day(days, look.day, had.began, set()) is None:
             raise CannotSay("Some of the days it compares are missing.")
-        return []
-    if look.day - now.began >= SETTLED:
         return []
     return [
         Found(
@@ -261,14 +279,19 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
         began = going.began if going and going.began else day - (WEEK - 1) * DAY
         if going and day - began >= SETTLED:
             return []
-        days = _Days(look, (min(began, day) - 4 * WEEK * DAY - YEAR, day), metric)
-        now, before = days.week(day), days.usual(began)
+        days = _Days(look, (began - BACK_WEEKS * WEEK * DAY - YEAR, day), metric)
+        says, stops = _stops(look)
+        # With these in what is usual, one that came back with less would never be said.
+        out = days_in([(one.began, one.days[-1][0]) for one in stops if not one.lasts and not one.settled])
+        now, before = days.week(day), days.usual(began, out)
         if now is None or before is None:
             raise CannotSay("Some of the weeks it compares aren't in yet, or never came in.")
         usual, lowest = before
         expected = usual
         last_year, then = days.week(day - YEAR), days.usual(began - YEAR)
-        notes = ["A usual week is the middle one of the four before the fall."]
+        notes = [
+            "A usual week is the middle one of the four before the fall, without any counting stopped in."
+        ]
         if last_year is None or then is None or then[0] < limits.least:
             notes.append("There are too few figures for last year to tell whether it falls every year.")
         elif then[0] - last_year >= CHANCE * sqrt(then[0]):
@@ -282,7 +305,7 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
             wrong = wrong and now < lowest and lost >= CHANCE * sqrt(expected)
         if not wrong:
             return []
-        if not going and _was_stopped(look):
+        if not going and says and any(one.days[-1][0] > day - WEEK * DAY for one in stops):
             # That is said on its own, and is why.
             return []
         week_now, week_before = _span(day, WEEK), _span(began - DAY, WEEK)
@@ -304,17 +327,6 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
         ]
 
     return _check(run)
-
-
-def _was_stopped(look: Look) -> bool:
-    """Whether counting had stopped on any of the last 7 days, and the check that says so is on."""
-    name = f"{SOURCE}.counting-stopped"
-    row = SiteCheck.objects.in_workspace(look.workspace).filter(site=look.site, check_name=name).first()
-    if row and row.on is False:
-        return False
-    least = CountingStopped(**(row.limits if row else {})).least
-    week = look.day - (WEEK - 1) * DAY
-    return any(one.days[-1][0] >= week for one in _outages(_all_days(look), look.day, least))
 
 
 def _fall(look: Look, began: date) -> str:

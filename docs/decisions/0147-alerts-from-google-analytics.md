@@ -35,7 +35,8 @@ site, or turn a check off.
 - **When counting stopped on any of the last 7 days, no fall is said.** It has the same cause.
   With that check turned off, or its limit too high for the site, the fall is said.
 - **Every stop is worked out from the figures alone**, day by day, so the days of one are never
-  part of what is usual after it. After 8 weeks it is how things are now.
+  part of what is usual after it, for visits or key events. So a tag that comes back with less
+  is a fall. After 8 weeks it is how things are now.
 - **An open fall is over at half its limits**, and after 8 weeks it is how things are now.
 - **A missing day is never a fall.** The check says it can't say, and is asked again.
 - **A fall names what fell most**: the channels, and the pages or key events behind it. It
