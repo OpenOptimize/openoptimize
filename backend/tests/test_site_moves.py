@@ -504,6 +504,29 @@ def test_a_page_someone_joined_by_hand_is_not_said_to_redirect(owner):
     }
 
 
+def test_what_was_joined_by_hand_is_said_beside_a_redirect_and_for_its_other_addresses(owner):
+    old, new = two(owner)
+    was = {f"{WWW}a": 9, f"{WWW}a-before": 7, f"{WWW}c": 20}
+    feed(old, WWW, {**span(10, MOVED - DAY, was), **span(3, D3, {f"{WWW}left": 1})})
+    feed(new, OTHER, span(3, D3, {f"{OTHER}b": 2}))
+    first = page(old, f"{WWW}a")
+    key, host, path = addresses.page_key(f"{WWW}a-before")
+    PageUrl.objects.create(
+        workspace=first.workspace, page=first, key=key, host=host, path=path, kind=PageUrl.Kind.REDIRECT
+    )
+    page(new, f"{OTHER}b")
+    asked = {"moves": [{"old": f"{WWW}a", "new": f"{OTHER}b"}]}
+    assert send(owner, "post", f"/api/sites/{new}/moves", asked).json()["joined"] == 1
+    tally()
+    moved = move(owner, old, new)
+    [row] = look(owner, moved, show="all")["pages"][1:]
+    assert (len(row["old"]), row["by"]) == (2, "person")
+    # Another old page has a redirect to it, which says nothing of these two.
+    page(old, f"{WWW}c", f"{OTHER}b")
+    [row] = look(owner, moved, show="all")["pages"]
+    assert (len(row["old"]), row["by"]) == (3, "person")
+
+
 @pytest.mark.parametrize("covers", ["/", "/en/"])
 def test_the_old_home_page_sent_to_the_root_above_the_new_one(owner, covers):
     old = site_for(owner, name="Old")

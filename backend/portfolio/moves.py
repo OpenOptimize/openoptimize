@@ -37,8 +37,8 @@ ENOUGH = attention.SEASON_CLICKS
 
 State = Literal["missing", "home", "elsewhere", "broken", "unseen", "across", "waiting"]
 By = Literal["redirect", "person", "address", ""]
-# Which is said when several old pages went to one.
-RANK: dict[By, int] = {"redirect": 3, "person": 2, "address": 1, "": 0}
+# Which is said when several old pages went to one: first what may still need a redirect.
+RANK: dict[By, int] = {"person": 3, "redirect": 2, "address": 1, "": 0}
 # Reads that say nothing of the page, so what the one before them said still stands.
 UNSAID = (Page.Mark.FAILED, Page.Mark.REFUSED)
 
@@ -381,8 +381,12 @@ class _Matcher:
             if to:
                 self.redirect[key] = to
         # Joined by someone under Changes, where the site may send nobody there yet.
+        taken = {key for key in self.redirect if not self._leaves(told[page_of[key]][1])}
         by_hand = Move.objects.in_workspace(workspace).filter(how=Move.How.PERSON, apart=False)
-        self.by_hand = set(by_hand.filter(old_key__in=list(self.redirect)).values_list("old_key", flat=True))
+        self.by_hand: set[str] = set()
+        for key, along in by_hand.values_list("old_key", "keys") if taken else ():
+            # Every address the page had came with it.
+            self.by_hand |= {key, *(own for own, _ in along)} & taken
 
     def _place(self, address: str) -> tuple[str, str, str] | None:
         try:
