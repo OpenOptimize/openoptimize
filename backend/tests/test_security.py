@@ -827,6 +827,8 @@ def test_route_walk_covers_public_and_automation_apis():
     assert {route for route in routes() if route[1].startswith(("/api/v1/", "/api/automation/"))} == {
         ("GET", "/api/v1/me"),
         ("GET", "/api/v1/meta"),
+        ("GET", "/api/v1/sites/{site_id}/analytics"),
+        ("GET", "/api/v1/sites/{site_id}/analytics/not-found"),
         ("GET", "/api/v1/briefs"),
         ("POST", "/api/v1/briefs"),
         ("GET", "/api/v1/folders"),

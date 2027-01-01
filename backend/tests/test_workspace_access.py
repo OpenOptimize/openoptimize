@@ -538,7 +538,6 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/visits/table"): 400,
     ("GET", "/api/sites/{site_id}/visits/page"): 400,
     ("GET", "/api/sites/{site_id}/visits.csv"): 400,
-    ("GET", "/api/sites/{site_id}/visits/beside"): 400,
     ("GET", "/api/sites/{site_id}/not-found.csv"): 400,
     ("GET", "/api/sites/{site_id}/reports/{key}/card"): 400,
     ("GET", "/api/sites/{site_id}/performance/brand/{by}"): 400,
