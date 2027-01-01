@@ -83,7 +83,7 @@ def total(workspace, site_ids: Iterable[UUID], answer: reading.Answer) -> Total:
     return Total(
         {m: said[m] for m in query.METRICS},
         said["previous"],
-        _points(rows, periods, answer.step),
+        _points(rows, periods, answer.step) if rows[0].points else [],
         any(row.partial for row in rows),
         [row.id for row in rows],
         left,

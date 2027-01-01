@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 
 from accounts.models import Membership, Workspace
+from portfolio import reading, totals
 from portfolio.models import GroupedSite, SiteCount, SiteGroup, SiteMove
 from publicapi.models import ApiToken
 from sites.models import Site
@@ -73,6 +74,42 @@ def test_other_dates_than_those_asked_for_are_said_or_refused(owner, read):
     SiteCount.objects.filter(site=late).update(shape="old")
     refused = read("all-sites", 400, start="2019-01-01", end="2019-01-31")
     assert "Ask again soon" in str(refused)
+
+
+def test_explicit_dates_can_reach_the_newest_site(owner, read):
+    ready = made("ready", month(LAST, 10))
+    earlier = LAST - DAY * 2
+    for name in ("behind-one", "behind-two"):
+        made(name, month(earlier, 5), last=earlier)
+
+    assert read("all-sites")["end"] == str(earlier)
+    dates = {"start": str(LAST), "end": str(LAST), "compare": "none"}
+    said = read("all-sites", **dates)
+    assert (said["start"], said["end"]) == (str(LAST), str(LAST))
+    for site in said["sites"]:
+        if site["id"] == ready:
+            assert site["figures"]["clicks"] == 10
+        else:
+            assert site["figures"] is None
+    across = read("all-sites/across", what="competing", **dates)
+    assert (across["end"], [site["id"] for site in across["counted"]]) == (str(LAST), [ready])
+
+
+def test_public_comparisons_do_not_build_chart_points(owner, read, monkeypatch):
+    site = made("ready", month(BEFORE, 10), month(LAST, 5))
+    workspace = Workspace.objects.get()
+    group = SiteGroup.objects.create(workspace=workspace, name="Group", shared=True)
+    GroupedSite.objects.create(workspace=workspace, group=group, site_id=site)
+
+    def no_chart(*args, **kwargs):
+        pytest.fail("Public comparison should not build chart points")
+
+    monkeypatch.setattr(reading, "_draw", no_chart)
+    monkeypatch.setattr(totals, "_points", no_chart)
+    compared = read("all-sites", group=str(group.id))
+    assert compared["total"]["figures"]["clicks"] == 28 * 5
+    across = read("all-sites/across", group=str(group.id), what="competing")
+    assert [item["id"] for item in across["counted"]] == [site]
 
 
 def test_a_group_has_a_total_that_names_who_is_left_out(owner, read):

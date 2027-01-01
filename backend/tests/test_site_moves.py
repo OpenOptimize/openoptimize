@@ -470,6 +470,25 @@ def test_a_page_named_after_the_question_mark_is_not_the_home_page(owner):
     assert said["unread"] == 1
 
 
+@pytest.mark.parametrize("shown", [False, True])
+def test_homepage_redirect_keeps_the_destination_page_query(owner, shown):
+    old, new = two(owner)
+    target = f"{OTHER}?p=14"
+    feed(old, WWW, span(10, MOVED - DAY, {WWW: 9}))
+    visits = {OTHER: 8}
+    if shown:
+        visits[target] = 2
+    feed(new, OTHER, span(3, D3, visits))
+    page(old, WWW, target)
+    page(new, target)
+    tally()
+
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {WWW: (target, "redirect", "across" if shown else "unseen")}
+    [matched] = said["pages"]
+    assert matched["now_new"] == (2 if shown else 0)
+
+
 @pytest.mark.parametrize("covers", ["/", "/en/"])
 def test_the_old_home_page_sent_to_the_root_above_the_new_one(owner, covers):
     old = site_for(owner, name="Old")

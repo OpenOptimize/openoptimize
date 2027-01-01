@@ -89,16 +89,31 @@ def _end(row: Row) -> date:
     return row.reach if late else row.last
 
 
-def answer(workspace, span: str, compare: str, only: set[UUID] | None = None) -> Answer:
-    """How each site did, or each of `only`, whose own days then decide the dates."""
+def answer(
+    workspace,
+    span: str,
+    compare: str,
+    only: set[UUID] | None = None,
+    *,
+    explicit_dates: bool = False,
+    with_points: bool = True,
+) -> Answer:
+    """How each selected site did. Explicit API dates can use days even one site has counted."""
     rows, waits = _standing(workspace, only)
     ready = [row for row in rows.values() if row.last and row.state == "ready"]
     if not ready:
         return Answer(None, 1, list(rows.values()), waits)
-    first, last = min(row.first for row in ready if row.first), ends([_end(row) for row in ready])
+    first = min(row.first for row in ready if row.first)
+    last = (
+        max(row.last for row in ready if row.last) if explicit_dates else ends([_end(row) for row in ready])
+    )
     dates = sitepages.dates(min(first, last), last, span, compare)
     step = _step(dates.periods[0])
-    _fill(workspace, {row.id: row for row in ready}, dates.periods, step)
+    selected = {row.id: row for row in ready}
+    if with_points:
+        _fill(workspace, selected, dates.periods, step)
+    else:
+        _sum(workspace, selected, dates.periods)
     return Answer(dates, step, list(rows.values()), waits)
 
 

@@ -17,5 +17,7 @@
 
 ## Consequences
 
-- Daily points aren't given here. The Search Console query gives them, site by site.
+- Explicit API dates can reach the latest day counted for any selected site. The default still ends on the
+  shared day used by the screen. Each row says when its own figures are incomplete.
+- The API skips chart point queries. The Search Console query gives daily points, site by site.
 - How a person arranged Overview isn't given, as it is about their screen only.

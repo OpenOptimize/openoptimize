@@ -418,7 +418,11 @@ class _Matcher:
         assert at
         key, host, path = at
         # The root above the new home page only leads on to it, whether or not the site covers it.
-        if "/" not in _bare(key) and _bare(key).removeprefix("www.") == self.root.removeprefix("www."):
+        if (
+            "/" not in _bare(key)
+            and _bare(key).removeprefix("www.") == self.root.removeprefix("www.")
+            and _only_says_from(key)
+        ):
             address = addresses.page_address(to).replace(f"://{_bare(key)}", f"://{self.root}", 1)
             return self.root + key[len(_bare(key)) :], address
         if overlap.holds(self.scopes, host, path):
@@ -442,7 +446,7 @@ class _Matcher:
             there = self._there(to)
             if there is None:
                 return to, to, "redirect", "elsewhere"
-            if self.front(key) and _bare(there[0]) in self.fronts:
+            if self.front(key) and _bare(there[0]) in self.fronts and _only_says_from(there[0]):
                 there = self._front(there[0])
             if there[0] in self.broken:
                 return *there, "redirect", "broken"
@@ -467,7 +471,7 @@ class _Matcher:
     def only_home(self, key: str, to: str) -> bool:
         """An inner page sent to the front page, or to the root above it, where nothing of it is left."""
         own = "?" in to and to in self.known
-        return _bare(to) in self.fronts and not own and not self.front(key)
+        return _bare(to) in self.fronts and _only_says_from(to) and not own and not self.front(key)
 
 
 def _pages(workspace, found: Found) -> list[Moved]:

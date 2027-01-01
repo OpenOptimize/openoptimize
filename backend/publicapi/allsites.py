@@ -322,7 +322,14 @@ def compare_sites(request: HttpRequest, asked: Query[Asked]):
     counting.nudge(workspace, patient=True)
     try:
         with query.answering(SLOW):
-            answer = reading.answer(workspace, days, asked.compare, held)
+            answer = reading.answer(
+                workspace,
+                days,
+                asked.compare,
+                held,
+                explicit_dates=asked.start is not None,
+                with_points=False,
+            )
             total = totals.total(workspace, held, answer) if held is not None else None
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
@@ -419,7 +426,14 @@ def across_sites(
     counting.nudge(workspace, patient=True)
     try:
         with query.answering(SLOW):
-            answer = reading.answer(workspace, days, asked.compare, held)
+            answer = reading.answer(
+                workspace,
+                days,
+                asked.compare,
+                held,
+                explicit_dates=asked.start is not None,
+                with_points=False,
+            )
             chosen = held if held is not None else [row.id for row in answer.rows]
             if what == "competing":
                 found = across.competing(workspace, chosen, answer, page, contains.strip())
