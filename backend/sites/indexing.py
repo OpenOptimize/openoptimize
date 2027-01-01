@@ -23,7 +23,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -476,12 +476,14 @@ def _allowed(rules: finding.Rules, address: str) -> bool:
     return key is not None and rules.keeps(address, key[1], key[2])
 
 
-def _alias_target(out: Outcome, rules: finding.Rules) -> tuple[str, str, str, str] | None:
+def _alias_target(
+    out: Outcome, rules: finding.Rules, *, canonical: bool = True
+) -> tuple[str, str, str, str] | None:
     """Where the page's content really lives, when that is another address in the site:
     (address, key, host, path). The canonical the page names comes first, as the page's own
     last word on it; then where a redirect led."""
     own = _key(out.address)
-    for address in (out.canonical, out.final):
+    for address in (out.canonical if canonical else "", out.final):
         if not address:
             continue
         key = _key(address)
@@ -494,7 +496,15 @@ def _alias_target(out: Outcome, rules: finding.Rules) -> tuple[str, str, str, st
     return None
 
 
-def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: bool = True) -> list:
+def write_one(
+    job: Job,
+    site_id,
+    out: Outcome,
+    rules: finding.Rules,
+    *,
+    again: bool = True,
+    settled: Collection = (),
+) -> list:
     """Keep what one read found, in one transaction, and count it on the site.
 
     Returns the ids of pages the run should read now: a page the site lists from now on
@@ -503,6 +513,8 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
     without that address having been read). A page to be read again is not counted yet.
     With `again` False the page was read again already: what this read found is kept, or
     with its address moved once more, the page counts as not read.
+    `settled` are pages this run has read, which led here: a canonical that names one of them goes
+    round in a circle, so the page is taken as itself.
 
     Locks in the order of decision 0038: the site, the workspace's pages lock when addresses
     move, the pages, their addresses, the site's rows for them, then their links.
@@ -532,21 +544,26 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
                 .first()
             )
 
+        def where(to: tuple | None) -> tuple[object | None, bool]:
+            """The page that has that address, and whether this one goes back to an address it has."""
+            if to is None:
+                return None, False
+            urls = PageUrl.objects.in_workspace(workspace_id).filter(key=to[1])
+            page_id = urls.values_list("page_id", flat=True).first()
+            if page_id != out.page_id or own is None or own[0] == to[1]:
+                return page_id, False
+            return next((i for of in BACK if (i := of(workspace_id, page_id, *to[:2], False))), page_id), True
+
+        back = False
         replacement = holder_of_own()
         if target is not None or replacement is not None:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pages {workspace_id}"])
             replacement = holder_of_own()
-            if target is not None:
-                other = (
-                    PageUrl.objects.in_workspace(workspace_id)
-                    .filter(key=target[1])
-                    .values_list("page_id", flat=True)
-                    .first()
-                )
-        back = target is not None and other == out.page_id and own is not None and own[0] != target[1]
-        if back:
-            other = next((i for of in BACK if (i := of(workspace_id, other, *target[:2], False))), other)
+            other, back = where(target)
+            if back and other in settled and target != (led := _alias_target(out, rules, canonical=False)):
+                target, named_other = led, False
+                other, back = where(target)
         # Every page this write may touch or list is locked here, in id order.
         ids = sorted({out.page_id, *(i for i in (other, replacement) if i)})
         pages = {
@@ -566,6 +583,8 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         to_read: list = []
         added = 0  # pages the site lists from now on, for its total
         links: list[pagefacts.Link] | None = None  # None: leave the page's links as they are
+        on_list = SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id)
+        had = False  # whether the site lists the page this one leads to already
         listed_here = True  # whether the site still lists this page afterward
         new_other = None  # the page this one is an alias of, which the site lists instead
         counted = True
@@ -632,13 +651,16 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
                 and not back
                 and any(said(workspace_id, own[0], target[1], other) for said in APART)
             )
-            if apart or (held is not None and other != page.id and not _allowed(rules, held.address)):
+            # One that goes back to an address gets that one, whatever it is at now.
+            barred = held is not None and other != page.id and not back and not _allowed(rules, held.address)
+            if apart or barred:
                 # It leads to a page this site may not read, or to one someone said it isn't: only marked,
                 # never replaced by it.
                 mark = Mark.REDIRECTED if moved else Mark.CANONICAL
             elif target is not None and other is not None and other != page.id:
                 # Another page already has the address this one leads to: this one's addresses
                 # become that page's aliases, and this page is kept, marked.
+                had = on_list.filter(page_id=other).exists()
                 for told in MOVED if back else ():
                     told(page, page.id, target[0], target[1], now)
                 for told in MOVED if moved else ():
@@ -725,7 +747,7 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             listed, created = SitePage.objects.in_workspace(workspace_id).get_or_create(
                 workspace_id=workspace_id, site_id=site.id, page_id=new_other
             )
-            added = int(created)
+            added = int(created or (back and not had))
             if created or listed.read_at is None or listed.read_at < site.index_started:
                 to_read.append(new_other)
         rows = SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id, page_id=page.id)
@@ -1084,7 +1106,7 @@ def run(job: Job) -> None:
         return list(own.exclude(id__in=done.values("page_id")).order_by("id"))
 
     pending = to_read()
-    seen = {p.id for p in pending}
+    first = {p.id for p in pending}
     reads: dict = {}
     while pending:
         page = pending.pop(0)
@@ -1095,10 +1117,13 @@ def run(job: Job) -> None:
             _for_nothing(page, out)
         reads[page.id] = reads.get(page.id, 0) + 1
         again = reads[page.id] < MAX_READS
-        for also in write_one(job, site.id, out, rules, again=again):
-            if also != page.id and also in seen:
+        # Pages that lead to each other end as the one the site had, the same on every run.
+        settled = reads.keys() if page.id in first or not again else ()
+        waiting = {p.id for p in pending}
+        for also in write_one(job, site.id, out, rules, again=again, settled=settled):
+            # One read already is read again when an address went back to it.
+            if also in waiting or (also != page.id and reads.get(also, 0) >= MAX_READS):
                 continue
-            seen.add(also)
             more = Page.objects.in_workspace(workspace_id).filter(id=also, excluded=False).first()
             if more is not None:
                 pending.append(more)

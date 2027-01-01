@@ -567,6 +567,49 @@ def test_an_undoing_never_gives_an_address_to_a_page_it_was_not_on(fixture_site)
     assert pages_of()["cars"] == was["cars"] and pages_of()["hotels"] == was["hotels"]
 
 
+def naming(canonical: str):
+    return ok(CARS.replace("<head>", f'<head><link rel="canonical" href="{AT}{canonical}">', 1))
+
+
+@pytest.mark.parametrize("how", ["redirect", "mirror", "canonicals"])
+def test_pages_that_lead_to_each_other_are_read_as_one_of_them(fixture_site, how):  # noqa: F811
+    """A page whose canonical names an address that leads back to it. The same on every run."""
+    client, made, _, replies = fixture_site
+    kept = "flights" if how == "mirror" else "hotels"
+    gone = "hotels" if how == "mirror" else "flights"
+    replies[f"/au/{kept}"] = naming(gone)
+    replies[f"/au/{gone}"] = naming(kept)
+    if how != "canonicals":
+        redirects(replies, gone, kept)
+    ends = []
+    for _ in range(3):
+        read(client, made)
+        [page] = Page.objects.filter(urls__isnull=False).exclude(address=f"{AT}cars").distinct()
+        assert page.mark == "" and page.profile_version is not None
+        assert listed(made["id"]) == {page.address.removeprefix(AT), "cars"}
+        ends.append(page.address.removeprefix(AT))
+        site = Site.objects.get(id=made["id"])
+        assert site.index_read == 2
+        assert site.index_read + site.index_excluded + site.index_failed == site.index_total
+    assert len(set(ends)) == 1 and (how == "canonicals" or ends[0] == kept)
+
+
+def test_a_redirect_turns_around_from_an_address_the_site_skips(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    flights = replies["/au/flights"]
+    redirects(replies, "flights", "new/f")
+    replies["/au/new/f"] = flights
+    read(client, made)
+    redirects(replies, "new/f", "hotels")
+    read(client, made)
+    Site.objects.filter(id=made["id"]).update(exclude=["/au/new/"])
+    replies["/au/flights"] = flights
+    redirects(replies, "hotels", "flights")
+    read(client, made)
+    page = by_path("/au/flights")
+    assert page.mark == "" and page.profile_version is not None and listed(made["id"]) == {"flights", "cars"}
+
+
 def test_undoing_a_move_loses_no_links(fixture_site):  # noqa: F811
     client, made, _, _ = fixture_site
     read(client, made)
