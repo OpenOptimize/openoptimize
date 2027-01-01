@@ -22,7 +22,7 @@ import { byFigures, describe, every, isGroup, make, NONE, ofChart, used, type Ch
 import { countryName } from '@/lib/keywords'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
-import { count, dayName, MEASURES, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
+import { count, dayName, MEASURES, noFigures, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -195,6 +195,7 @@ function Console({ site }: { site: Site }) {
   const pictured = drawn.items.length ? [...chosen, describe(drawn, given)] : chosen
   const hiddenPictured = drawn.items.length ? [...chosen, every(drawn).some((f) => f.on !== 'country' && f.on !== 'device') ? 'Filtered' : describe(drawn, given)] : chosen
   const waiting = (what: string) => (importing ? `${what} still importing` : `Google hasn’t given ${what.replace(/^./, (c) => c.toLowerCase()).replace(/ are$/, '')}`)
+  const undated = chart?.absent && !splits ? noFigures(importing) : ''
   const what = filtered.length ? 'Figures for these filters are' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
   // The days Google may still change come after the period, on the same chart.
@@ -213,7 +214,7 @@ function Console({ site }: { site: Site }) {
             <div className="@container min-h-0 flex-1 overflow-auto">
               <div className="sticky left-0 space-y-4 px-6 pb-4 max-sm:px-4">
                 {error && <Notice tone="over">{error.message}</Notice>}
-                <SearchStatus search={data.search} />
+                <SearchStatus search={data.search} none={!!undated} />
                 <div className="flex flex-wrap items-center gap-2">
                   <SearchTypePick types={data.types} value={type} set={(next) => { reset(); change({ ...own, filters: '', type: next === 'web' ? '' : next, open: '', sort: '', direction: '' }) }} />
                   <Pick label="Country" value={get('country')} set={(v) => change({ country: v, open: '' })} options={[['', 'All countries'], ...countries]} className="max-w-[190px]" />
@@ -224,7 +225,7 @@ function Console({ site }: { site: Site }) {
                 <Chips filters={filters} compared={even} countries={countries} />
                 {about.map((said) => <p key={said} className="text-[12.5px] text-muted-foreground">{said}</p>)}
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
-                  {chart.absent ? <Notice>{waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
+                  {chart.absent ? (!undated || importing || !data.search.missing) && <Notice>{undated || waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
                     : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh || filters.waiting }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
@@ -251,7 +252,7 @@ function Console({ site }: { site: Site }) {
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
-                ) : found.absent ? <Blank title={waiting(what)}>{splits && <button className="btn" onClick={() => { filters.reset(); change({ country: '', device: '', filters: '' }) }}>Show everything</button>}</Blank>
+                ) : found.absent ? <Blank title={undated || waiting(what)}>{splits && <button className="btn" onClick={() => { filters.reset(); change({ country: '', device: '', filters: '' }) }}>Show everything</button>}</Blank>
                   : found.rows.length === 0 ? <Blank title={narrowed ? `No ${by} match` : 'No figures for these dates'}>{narrowed && <button className="btn" onClick={() => { reset(); change({ ...own, filters: '' }) }}>Clear</button>}</Blank>
                     : list ? (
                       <ul className="divide-y">

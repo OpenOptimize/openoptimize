@@ -81,6 +81,9 @@ INSPECT_KINDS = ("check_google_index", "check_google_index_now", "read_google_si
 # Core Web Vitals wait most of the time, as Google allows so many requests a minute. A site with
 # thousands of pages takes hours, and nothing else should wait behind it.
 VITALS_KINDS = ("read_web_vitals",)
+# Adding up every site's days for All sites (docs/decisions/0220). Seconds for most sites, and a minute or
+# more for a huge one the first time, so on a thread of its own.
+COUNT_KINDS = ("count_sites",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery

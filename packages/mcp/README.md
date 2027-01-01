@@ -91,10 +91,15 @@ editing. Use the full path to `node` if the client cannot find it.
 | `get_anonymized_queries` | How much of a site's search comes from searches Google doesn't name (`site_id`), in all and by page. Optional `of` (`clicks` or `impressions`). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
 | `list_alerts` | What changed on a site (`site_id`), or on every site, as the app's checks and your own alerts found it, with open ones most serious first. Optional `status` (default `open`), `severity` (`look`, `watch` or `good`), `check`, `limit` (default 25, up to 200) and `offset`. Starts with the checks that are off or can't answer yet. |
 | `get_alert` | One alert (`id`): the pages or searches behind it with their figures, its figure by day, how the check decides and what the figures leave out. |
+| `list_groups_of_sites` | Lists the groups of sites this token's maker sees: id, name, whether it is shared, and its sites. |
+| `compare_sites` | Clicks, impressions, CTR and position of every site over the same dates, and how each changed. Optional `start` and `end` (default the newest 28 days), `compare` (`previous`, `last_year` or `none`) and `group`, which adds its total and names the sites that aren't in it. |
+| `sites_needing_attention` | Sites whose figures stopped coming in, then those that lost many clicks beyond the season, worst first, with why. Optional `group`. |
+| `changes_across_sites` | The searches or pages (`what`) whose clicks `fell` or `rose` (`way`) most over several sites, with each site's part, or with `what` `competing`, searches where the sites are in each other's way. Optional `contains`, dates, `compare`, `group` and `page`. |
+| `check_site_move` | How a move to a new address went (`move_id`): clicks of both sites, and old pages that haven't come across. Optional `show` (`left` or `all`) and `page`. Without `move_id`, lists the moves. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.
-The Search Console, internal links, indexing and Core Web Vitals tools refuse a field they don't know, and name it.
+The tools for several sites, Search Console, internal links, indexing and Core Web Vitals refuse a field they don't know, and name it.
 
 A long `wait_for_brief` can outlast a client's time limit for one tool call. If
 yours gives up early, pass a shorter `timeout_seconds` and call it again.

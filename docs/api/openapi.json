@@ -1,6 +1,108 @@
 {
   "components": {
     "schemas": {
+      "AcrossAnswer": {
+        "properties": {
+          "changed": {
+            "description": "Empty for `competing`.",
+            "items": {
+              "$ref": "#/components/schemas/MovedRow"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "competing": {
+            "description": "Empty for `searches` and `pages`.",
+            "items": {
+              "$ref": "#/components/schemas/SharedRow"
+            },
+            "title": "Competing",
+            "type": "array"
+          },
+          "counted": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRef"
+            },
+            "title": "Counted",
+            "type": "array"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/LeftRow"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "changed",
+          "competing",
+          "total_rows",
+          "page",
+          "page_size",
+          "counted",
+          "left_out",
+          "notes"
+        ],
+        "title": "AcrossAnswer",
+        "type": "object"
+      },
       "AiAverageOut": {
         "properties": {
           "pages": {
@@ -876,6 +978,158 @@
         "title": "AllIn",
         "type": "object"
       },
+      "AllSitesAnswer": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "sites": {
+            "description": "Those with a Search Console property.",
+            "items": {
+              "$ref": "#/components/schemas/AllSitesRow"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null before any site has figures.",
+            "title": "Start"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotalRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the group asked for. There is none without one."
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "sites",
+          "total",
+          "notes"
+        ],
+        "title": "AllSitesAnswer",
+        "type": "object"
+      },
+      "AllSitesRow": {
+        "properties": {
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparedOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when none of these days are known."
+          },
+          "first": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its first day with figures.",
+            "title": "First"
+          },
+          "home": {
+            "title": "Home",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its newest day with figures.",
+            "title": "Last"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "partial": {
+            "description": "Whether these can be too low.",
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "why": {
+            "description": "Why there is nothing to compare, or no figures. Empty otherwise.",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "home",
+          "first",
+          "last",
+          "figures",
+          "partial",
+          "why"
+        ],
+        "title": "AllSitesRow",
+        "type": "object"
+      },
       "AnonymizedIn": {
         "properties": {
           "compare": {
@@ -1159,6 +1413,60 @@
         "title": "AnyIn",
         "type": "object"
       },
+      "Asked": {
+        "properties": {
+          "compare": {
+            "default": "previous",
+            "enum": [
+              "previous",
+              "last_year",
+              "none"
+            ],
+            "title": "Compare",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the sites of this group.",
+            "title": "Group"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `end`. Left out, the newest 28 days.",
+            "title": "Start"
+          }
+        },
+        "title": "Asked",
+        "type": "object"
+      },
       "AttemptOut": {
         "properties": {
           "action": {
@@ -1240,6 +1548,49 @@
           "finished"
         ],
         "title": "AttemptOut",
+        "type": "object"
+      },
+      "AttentionAnswer": {
+        "properties": {
+          "falls": {
+            "description": "Worst first.",
+            "items": {
+              "$ref": "#/components/schemas/FallRow"
+            },
+            "title": "Falls",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "seasonal": {
+            "description": "Those that fell at this time last year too, and by little more now.",
+            "items": {
+              "$ref": "#/components/schemas/SiteRef"
+            },
+            "title": "Seasonal",
+            "type": "array"
+          },
+          "stopped": {
+            "description": "Sites whose figures no longer come in.",
+            "items": {
+              "$ref": "#/components/schemas/StoppedRow"
+            },
+            "title": "Stopped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stopped",
+          "falls",
+          "seasonal",
+          "notes"
+        ],
+        "title": "AttentionAnswer",
         "type": "object"
       },
       "BehindRow": {
@@ -3410,6 +3761,96 @@
         "title": "FactOut",
         "type": "object"
       },
+      "FallRow": {
+        "properties": {
+          "beyond_the_season": {
+            "description": "Those beyond what it lost at this time last year.",
+            "title": "Beyond The Season",
+            "type": "integer"
+          },
+          "cause": {
+            "description": "`shown` less often, `clicked` less often when shown, or `both`.",
+            "enum": [
+              "shown",
+              "clicked",
+              "both"
+            ],
+            "title": "Cause",
+            "type": "string"
+          },
+          "clicks_lost": {
+            "title": "Clicks Lost",
+            "type": "integer"
+          },
+          "compared_with": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lost_last_year_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share it lost at this time last year. Null without enough of last year.",
+            "title": "Lost Last Year Percent"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "$ref": "#/components/schemas/FiguresOut"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LostPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page that lost most, where that can be told."
+          },
+          "previous": {
+            "$ref": "#/components/schemas/FiguresOut"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "start",
+          "end",
+          "compared_with",
+          "now",
+          "previous",
+          "clicks_lost",
+          "beyond_the_season",
+          "lost_last_year_percent",
+          "cause",
+          "page"
+        ],
+        "title": "FallRow",
+        "type": "object"
+      },
       "FeaturedIn": {
         "description": "Any key left out is kept. `image` is an upload of this brief, and only goes with `chosen`.",
         "properties": {
@@ -4562,6 +5003,45 @@
         "title": "KindsOut",
         "type": "object"
       },
+      "LeftRow": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "said": {
+            "description": "The same in words.",
+            "title": "Said",
+            "type": "string"
+          },
+          "why": {
+            "enum": [
+              "inside",
+              "overlaps",
+              "waiting",
+              "stopped",
+              "started",
+              "gaps",
+              "none"
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "why",
+          "said"
+        ],
+        "title": "LeftRow",
+        "type": "object"
+      },
       "LimitIn": {
         "additionalProperties": false,
         "properties": {
@@ -5121,6 +5601,25 @@
         "title": "LinksSkipped",
         "type": "object"
       },
+      "LostPage": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "clicks": {
+            "description": "How many it lost.",
+            "title": "Clicks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "clicks"
+        ],
+        "title": "LostPage",
+        "type": "object"
+      },
       "MarketOut": {
         "properties": {
           "code": {
@@ -5225,6 +5724,295 @@
           "also"
         ],
         "title": "MoreKeywordsIn",
+        "type": "object"
+      },
+      "MoveAnswer": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_last_year_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much both changed between the same dates a year before. Null when not known.",
+            "title": "Change Last Year Percent"
+          },
+          "clicks_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The old site's, in `before`.",
+            "title": "Clicks Before"
+          },
+          "clicks_new": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new site's, in `now`.",
+            "title": "Clicks New"
+          },
+          "clicks_old": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The old site's, in `now`.",
+            "title": "Clicks Old"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "moved_on": {
+            "format": "date",
+            "title": "Moved On",
+            "type": "string"
+          },
+          "new": {
+            "$ref": "#/components/schemas/SiteRef"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "old": {
+            "$ref": "#/components/schemas/SiteRef"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/MovePageRow"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "pages_by_state": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Pages By State",
+            "type": "object"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "old",
+          "new",
+          "moved_on",
+          "now",
+          "before",
+          "clicks_before",
+          "clicks_old",
+          "clicks_new",
+          "change_last_year_percent",
+          "pages_by_state",
+          "pages",
+          "total_rows",
+          "page",
+          "page_size",
+          "notes"
+        ],
+        "title": "MoveAnswer",
+        "type": "object"
+      },
+      "MovePageRow": {
+        "properties": {
+          "clicks_before": {
+            "title": "Clicks Before",
+            "type": "integer"
+          },
+          "clicks_new_now": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks New Now"
+          },
+          "clicks_old_now": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks Old Now"
+          },
+          "matched_by": {
+            "enum": [
+              "redirect",
+              "address",
+              ""
+            ],
+            "title": "Matched By",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          },
+          "old": {
+            "description": "Its old addresses, most clicks first.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Old",
+            "type": "array"
+          },
+          "state": {
+            "description": "`missing`: no new page found. `home`: sent to the new home page. `elsewhere`: sent to another site. `broken`: the new page doesn't open. `unseen`: Google hasn't shown it yet. `across`: it has. `waiting`: the new site has no figures from after the move.",
+            "enum": [
+              "missing",
+              "home",
+              "elsewhere",
+              "broken",
+              "unseen",
+              "across",
+              "waiting"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old",
+          "new",
+          "matched_by",
+          "state",
+          "clicks_before",
+          "clicks_old_now",
+          "clicks_new_now"
+        ],
+        "title": "MovePageRow",
+        "type": "object"
+      },
+      "MoveRow": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "moved_on": {
+            "format": "date",
+            "title": "Moved On",
+            "type": "string"
+          },
+          "new": {
+            "$ref": "#/components/schemas/SiteRef"
+          },
+          "old": {
+            "$ref": "#/components/schemas/SiteRef"
+          }
+        },
+        "required": [
+          "id",
+          "old",
+          "new",
+          "moved_on"
+        ],
+        "title": "MoveRow",
+        "type": "object"
+      },
+      "MovedRow": {
+        "properties": {
+          "change": {
+            "title": "Change",
+            "type": "integer"
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The search, or the page's address.",
+            "title": "Name",
+            "type": "string"
+          },
+          "previous": {
+            "title": "Previous",
+            "type": "integer"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/PartRow"
+            },
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "clicks",
+          "previous",
+          "change",
+          "sites"
+        ],
+        "title": "MovedRow",
         "type": "object"
       },
       "NeedRow": {
@@ -5382,6 +6170,29 @@
           "urls"
         ],
         "title": "PagesIn",
+        "type": "object"
+      },
+      "PartRow": {
+        "properties": {
+          "figures": {
+            "$ref": "#/components/schemas/ComparedOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "figures"
+        ],
+        "title": "PartRow",
         "type": "object"
       },
       "PeriodIn": {
@@ -6910,6 +7721,96 @@
         "title": "SeriesRow",
         "type": "object"
       },
+      "SharedRow": {
+        "properties": {
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "country": {
+            "description": "Three letters, such as `aus`.",
+            "title": "Country",
+            "type": "string"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "sites": {
+            "description": "Those with a fifth or more of its impressions. The rest still count in its totals.",
+            "items": {
+              "$ref": "#/components/schemas/PartRow"
+            },
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "country",
+          "clicks",
+          "impressions",
+          "sites"
+        ],
+        "title": "SharedRow",
+        "type": "object"
+      },
+      "SiteGroupRow": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "shared": {
+            "description": "Whether the whole workspace sees it, or only the token's maker.",
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRef"
+            },
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "shared",
+          "sites"
+        ],
+        "title": "SiteGroupRow",
+        "type": "object"
+      },
+      "SiteRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SiteRef",
+        "type": "object"
+      },
       "SiteRow": {
         "properties": {
           "home": {
@@ -7407,6 +8308,27 @@
         "title": "SplitRow",
         "type": "object"
       },
+      "StoppedRow": {
+        "properties": {
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRef"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "why",
+          "sites"
+        ],
+        "title": "StoppedRow",
+        "type": "object"
+      },
       "SumOut": {
         "properties": {
           "clicks": {
@@ -7656,6 +8578,47 @@
           "prefix"
         ],
         "title": "TokenRef",
+        "type": "object"
+      },
+      "TotalRow": {
+        "properties": {
+          "counted": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRef"
+            },
+            "title": "Counted",
+            "type": "array"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left_out": {
+            "description": "Sites that aren't in the total, and why.",
+            "items": {
+              "$ref": "#/components/schemas/LeftRow"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "figures",
+          "partial",
+          "counted",
+          "left_out"
+        ],
+        "title": "TotalRow",
         "type": "object"
       },
       "VitalsOut": {
@@ -8386,6 +9349,293 @@
           }
         ],
         "summary": "Read an alert"
+      }
+    },
+    "/api/v1/all-sites": {
+      "get": {
+        "description": "Clicks, impressions, click rate and position in Google web search for each site. With a `group`,\nits total too, which counts no page twice and names the sites it leaves out.\n\nSites are never added up without a group: two of them can cover the same pages.",
+        "operationId": "publicapi_allsites_compare_sites",
+        "parameters": [
+          {
+            "description": "With `end`. Left out, the newest 28 days.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With `end`. Left out, the newest 28 days.",
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "default": "previous",
+              "enum": [
+                "previous",
+                "last_year",
+                "none"
+              ],
+              "title": "Compare",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the sites of this group.",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the sites of this group.",
+              "title": "Group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllSitesAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Compare every site over the same dates"
+      }
+    },
+    "/api/v1/all-sites/across": {
+      "get": {
+        "description": "The searches or pages whose clicks fell or rose most over all the sites, or those of a `group`,\nwith each site's part. `competing` gives searches where two or more of the sites each have a fifth\nor more of the impressions in a country.",
+        "operationId": "publicapi_allsites_across_sites",
+        "parameters": [
+          {
+            "description": "With `end`. Left out, the newest 28 days.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With `end`. Left out, the newest 28 days.",
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "default": "previous",
+              "enum": [
+                "previous",
+                "last_year",
+                "none"
+              ],
+              "title": "Compare",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the sites of this group.",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the sites of this group.",
+              "title": "Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "what",
+            "required": false,
+            "schema": {
+              "default": "searches",
+              "enum": [
+                "searches",
+                "pages",
+                "competing"
+              ],
+              "title": "What",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "way",
+            "required": false,
+            "schema": {
+              "default": "fell",
+              "enum": [
+                "fell",
+                "rose"
+              ],
+              "title": "Way",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contains",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Contains",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcrossAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "See what rose and fell across several sites"
+      }
+    },
+    "/api/v1/all-sites/attention": {
+      "get": {
+        "description": "Sites whose figures stopped coming in, and those that lost many clicks over their own newest 28\ndays, less what they lost at this time last year. Sites someone hides in the app are here too.",
+        "operationId": "publicapi_allsites_attention_needed",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttentionAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "See which sites need attention"
       }
     },
     "/api/v1/briefs": {
@@ -9367,6 +10617,126 @@
           }
         ],
         "summary": "Read a publication and its attempts"
+      }
+    },
+    "/api/v1/site-groups": {
+      "get": {
+        "description": "Those shared with the workspace, and those only the token's maker sees.",
+        "operationId": "publicapi_allsites_list_groups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SiteGroupRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the groups of sites"
+      }
+    },
+    "/api/v1/site-moves": {
+      "get": {
+        "description": "Each was added in the app: the old site, the new one and the day. Newest first.",
+        "operationId": "publicapi_allsites_list_moves",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MoveRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the sites that moved"
+      }
+    },
+    "/api/v1/site-moves/{move_id}": {
+      "get": {
+        "description": "Clicks of both sites since the move beside the old site's before it, and where each old page went,\nmost clicks lost first. `left` gives only the pages that haven't come across.",
+        "operationId": "publicapi_allsites_read_move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "move_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Move Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "left",
+              "enum": [
+                "left",
+                "all"
+              ],
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "See how a site move went"
       }
     },
     "/api/v1/sites": {

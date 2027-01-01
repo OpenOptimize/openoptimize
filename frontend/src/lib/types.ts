@@ -622,6 +622,121 @@ export type OpportunityList = {
 }
 /** A site in one line. Null for someone who may not see figures, and without any. */
 export type SiteSummary = { pages: number; scored: number; search: SiteSearch | null; now: Numbers | null; before: Numbers | null; opportunities: number | null }
+/** What choosing dates needs to know. */
+export type DateSearch = Pick<SiteSearch, 'range' | 'compare' | 'spans' | 'first' | 'last' | 'empty' | 'period' | 'before'>
+/** How one site did beside the others, over the dates they share (decision 0220). */
+export type SiteFigures = {
+  id: string
+  state: 'importing' | 'waiting' | 'counting' | 'ready'
+  importing: boolean
+  days_done: number
+  days_total: number
+  problem: string
+  first: string | null
+  last: string | null
+  now: Numbers | null
+  /** Null too when the two can't be compared fairly, and `unfair` says why. */
+  before: Numbers | null
+  unfair: '' | 'stopped' | 'started' | 'gaps' | 'none'
+  partial: boolean
+  /** At each point, oldest first. Null is unknown. */
+  clicks: (number | null)[]
+  clicks_before: (number | null)[]
+}
+/** How one person wants a site on their own screen. */
+export type SiteChoice = { site_id: string; pinned: boolean; hidden: boolean }
+/** Some of the workspace's sites. One not shared is seen only by its owner. */
+export type GroupOfSites = { id: string; name: string; shared: boolean; can_change: boolean; mine: boolean; sites: string[] }
+/** A site not in a group's total: part of others (`by`), or without the figures for it. */
+export type LeftSite = { site_id: string; why: 'inside' | 'overlaps' | 'waiting' | 'stopped' | 'started' | 'gaps' | 'none'; by: string[] }
+/** One site that took over from another (decision 0224). */
+export type SiteMove = { id: string; old: string; new: string; moved_on: string }
+export type MovedState = 'elsewhere' | 'broken' | 'missing' | 'home' | 'unseen' | 'across' | 'waiting'
+export type MovedPage = {
+  /** Its old addresses, most clicks first, and how many more there are. */
+  old: string[]
+  more: number
+  to: string | null
+  by: 'redirect' | 'address' | ''
+  state: MovedState
+  before: number
+  now_old: number | null
+  now_new: number | null
+}
+export type MovePoint = DayRange & { old: number | null; new: number | null; total: number | null; part: boolean }
+export type MoveReport = {
+  move: SiteMove
+  /** The newest days since the move, and the same weekdays just before it. */
+  now: DayRange | null
+  before: DayRange | null
+  clicks_before: number | null
+  clicks_old: number | null
+  clicks_new: number | null
+  partial: boolean
+  last_year: number | null
+  points: MovePoint[]
+  counts: Partial<Record<MovedState, number>>
+  clicks: Partial<Record<MovedState, number>>
+  pages: MovedPage[]
+  page: number
+  size: number
+  total: number
+  unread: number
+  waiting: string[]
+  shared: boolean
+  /** Whether figures of those waiting are only being added up. */
+  counting: boolean
+  /** Other sites that moved to the same new one, so its clicks include theirs. */
+  also: string[]
+  split: string[]
+}
+export type AllSites = {
+  dates: (Omit<DateSearch, 'empty'> & { step: number }) | null
+  sites: SiteFigures[]
+  choices: SiteChoice[]
+  groups: GroupOfSites[]
+  /** Of the group asked for. */
+  total: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; partial: boolean; counted: string[]; left: LeftSite[] } | null
+  moves: SiteMove[]
+  counting: boolean
+}
+/** What one site has of a search or page seen across several. */
+export type OfSite = { site_id: string; now: Numbers; before: Numbers | null }
+/** Searches or pages of several sites together (decision 0225). */
+export type AcrossSites = {
+  dates: AllSites['dates']
+  groups: GroupOfSites[]
+  /** Those whose clicks changed, the most first, each with its sites. */
+  moved: { name: string; now: number; before: number; sites: OfSite[] }[]
+  /** Searches two or more of the sites compete for in a country. */
+  shared: { name: string; country: string; short: string; clicks: number; impressions: number; sites: OfSite[] }[]
+  page: number
+  size: number
+  total: number
+  counted: string[]
+  left: LeftSite[]
+  even: boolean
+  top: number
+  partial: boolean
+  counting: boolean
+}
+/** A site that lost clicks over its own last 28 days (decision 0222). */
+export type SiteFall = {
+  site_id: string
+  period: DayRange
+  against: DayRange
+  now: Numbers
+  before: Numbers
+  lost: number
+  /** Those beyond what it lost at this time last year, which is a share in percent. */
+  beyond: number
+  last_year: number | null
+  cause: 'shown' | 'clicked' | 'both'
+  /** Its last day with figures. After it, it wasn't shown at all. */
+  last: string
+  page: { address: string; clicks: number } | null
+}
+export type Attention = { problems: { said: string; sites: string[] }[]; falls: SiteFall[]; seasonal: string[] }
 /** A search the site is shown for that none of its pages is about (decision 0115). */
 export type Idea = {
   keyword: string
@@ -667,7 +782,7 @@ export type Performance = {
     /** Days Google may still change, which are in none of the figures. */
     changing: (Numbers & { day: string })[]
     counted: string
-    /** Google gives this split apart, and it isn't in. */
+    /** Nothing is known for these dates, or for this split, so `now` is not a real 0. */
     absent: boolean
     /** A filter needs queries by name, and Google names only some. */
     rare_left_out: boolean
@@ -1175,3 +1290,7 @@ export type Mark = {
 }
 export type MarkList = { marks: Mark[] }
 export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }
+
+/** A box of a site's Overview, as one person arranged it (decision 0226). No boxes: they haven't. */
+export type OverviewBox = { name: string; shown: boolean }
+export type OverviewLayout = { boxes: OverviewBox[] }

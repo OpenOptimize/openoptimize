@@ -75,6 +75,7 @@ from usage.api import CostOut, brief_cost
 
 from . import webhooks
 from .alertsdata import router as alerts_router
+from .allsites import router as all_sites_router
 from .bingdata import router as bing_router
 from .indexing import router as indexing_router
 from .links import router as links_router
@@ -126,6 +127,7 @@ v1.add_router("", indexing_router)
 v1.add_router("", groups_router)
 v1.add_router("", bing_router)
 v1.add_router("", alerts_router)
+v1.add_router("", all_sites_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,

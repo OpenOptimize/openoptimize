@@ -52,7 +52,9 @@ different sites, or so imports carry on when someone leaves.
 
 ## Import figures for a site
 
-A site [added from a property](sites.md#add-a-site) is importing already. For any other:
+A site [added from a property](sites.md#add-a-site) is importing already, unless you
+chose not to when [adding several at once](sites.md#add-several-at-once). That one has
+its property already: press **Search Console** on its row and go to step 3. For any other:
 
 1. In **Settings → Sites**, press **Search Console** on the site's row, then
    **Choose properties**.

@@ -31,7 +31,10 @@ The download is a zip file. It holds:
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
   Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), saved reports
   (`saved-reports.json`), saved filters shared with the workspace (`saved-filters.json`), each site's
-  brand words (`brand-words.json`), page groups and keyword groups (`page-and-keyword-groups.json`), and pages' content scores (`page-scores.json`) with
+  brand words (`brand-words.json`), page groups and keyword groups (`page-and-keyword-groups.json`),
+  the sites each person pinned or hid in All sites (`site-choices.json`), how each person arranged
+  Overview (`overview-layouts.json`), groups of sites, private ones included (`site-groups.json`,
+  `grouped-sites.json`), sites that moved (`site-moves.json`), and pages' content scores (`page-scores.json`) with
   what they were scored against (`keyword-briefs.json`);
 - the websites drafts are sent to, each brief's post there and every send
   (`publish-connections.json`, `publications.json`, `publish-attempts.json`);

@@ -72,6 +72,15 @@ from googleindex.models import (
     SitemapPage,
     SiteShare,
 )
+from portfolio.models import (
+    CountedDay,
+    GroupedSite,
+    OverviewLayout,
+    SiteChoice,
+    SiteCount,
+    SiteMove,
+)
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import SavedReport
@@ -192,6 +201,13 @@ ORDER = (
     SearchGap,
     SearchQuery,
     SearchAddress,
+    CountedDay,
+    SiteCount,
+    SiteChoice,
+    OverviewLayout,
+    SiteMove,
+    GroupedSite,
+    GroupOfSites,
     SiteProperty,
     Property,
     SiteShare,

@@ -111,6 +111,15 @@ from googleindex.models import (
     SitemapPage,
     SiteShare,
 )
+from portfolio.models import (
+    CountedDay,
+    GroupedSite,
+    OverviewLayout,
+    SiteChoice,
+    SiteCount,
+    SiteMove,
+)
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import SavedReport
@@ -494,6 +503,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SiteProperty.objects.create(workspace=workspace, site=site, property=prop)
     of_property = {"workspace": workspace, "property": prop}
     SearchDay.objects.create(**of_property, day=when.date(), imported=when)
+    SiteCount.objects.create(workspace=workspace, site=site, shape=f"{tag}-shape", counted=when)
+    CountedDay.objects.create(workspace=workspace, site=site, property=prop, day=when.date(), clicks=3)
+    SiteChoice.objects.create(workspace=workspace, site=site, user=author, pinned=True)
+    OverviewLayout.objects.create(
+        workspace=workspace, user=author, boxes=[{"name": "queries", "shown": True}]
+    )
+    SiteMove.objects.create(workspace=workspace, old=site, new=site, moved_on=when.date())
+    group = GroupOfSites.objects.create(workspace=workspace, name=f"{tag} sites", owner=author)
+    GroupedSite.objects.create(workspace=workspace, group=group, site=site)
     address = SearchAddress.objects.create(
         **of_property, digest=f"{tag}-address", address=f"https://{tag}.example/searched"
     )

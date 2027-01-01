@@ -310,6 +310,59 @@ export type AlertQuestion = { site?: string; status?: AlertSummary['status']; se
 
 export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
 
+/** Sites side by side (decision 0227). `notes` says what the figures leave out, in words. */
+export type SiteRef = { id: string; name: string }
+export type GroupOfSites = SiteRef & { shared: boolean; sites: SiteRef[] }
+type Days = { start: string | null; end: string | null; compared_with: { start: string; end: string } | null }
+export type LeftOut = SiteRef & { why: string; said: string }
+export type AllSites = Days & {
+  sites: (SiteRef & { home: string; first: string | null; last: string | null; figures: SearchFigures | null; partial: boolean; why: string })[]
+  total: { figures: SearchFigures | null; partial: boolean; counted: SiteRef[]; left_out: LeftOut[] } | null
+  notes: string[]
+}
+export type SitesAttention = {
+  stopped: { why: string; sites: SiteRef[] }[]
+  falls: (SiteRef & {
+    start: string
+    end: string
+    compared_with: { start: string; end: string }
+    clicks_lost: number
+    beyond_the_season: number
+    lost_last_year_percent: number | null
+    cause: 'shown' | 'clicked' | 'both'
+    page: { address: string; clicks: number } | null
+  })[]
+  seasonal: SiteRef[]
+  notes: string[]
+}
+type SitePart = SiteRef & { figures: SearchFigures }
+export type AcrossSites = Days & {
+  changed: { name: string; clicks: number; previous: number; change: number; sites: SitePart[] }[]
+  competing: { query: string; country: string; clicks: number; impressions: number; sites: SitePart[] }[]
+  total_rows: number
+  page: number
+  page_size: number
+  counted: SiteRef[]
+  left_out: LeftOut[]
+  notes: string[]
+}
+export type SiteMove = { id: string; old: SiteRef; new: SiteRef; moved_on: string }
+export type SiteMoveReport = SiteMove & {
+  now: { start: string; end: string } | null
+  before: { start: string; end: string } | null
+  clicks_before: number | null
+  clicks_old: number | null
+  clicks_new: number | null
+  change_last_year_percent: number | null
+  pages_by_state: Record<string, number>
+  pages: { old: string[]; new: string | null; matched_by: string; state: string; clicks_before: number; clicks_old_now: number | null; clicks_new_now: number | null }[]
+  total_rows: number
+  page: number
+  page_size: number
+  notes: string[]
+}
+type Asked = Record<string, string | number | undefined>
+
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
 export type SearchSources = {
   properties: { id: string; site_url: string; status: string; imported_at: string | null; counts_as_site: boolean }[]
@@ -651,6 +704,30 @@ export class OpenOptimizeApi {
     return this.#request('GET', '/sites')
   }
 
+  groupsOfSites(): Promise<GroupOfSites[]> {
+    return this.#request('GET', '/site-groups')
+  }
+
+  allSites(asked: Asked): Promise<AllSites> {
+    return this.#request('GET', `/all-sites${asking(asked)}`)
+  }
+
+  sitesAttention(asked: Asked): Promise<SitesAttention> {
+    return this.#request('GET', `/all-sites/attention${asking(asked)}`)
+  }
+
+  acrossSites(asked: Asked): Promise<AcrossSites> {
+    return this.#request('GET', `/all-sites/across${asking(asked)}`)
+  }
+
+  siteMoves(): Promise<SiteMove[]> {
+    return this.#request('GET', '/site-moves')
+  }
+
+  siteMove(id: string, asked: Asked): Promise<SiteMoveReport> {
+    return this.#request('GET', `/site-moves/${encodeURIComponent(id)}${asking(asked)}`)
+  }
+
   searchConsoleData(siteId: string): Promise<SearchSources> {
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/search-console`)
   }
@@ -760,4 +837,10 @@ export class OpenOptimizeApi {
     }
     return parsed as T
   }
+}
+
+/** Only what was asked, as an empty one would be another question. */
+function asking(asked: Asked): string {
+  const said = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [[name, String(value)]]))
+  return said.length ? `?${new URLSearchParams(said)}` : ''
 }

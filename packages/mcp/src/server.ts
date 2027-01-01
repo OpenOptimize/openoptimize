@@ -13,6 +13,7 @@ import { registerSiteLinks } from './siteLinks.ts'
 import { fail, guarded, ok } from './results.ts'
 import { registerIndexing } from './indexing.ts'
 import { registerAlerts } from './alerts.ts'
+import { registerAllSites } from './allSites.ts'
 import { registerSearchConsole } from './searchConsole.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -60,7 +61,8 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start. ' +
         'For a site’s internal links, get_internal_links_report says what to fix and get_page_links covers one page. ' +
         'get_indexing says which of a site’s pages Google has in its index and get_core_web_vitals how fast people find them. ' +
-        'Asked what changed or what needs a look, start with list_alerts, then get_alert for the pages and searches behind one.',
+        'Asked what changed or what needs a look, start with list_alerts, then get_alert for the pages and searches behind one. ' +
+        'For several sites at once use compare_sites, sites_needing_attention and changes_across_sites, and check_site_move for a site that moved to a new address.',
     },
   )
 
@@ -455,6 +457,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
   registerIndexing(server, api)
   registerBing(server, api)
   registerAlerts(server, api)
+  registerAllSites(server, api)
 
   return server
 }

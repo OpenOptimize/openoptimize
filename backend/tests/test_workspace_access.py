@@ -44,6 +44,8 @@ from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Ta
 from changes.models import Note
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import Property, WorkspaceConnection
+from portfolio.models import GroupedSite, OverviewLayout, SiteChoice, SiteMove
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -209,6 +211,7 @@ def _ids(place) -> dict:
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    move = SiteMove.objects.create(workspace=a, old=site, new=site, moved_on="2026-01-02")
     now = timezone.now()
     page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
     SitePage.objects.create(workspace=a, site=site, page=page)
@@ -258,6 +261,11 @@ def _ids(place) -> dict:
     )
     BingLink.objects.create(workspace=a, site=site, bing_site=bing_site)
     filters = [{"on": "address", "operator": "contains", "value": "b"}]
+    group = SiteGroup.objects.create(workspace=a, site=site, kind="page", name="Theirs", rules=filters)
+    # Routes name both kinds of group `group_id`, so one id is a group of each.
+    GroupOfSites.objects.create(
+        id=group.id, workspace=a, name="A group", owner=place["people"]["owner"], shared=True
+    )
     saved = SavedFilter.objects.create(
         workspace=a,
         site=site,
@@ -268,9 +276,7 @@ def _ids(place) -> dict:
     )
     return {
         "by": "words",
-        "group_id": SiteGroup.objects.create(
-            workspace=a, site=site, kind="page", name="Theirs", rules=filters
-        ).id,
+        "group_id": group.id,
         "filter_id": saved.id,
         "kept_filter_id": KeptFilter.objects.create(
             workspace=a, site=site, digest="0", conditions=filters
@@ -301,6 +307,7 @@ def _ids(place) -> dict:
             workspace=a, site=site, report="close-to-the-top", name="A report"
         ).id,
         "key": "close-to-the-top",
+        "move_id": move.id,
         "page_id": page.id,
         "kept_id": AnalyticsProperty.objects.create(workspace=a, number="1", name="A property").id,
         "property_id": Property.objects.create(
@@ -327,6 +334,8 @@ def _unchanged(place, ids) -> None:
     assert Workspace.objects.filter(id=place["a"].id).exists()
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
+    assert SiteMove.objects.filter(id=ids["move_id"], moved_on="2026-01-02").exists()
+    assert GroupOfSites.objects.filter(id=ids["group_id"], name="A group").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     assert SavedReport.objects.filter(id=ids["saved_id"], name="A report").exists()
     assert SavedReport.objects.count() == 1
@@ -368,6 +377,12 @@ OWN_LOGIN = {
     ("GET", "/api/my-briefs"),
     ("POST", "/api/session/workspace"),
     ("POST", "/api/leave"),
+}
+# What anyone who sees the workspace may keep for themselves, and nobody else sees.
+EACH_THEIR_OWN = {
+    ("PUT", "/api/overview-layout"),
+    ("PUT", "/api/all-sites/{site_id}/choice"),
+    ("POST", "/api/site-groups"),
 }
 # Valid bodies, so a refusal comes from the access check rather than from the schema.
 SPLIT = {"score_split": {"coverage": 60, "usage": 15, "structure": 25}}
@@ -444,6 +459,7 @@ CONTROLLED = [r for r in PRIVATE if r not in OWN_LOGIN and r not in OWNER_REFUSE
 # Each is the status that reason gives, so anything else (a 422, a 500) still fails.
 CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/briefs/{brief_id}/draft/import"): 409,  # the draft is not empty
+    ("POST", "/api/site-moves"): 404,  # there are no such sites
     ("POST", "/api/briefs/{brief_id}/duplicate"): 409,  # the brief is not finished
     ("POST", "/api/briefs/{brief_id}/pages"): 409,  # not waiting for its pages
     ("POST", "/api/briefs/{brief_id}/also"): 409,  # the same
@@ -524,7 +540,7 @@ VIEWERS_OWN = {
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN and r not in VIEWERS_OWN],
+    [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN and r not in VIEWERS_OWN | EACH_THEIR_OWN],
 )
 def test_a_viewer_changes_nothing_through_the_app(place, method, path):
     ids = _ids(place)
@@ -891,6 +907,13 @@ def test_after_ninety_days_a_removal_is_final(place):
     mel, vic = place["people"]["member"], place["people"]["viewer"]
     # Vic wrote a brief, so her login stays to keep her name on it.
     _brief(place["a"], "vic's", by=vic)
+    # A pinned site is nobody else's, so it keeps no login.
+    site = Site.objects.create(workspace=place["a"], name="Pinned", home="https://example.com/")
+    SiteChoice.objects.create(workspace=place["a"], site=site, user=mel, pinned=True)
+    OverviewLayout.objects.create(workspace=place["a"], user=mel, boxes=[])
+    private = GroupOfSites.objects.create(workspace=place["a"], name="Mel's", owner=mel)
+    GroupedSite.objects.create(workspace=place["a"], group=private, site=site)
+    shared = GroupOfSites.objects.create(workspace=place["a"], name="Ours", owner=mel, shared=True)
     for person in (mel, vic):
         send(owner, "delete", f"/api/people/{person.id}")
     Membership.objects.filter(user__in=[mel, vic]).update(suspended=timezone.now() - timedelta(days=91))
@@ -900,6 +923,7 @@ def test_after_ninety_days_a_removal_is_final(place):
     assert not WorkspaceAccess.objects.filter(membership__user__in=[mel, vic]).exists()
     assert not User.objects.filter(id=mel.id).exists()
     assert User.objects.get(id=vic.id).is_active is False
+    assert list(GroupOfSites.objects.values_list("id", "owner")) == [(shared.id, None)]
     assert purge_suspended() == 0
 
 

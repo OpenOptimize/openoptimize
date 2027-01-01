@@ -32,7 +32,10 @@ from briefs.models import Brief, Draft, DraftVersion, Folder, ShareLink, Tag, Up
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
+from filters.models import SiteGroup
 from googledata.models import Property
+from portfolio.models import SiteGroup as GroupOfSites
+from portfolio.models import SiteMove
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from reports.models import SavedReport
@@ -221,6 +224,12 @@ BODIES = {
         "parts": 1,
     },
     ("PUT", "/api/sites/{site_id}/analytics"): {"properties": [], "seen": []},
+    ("PUT", "/api/overview-layout"): {"boxes": [{"name": "queries", "shown": True}]},
+    ("POST", "/api/site-groups"): {"name": "A group", "shared": False, "sites": []},
+    ("PUT", "/api/site-groups/{group_id}"): {"name": "Mine now", "shared": True, "sites": []},
+    ("POST", "/api/site-moves"): {"old": NOBODY, "new": NOBODY, "moved_on": "2026-01-01"},
+    ("PUT", "/api/site-moves/{move_id}"): {"moved_on": "2026-01-01"},
+    ("PUT", "/api/all-sites/{site_id}/choice"): {"pinned": True, "hidden": False},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
@@ -388,6 +397,10 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     )
     own = OwnAlert.objects.create(workspace=other, site=site, name="Theirs", rule={"metric": "clicks"})
     place = Destination.objects.create(workspace=other, site=site, kind="webhook", webhook=hook, by=stranger)
+    group = SiteGroup.objects.create(workspace=other, site=site, kind="page", name="Theirs")
+    # Routes name both kinds of group `group_id`, so one id is a group of each.
+    GroupOfSites.objects.create(id=group.id, workspace=other, name="Theirs", owner=stranger, shared=True)
+    move = SiteMove.objects.create(workspace=other, old=site, new=site, moved_on="2026-01-02")
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     saved = SavedReport.objects.create(workspace=other, site=site, report="close-to-the-top", name="Theirs")
     version = DraftVersion.objects.create(
@@ -422,6 +435,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         name="search.clicks-fell",
         saved_id=saved.id,
         by="words",
+        group_id=group.id,
+        move_id=move.id,
     ) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
@@ -826,6 +841,12 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/bing"),
         ("GET", "/api/v1/alerts"),
         ("GET", "/api/v1/alerts/{alert_id}"),
+        ("GET", "/api/v1/site-groups"),
+        ("GET", "/api/v1/all-sites"),
+        ("GET", "/api/v1/all-sites/attention"),
+        ("GET", "/api/v1/all-sites/across"),
+        ("GET", "/api/v1/site-moves"),
+        ("GET", "/api/v1/site-moves/{move_id}"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

@@ -9,6 +9,7 @@ import type { LinksData } from '../src/lib/links.ts'
 import type { AlertDetail, AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, AnonymizedQueries, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
+import type { AcrossSites, AllSites, Attention, GroupOfSites, MoveReport, OverviewLayout, SiteChoice, SiteMove } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -393,6 +394,8 @@ export class MockApi {
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleAccount['problem'] = ''
   aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
+  /** For those that differ. */
+  aboutProperties: Record<string, AboutProperty> = {}
   workspaceProperties: WorkspaceProperties = { properties: [], problems: [] }
   workspaceAnalytics: WorkspaceAnalytics = { properties: [], problems: [] }
   /** Each site's Google Analytics properties, what the connected accounts can read, and the last 28 days. */
@@ -468,6 +471,16 @@ export class MockApi {
   report: ReportAnswer | null = null
   reportsAsked: Record<string, string>[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
+  overviewLayout: OverviewLayout = { boxes: [] }
+  allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, moves: [], counting: false }
+  move: MoveReport | null = null
+  across: AcrossSites | null = null
+  acrossAsked: Record<string, string>[] = []
+  movesSent: [string, unknown][] = []
+  /** Null for one that doesn't load. */
+  attention: Attention | null = { problems: [], falls: [], seasonal: [] }
+  attentionAsked = 0
+  allSitesAsked: Record<string, string>[] = []
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
   /** What was sent about ideas, and where. */
@@ -1204,6 +1217,56 @@ export class MockApi {
       return json(one, at < 0 ? 201 : 200)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/summary$/.test(path)) return json(this.summary)
+    if (path === '/overview-layout') {
+      if (method === 'PUT') this.overviewLayout = request.postDataJSON() as OverviewLayout
+      return json(this.overviewLayout)
+    }
+    if (method === 'GET' && path === '/all-sites') {
+      this.allSitesAsked.push(Object.fromEntries(url.searchParams))
+      const group = url.searchParams.get('group')
+      if (group && !this.allSites.groups.some((g) => g.id === group)) return json({ detail: 'That group is gone.' }, 404)
+      const held = this.allSites.groups.find((g) => g.id === group)
+      return json({ ...this.allSites, sites: this.allSites.sites.filter((s) => !held || held.sites.includes(s.id)), total: held ? this.allSites.total : null })
+    }
+    if (method === 'GET' && path === '/all-sites/across') {
+      const asked = Object.fromEntries(url.searchParams)
+      this.acrossAsked.push(asked)
+      if (!this.across) return json({ detail: 'That took too long. Choose fewer days, or a group of fewer sites.' }, 400)
+      const competing = asked.what === 'competing'
+      const total = competing ? this.across.shared.length : this.across.moved.length
+      return json({ ...this.across, moved: competing ? [] : this.across.moved, shared: competing ? this.across.shared : [], total })
+    }
+    if (method === 'GET' && path === '/all-sites/attention') {
+      this.attentionAsked += 1
+      return this.attention ? json(this.attention) : json({ detail: 'Server error' }, 500)
+    }
+    const moved = /^\/site-moves(?:\/([^/]+))?$/.exec(path)
+    if (moved) {
+      if (method === 'GET') return this.move ? json(moveSaid(this.move, url.searchParams)) : json({ detail: 'That move is gone, or one of its sites is.' }, 404)
+      this.movesSent.push([method, method === 'DELETE' ? null : request.postDataJSON()])
+      if (method === 'DELETE') return route.fulfill({ status: 204 })
+      const { old, new: to, moved_on } = { ...this.move?.move, ...(request.postDataJSON() as Partial<SiteMove>) }
+      const move = { id: 'm1', old: old!, new: to!, moved_on: moved_on! } satisfies SiteMove
+      if (this.move) this.move.move = move
+      return json(move, method === 'POST' ? 201 : 200)
+    }
+    const grouped = /^\/site-groups(?:\/([^/]+))?$/.exec(path)
+    if (grouped && method !== 'GET') {
+      const others = this.allSites.groups.filter((g) => g.id !== grouped[1])
+      if (method === 'DELETE') {
+        this.allSites.groups = others
+        return route.fulfill({ status: 204 })
+      }
+      const group: GroupOfSites = { id: grouped[1] ?? `g${others.length + 1}`, can_change: true, mine: true, ...(request.postDataJSON() as Pick<GroupOfSites, 'name' | 'shared' | 'sites'>) }
+      this.allSites.groups = [...others, group]
+      return json(group, method === 'POST' ? 201 : 200)
+    }
+    const chosen = /^\/all-sites\/([^/]+)\/choice$/.exec(path)
+    if (method === 'PUT' && chosen) {
+      const choice = { site_id: chosen[1]!, ...(request.postDataJSON() as Omit<SiteChoice, 'site_id'>) }
+      this.allSites.choices = [...this.allSites.choices.filter((c) => c.site_id !== choice.site_id), ...(choice.pinned || choice.hidden ? [choice] : [])]
+      return json(this.allSites.choices)
+    }
     if (method === 'GET' && /^\/sites\/[^/]+\/ideas$/.test(path) && this.ideas) {
       this.ideasAsked.push(Object.fromEntries(url.searchParams))
       return json(this.ideas)
@@ -1244,7 +1307,10 @@ export class MockApi {
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }
-    if (method === 'POST' && path === '/search-console/about') return json(this.aboutProperty)
+    if (method === 'POST' && path === '/search-console/about') {
+      const { site_url } = request.postDataJSON() as { site_url: string }
+      return json(this.aboutProperties[site_url] ?? this.aboutProperty)
+    }
     if (method === 'POST' && path === '/new-sites') {
       const sent = request.postDataJSON() as { sites: { name: string; home: string; country: string }[] }
       this.siteCreates.push(sent)
@@ -1386,4 +1452,10 @@ export class MockApi {
     this.unhandled.push(`${method} ${path}${url.search}`)
     return json({ detail: 'Not answered by the test API.' }, 404)
   }
+}
+
+/** Those asked for, as the server narrows them. */
+const moveSaid = (move: MoveReport, asked: URLSearchParams): MoveReport => {
+  const pages = asked.get('show') === 'all' ? move.pages : move.pages.filter((p) => p.state !== 'across' && p.state !== 'waiting')
+  return { ...move, pages, total: pages.length }
 }

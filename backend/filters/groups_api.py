@@ -440,7 +440,7 @@ def with_figures(
         id_ = row.pop(by)
         names = list(row)
         sums[id_] = tuple(value or 0 for value in row.values())
-    missing = {*said["days"]["missing"], *said["days"]["never_imported"]}
+    missing = {*said["days"]["missing"], *said["days"]["never_imported"]} | asked.unknown
     # Not one of the days is in, which isn't none of the clicks.
     unknown = performance.absent(asked, said)
     members = _Members(workspace, site_id)

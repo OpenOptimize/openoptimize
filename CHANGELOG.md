@@ -59,6 +59,20 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **A slow webhook no longer holds up new briefs.** Webhooks are sent by a worker thread of their own (`WORKER_WEBHOOK_THREADS`), and more forms of private address are refused (decision 0214).
 - **A weekly summary** of one site or all of them, in the same places: clicks against the week before, what rose and fell, open alerts and what you published (decision 0215).
 - **Read alerts from the API and an AI agent.** `GET /api/v1/alerts` and the MCP tools `list_alerts` and `get_alert` give what changed, what is behind it and what a list leaves out (decision 0216).
+- **Read several sites at once through the API and the MCP server**: how each did, group totals, what needs attention, what rose and fell across them, and site
+  moves. Every answer says in words what it leaves out. See [the guide](docs/guide/api.md#compare-several-sites) and decision 0227.
+- **Overview has one chart, and you choose what is on it.** Clicks, impressions, CTR and position share a chart, each on its own scale. **Customize** picks which boxes
+  show and their order, for you only. See [the guide](docs/guide/overview.md#overview) and decision 0226.
+- **See what rose and fell across all your sites**, or a group of them: searches and pages, with each site's part. **Competing** shows searches where two of your sites are in
+  each other's way. See [the guide](docs/guide/overview.md#across-several-sites) and decision 0225.
+- **See how a move to a new address went.** Say which site took over and when, and both are on one chart with their total. Each old page is matched to its new one by redirect or
+  address, and those that haven't come across are listed. See [the guide](docs/guide/overview.md#when-a-site-moves) and decision 0224.
+- **Add many sites at once** from the Search Console properties you have connected. Names and main countries are filled in for you to check, and it asks before
+  importing figures, as that can take hours. See [the guide](docs/guide/sites.md#add-several-at-once) and decision 0223.
+- **What needs attention, at the top of All sites.** Sites whose figures stopped coming in, then those that lost most clicks, each with why in one line and
+  the page that lost most. A fall that also came last year is left out. See [the guide](docs/guide/overview.md#needs-attention) and decision 0222.
+- **Groups of sites.** Put sites together by client, brand or anything else, for yourself or shared with the workspace. Each group has one total and one
+  chart, which counts no page twice and says which sites are left out and why. See [the guide](docs/guide/overview.md#groups) and decision 0221.
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
@@ -115,6 +129,11 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Indexing**, a new screen under a site: how many pages Google has indexed over time, its reasons for the rest with what each means, and every page with its last crawl,
   the address Google shows and its rich results. Open a page for its history. **Check now** asks about the pages you choose, and shows what is left of today's allowance. For
   owners and admins (decision 0196).
+- **All sites shows every site side by side.** Each has its clicks, impressions, CTR, position, the change from the dates before and a small
+  chart, in a table or as cards. Sort by clicks, biggest fall or name, search, choose any dates, and pin or hide sites for yourself. All sites
+  share the same dates, and a change is only shown when every day of both is there, so a stopped import never looks like a fall. The worker adds up each
+  site's days ahead of time, so a hundred sites open quickly. **Opportunities** and **Pages** are no longer columns here: each site's own screens have them. See
+  [the guide](docs/guide/overview.md#all-sites) and decision 0220.
 
 ## 1.9.0
 

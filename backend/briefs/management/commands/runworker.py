@@ -120,6 +120,12 @@ class Command(BaseCommand):
             default=int(os.environ.get("WORKER_VITALS_THREADS", "1")),
             help="Threads that only read Core Web Vitals, which waits on Google's limit for hours",
         )
+        parser.add_argument(
+            "--count-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_COUNT_THREADS", "1")),
+            help="Threads that only add up each site's days for All sites",
+        )
 
         parser.add_argument(
             "--alert-threads",
@@ -150,6 +156,7 @@ class Command(BaseCommand):
                 ("scores", jobs.SCORE_KINDS, options["score_threads"]),
                 ("inspections", jobs.INSPECT_KINDS, options["inspect_threads"]),
                 ("vitals", jobs.VITALS_KINDS, options["vitals_threads"]),
+                ("counts", jobs.COUNT_KINDS, options["count_threads"]),
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),

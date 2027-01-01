@@ -50,6 +50,8 @@ from googledata import adding_api, ideas_api, opportunities_api, overview_api, p
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
 from googleindex import api as google_index_api
+from portfolio import api as portfolio_api
+from portfolio import layout_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from reports import api as reports_api
@@ -2686,5 +2688,7 @@ api.add_router("", reports_api.router)
 api.add_router("", bing_api.router)
 api.add_router("", bing_screen_api.router)
 api.add_router("", alerts_api.router)
+api.add_router("", portfolio_api.router)
+api.add_router("", layout_api.router)
 api.add_router("", changes_api.router)
 api.add_router("/publishing", publishing_api.router)

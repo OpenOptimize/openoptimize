@@ -41,6 +41,7 @@ from engine.serp import LOCATIONS
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import properties as search_console
 from googleindex import checking as google_index
+from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteMove
 from publishing import holds as publish_holds
 from reports.models import SavedReport
 from webvitals import reading as web_vitals
@@ -576,11 +577,19 @@ def delete_site(request: HttpRequest, site_id: UUID):
             KeptFilter,
             BrandWords,
             SiteGroup,
+            CountedDay,
+            SiteCount,
+            SiteChoice,
+            GroupedSite,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
+        moves = SiteMove.objects.in_workspace(workspace).filter(Q(old=site) | Q(new=site))
+        held = list(moves.select_for_update().order_by("id").values_list("id", flat=True))
+        moves = SiteMove._base_manager.filter(workspace=workspace, id__in=held)
+        moves._raw_delete(moves.db)
         change_notes.remove_for_site(workspace, site.id)
         publish_holds.remove_for_site(workspace, site.id)
         google_index.leave(workspace, site.id)

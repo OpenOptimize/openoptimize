@@ -479,6 +479,7 @@ def test_a_redirect_where_it_may_not_read_is_not_followed(fixture_site):
     assert asked(requests, "/au/private") == 0
     cars = by_path("/au/cars")
     assert (cars.mark, cars.read_error) == ("redirected", indexing.LEFT_OUT)
+    assert cars.final_address == "https://example.com/au/private"
     assert shown["index_excluded"] == 1
 
 
