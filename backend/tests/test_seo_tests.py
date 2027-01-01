@@ -475,6 +475,27 @@ def test_the_score_before_is_of_the_last_send_readers_saw(post):  # noqa: F811
 
 
 @pytest.mark.django_db(transaction=True)
+def test_a_scheduled_send_counts_from_when_readers_saw_it(post):  # noqa: F811
+    client, site, make = post
+    there = {"post_address": "https://example.com/au/flights"}
+    # Sent on Monday to go live on Tuesday, and updated on Tuesday: nothing was there before Tuesday.
+    brief = make(
+        ("create", "future", at(2), {"sent": {"score": 40.0}, "post_due": at(3, 17), **there}),
+        ("update", "publish", at(3), {"sent": {"score": 72.0}, "post_was": "publish"}),
+    )
+    offer = client.get(f"/api/briefs/{brief.id}/seo-test-offer").json()
+    assert start(client, site["id"], send=offer["send"], changed=None)["score_before"] is None
+    # One sent again before its time was never seen, so what was there is the one before it.
+    again = make(
+        ("create", "publish", at(2), {"post_id": 9, "sent": {"score": 30.0}}),
+        ("update", "future", at(4), {"post_id": 9, "sent": {"score": 50.0}, "post_due": at(9), **there}),
+        ("update", "publish", at(6), {"post_id": 9, "sent": {"score": 72.0}, "post_was": "publish"}),
+    )
+    offer = client.get(f"/api/briefs/{again.id}/seo-test-offer").json()
+    assert start(client, site["id"], send=offer["send"], changed=None)["score_before"] == 30.0
+
+
+@pytest.mark.django_db(transaction=True)
 def test_only_the_latest_send_of_a_known_page_is_offered(post):  # noqa: F811
     client, site, make = post
     # Published as a new post since, which has no before.

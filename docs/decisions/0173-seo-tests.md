@@ -32,7 +32,7 @@ All of it is in `backend/changes/effect.py`, with nothing random in it.
 - **What else happened is named, not corrected for**: Google updates in those weeks, and other changes to the tested pages.
 - **A test keeps addresses, not pages** (as notes do), so it follows a page that moves.
 - **The result isn't kept.** It is worked out each time from the figures there are, by the same rules.
-- **A test started from a send** has its page, day, draft revision and content score. The score before is that of the last send readers saw before that day, and "not known" if that one had none. With no send before it, it is the page's as it was imported before this one. It is never worked out again. Only a page that was live already can be
+- **A test started from a send** has its page, day, draft revision and content score. The score before is that of the last send readers saw before that day (a scheduled one counts from when it went live, not when it was sent), and "not known" if that one had none. With no send before it, it is the page's as it was imported before this one. It is never worked out again. Only a page that was live already can be
   tested: a new one has no before. The page has to be in the site's list, or there is nothing to follow.
 - **Everyone who sees the site's changes sees that there is a test.** What it found is Search Console figures, so it is for owners and admins. People who only read don't see the send's score or revision, as in 0170.
 

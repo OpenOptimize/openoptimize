@@ -4,9 +4,11 @@ made up. Nothing is fetched."""
 from datetime import timedelta
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from accounts.models import Membership, User, WorkspaceAccess
-from changes import updates
+from changes import marks, updates
 from changes.models import SeoTest, UpdateFeed
 from changes.pagelog import FIELDS
 from publicapi.changes import What
@@ -14,6 +16,7 @@ from publicapi.models import ApiToken
 from sites.models import Site
 
 from .helpers import send
+from .test_chart_marks import at, post  # noqa: F401 - a fixture
 from .test_moves import join, moves, undo
 from .test_page_log import ok
 from .test_search_console import D3, fake  # noqa: F401 - a fixture
@@ -172,3 +175,52 @@ def test_many_moves_in_a_day_are_not_the_whole_site(fixture_site):  # noqa: F811
     [row] = found["items"]
     assert (row["title"], row["whole_site"], row["pages"]) == ("4 pages moved", False, [])
     assert "first seen" in found["notes"][0]
+
+
+def test_a_part_of_the_changes_is_what_the_whole_has_there(post, fixture_site):  # noqa: F811
+    client, made, make = post
+    site, replies = made["id"], fixture_site[3]
+    read(client, made)
+    replies["/au/flights"] = ok(CARS)
+    read(client, made)
+    names = client.get(f"/api/sites/{site}/page-names").json()
+    ids = {name["address"].rsplit("/", 1)[-1]: name["id"] for name in names}
+    for n in range(1, 8):
+        # Several on one day, about the site, this page or another.
+        about = [{}, {"pages": [ids["flights"]]}, {"pages": [ids["hotels"]]}][n % 3]
+        note(client, site, f"Note {n}", f"2026-11-0{n // 2 + 1}", **about)
+    start(client, site, pages=[ids["flights"]])
+    start(client, site, pages=[ids["hotels"]])
+    make(("create", "publish", at(2)), ("update", "publish", at(9)))
+    join(client, site, ("/au/hotels", "/au/cars"))
+    row = Site.objects.get(id=site)
+    for page in (None, ids["flights"], ids["cars"]):
+        for kinds in (None, ["note"], ["test", "send"], ["move", "page"]):
+            asked = marks.Asked(row.workspace, row, page=page)
+            whole = marks.find(asked, kinds)
+            assert whole or kinds
+            for size in (1, 2, 5, 50):
+                got = [marks.part(asked, n, size, kinds=kinds) for n in range(1, len(whole) // size + 2)]
+                assert [mark for part in got for mark in part.marks] == whole
+                assert {part.total for part in got} == {len(whole)}
+
+
+def test_one_row_does_not_read_every_note_and_test(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    site, get = made["id"], agent(client)
+    read(client, made)
+    page = client.get(f"/api/sites/{site}/page-names", {"q": "/au/hotels"}).json()[0]["id"]
+    for n in range(1, 7):
+        note(client, site, f"Note {n}", f"2026-11-0{n}", pages=[page])
+        start(client, site, pages=[page], changed=f"2026-10-0{n}")
+    for path, table, more in (
+        ("changes", "changes_notepage", {"kind": ["note"]}),
+        ("seo-tests", "changes_seotestpage", {}),
+    ):
+        with CaptureQueriesContext(
+            connection,
+        ) as asked:
+            said = get(site, path, page_size=1, **more)
+        assert (len(said["items"]), said["total"]) == (1, 6)
+        [about] = [q["sql"] for q in asked if f'FROM "{table}"' in q["sql"]]
+        assert about.count("::uuid") == 2, about

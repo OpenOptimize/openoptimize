@@ -9,15 +9,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, QuerySet, Sum
 
 from accounts.models import User, Workspace
 from briefs.models import DraftVersion
 from googledata import figures, query, sitepages
 from googledata.models import Kind, Source
-from googledata.properties import GOOGLE_ZONE
 from publishing.models import PublishAttempt
-from publishing.send import LIVE, SCHEDULED
 from sites.models import Page, PageUrl, Site, SitePage
 
 from . import effect, moves, updates
@@ -25,22 +23,39 @@ from . import marks as every
 from .marks import Asked, Mark
 from .models import PageVersion, SeoTest, SeoTestPage
 from .notes import addresses_of
-from .sends import UPDATED, google_day
+from .sends import UPDATED, google_day, seen
 
 # A site's pages are read again each week, so one not seen in the last of a test's days can still have
 # been seen after its last change.
 READ_EVERY = timedelta(days=8)
 
 
-def marks(asked: Asked) -> list[Mark]:
-    rows = SeoTest.objects.in_workspace(asked.workspace).filter(site=asked.site).select_related("author")
+def _tests(asked: Asked) -> QuerySet[SeoTest]:
+    rows = SeoTest.objects.in_workspace(asked.workspace).filter(site=asked.site)
     if asked.first is not None:
         rows = rows.filter(changed__gte=asked.first)
     if asked.last is not None:
         rows = rows.filter(changed__lte=asked.last)
-    rows = list(rows)
+    if asked.page is None:
+        return rows
+    named = SeoTestPage.objects.in_workspace(asked.workspace).filter(
+        test=OuterRef("id"), key__in=every.page_keys(asked)
+    )
+    return rows.filter(Exists(named))
+
+
+def count(asked: Asked) -> int:
+    return _tests(asked).count()
+
+
+def marks(asked: Asked) -> list[Mark]:
+    rows = _tests(asked).select_related("author").order_by("-changed", "-id")
+    return marked(asked.workspace, list(rows[: asked.newest]))
+
+
+def marked(workspace: Workspace, rows: list[SeoTest]) -> list[Mark]:
     about: dict[UUID, dict[str, str]] = defaultdict(dict)
-    pages = SeoTestPage.objects.in_workspace(asked.workspace).filter(test__in=[row.id for row in rows])
+    pages = SeoTestPage.objects.in_workspace(workspace).filter(test__in=[row.id for row in rows])
     for test_id, key, address in pages.values_list("test_id", "key", "address"):
         about[test_id][key] = address
     return [
@@ -74,20 +89,19 @@ def score_before(workspace: Workspace, send: Mark) -> float | None:
     that day, or else of the page as it was imported to be worked on."""
     own = PublishAttempt.objects.in_workspace(workspace)
     this = own.get(id=send.id)
-    # One left scheduled was read once its time came.
-    live = Q(post_status=LIVE) | Q(post_status=SCHEDULED, post_due__lte=this.finished)
-    earlier = own.filter(
-        live, publication_id=this.publication_id, post_id=this.post_id, error="", finished__lt=this.finished
-    )
-    begins = datetime.combine(google_day(this.finished), time.min, GOOGLE_ZONE)
-    sent = earlier.filter(finished__lt=begins).order_by("-finished").values_list("id", "sent__score").first()
-    if sent is not None:
+    # When readers saw each, which for one scheduled is when its time came and not when it was sent.
+    those = seen(workspace, this.publication_id, this.post_id)
+    before = [row for row, at, _ in those if google_day(at) < send.start]
+    if before:
         # None when it wasn't known then. What was imported before it was replaced by it.
-        return sent[1]
+        return own.values_list("sent__score", flat=True).get(id=before[-1]["id"])
     # One sent that same day replaced what was imported before it, not after.
-    first = earlier.order_by("finished").values_list("finished", flat=True).first() or this.finished
+    first, _, new = those[0]
+    if new:
+        # Nothing was there before that day.
+        return None
     kept = DraftVersion.objects.in_workspace(workspace).filter(
-        brief_id=send.brief, unsaved=False, created__lt=first
+        brief_id=send.brief, unsaved=False, created__lt=first["finished"]
     )
     imported = kept.filter(labels__contains=[{"what": DraftVersion.Label.IMPORTED}])
     return imported.order_by("-created").values_list("score", flat=True).first()

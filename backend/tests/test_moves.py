@@ -579,6 +579,7 @@ def test_a_canonical_from_before_this_goes_back_with_its_page(fixture_site):  # 
     read(client, made)
     Move.objects.all().delete()
     importlib.import_module("changes.migrations.0005_moves").earlier(apps, connection.schema_editor())
+    importlib.import_module("changes.migrations.0006_undoing_moves").aliases(apps, connection.schema_editor())
     [move] = moves(client, made["id"])
     assert move["old"] == f"{AT}hotels"
     undo(client, made["id"], move)

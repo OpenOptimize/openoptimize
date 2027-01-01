@@ -203,10 +203,22 @@ def _within(rows: QuerySet, asked: Asked) -> QuerySet:
     return rows if asked.last is None else rows.filter(day__lte=asked.last)
 
 
+def _asked(asked: Asked) -> QuerySet:
+    rows = _within(of_site(asked.workspace, asked.site), asked)
+    if asked.page is None:
+        return rows
+    return rows.filter(page_id__in=[asked.page, *moves.leads(asked.workspace, now=[asked.page])])
+
+
+def count(asked: Asked) -> int:
+    rows = _asked(asked)
+    return rows.count() if asked.page else rows.order_by().values("day").distinct().count()
+
+
 def marks(asked: Asked) -> list[Mark]:
     """One mark a day, as a new menu or template changes every page at once. For one page, each of its
     changes. A change is marked on the day it was found: it was made between then and the read before."""
-    rows = _within(of_site(asked.workspace, asked.site), asked)
+    rows = _asked(asked)
     if asked.page is not None:
         return [
             Mark(
@@ -218,12 +230,12 @@ def marks(asked: Asked) -> list[Mark]:
                 pages=_named([version.address]),
                 at=version.found,
             )
-            for version in rows.filter(
-                page_id__in=[asked.page, *moves.leads(asked.workspace, now=[asked.page])]
-            ).defer("text", "links", "headings")
+            for version in rows.defer("text", "links", "headings").order_by("-day", "-found", "-id")[
+                : asked.newest
+            ]
         ]
     counts = rows.order_by().values("day").annotate(pages=Count("page_id", distinct=True))
-    pages = dict(counts.order_by("day").values_list("day", "pages"))
+    pages = dict(counts.order_by("-day").values_list("day", "pages")[: asked.newest])
     few = [day for day, count in pages.items() if count <= NAMED]
     named: dict[date, set[str]] = defaultdict(set)
     for day, address in rows.filter(day__in=few).order_by().values_list("day", "page__address").distinct():

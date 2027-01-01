@@ -21,7 +21,7 @@ Google's figures are by address. When a page moves, one address stops and anothe
 - **Pages belong to the workspace, so a join holds for every site.** Each site that listed the old page lists the new one instead, if it covers it, as a read would do.
 - **The Search Console screen and the public API's `page` stay by address**, as Google counts and as people compare them with Google's own screen. Both addresses open the one page.
 - **SEO tests**: a page that moved in the weeks compared isn't used as a similar page, and a tested page's move is listed among its other changes.
-- **Redirects from before this** are given a row by the migration, with no day.
+- **Redirects from before this** are given a row by the migration, with no day. An address that only came along, as a page named it with a canonical, has none of its own: it goes back with the page it came with.
 - **Locks**, in the order of 0040: the workspace, its sites by id, the workspace's lock for pages, the pages, their addresses, the sites' lists. The lock for pages means no address changes hands meanwhile.
 - **Who:** everyone who sees the site's changes sees the list. Joining changes every figure shown for both pages, so it is for owners and admins.
 

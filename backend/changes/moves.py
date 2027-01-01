@@ -399,19 +399,30 @@ def moved(workspace: Workspace, first: date, last: date) -> set[tuple[UUID, date
     return set(live(workspace).filter(day__range=(first, last)).values_list("now", "day"))
 
 
-def marks(asked: Asked) -> list[Mark]:
-    """One mark a day, as a site that moves house moves every page at once. For one page, each of its own."""
+def _asked(asked: Asked) -> QuerySet[Move]:
     rows = of_site(asked.workspace, asked.site, asked.page).filter(apart=False, day__isnull=False)
     if asked.first is not None:
         rows = rows.filter(day__gte=asked.first)
     if asked.last is not None:
         rows = rows.filter(day__lte=asked.last)
+    return rows
+
+
+def count(asked: Asked) -> int:
+    rows = _asked(asked)
+    return rows.count() if asked.page else rows.order_by().values("day").distinct().count()
+
+
+def marks(asked: Asked) -> list[Mark]:
+    """One mark a day, as a site that moves house moves every page at once. For one page, each of its own."""
+    rows = _asked(asked)
     if asked.page is not None:
         return [
             Mark("move", str(m.id), m.day, m.day, f"Moved from {m.old}", pages={m.new_key: m.new})
-            for m in rows
+            for m in rows.order_by("-day", "-id")[: asked.newest]
         ]
-    counts = dict(rows.order_by().values("day").annotate(n=Count("id")).values_list("day", "n"))
+    days = rows.order_by().values("day").annotate(n=Count("id")).order_by("-day")
+    counts = dict(days.values_list("day", "n")[: asked.newest])
     named: dict[date, dict[str, str]] = defaultdict(dict)
     for day, key, new in rows.filter(day__in=[d for d, n in counts.items() if n <= NAMED]).values_list(
         "day", "new_key", "new"

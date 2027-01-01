@@ -139,8 +139,7 @@ def shown(workspace, rows: list[SeoTest], *, sends_whole: bool = True) -> list[d
     of_send = ("brief", "revision", "score", "score_before")
     if not rows:
         return []
-    asked = marks.Asked(workspace, rows[0].site)
-    about = {said["id"]: said for said in marks.shown(workspace, marks.find(asked, ["test"]))}
+    about = {said["id"]: said for said in marks.shown(workspace, seotests.marked(workspace, rows))}
     last = sitepages.standing(workspace, rows[0].site_id).last
     return [
         {
@@ -166,7 +165,7 @@ def list_tests(request: HttpRequest, site_id: UUID, page: int = 1, at: UUID | No
         order = list(rows.order_by("-changed", "-created", "id").values_list("id", flat=True))
         page = order.index(at) // PAGE_SIZE + 1 if at in order else 1
     page = min(max(page, 1), max(1, -(-total // PAGE_SIZE)))
-    rows = rows.select_related("site").order_by("-changed", "-created", "id")
+    rows = rows.select_related("author").order_by("-changed", "-created", "id")
     return {
         "rows": shown(
             workspace,

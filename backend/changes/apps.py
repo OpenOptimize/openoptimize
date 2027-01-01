@@ -16,6 +16,13 @@ class ChangesConfig(AppConfig):
         marks.SOURCES["page"] = pagelog.marks
         marks.SOURCES["test"] = seotests.marks
         marks.SOURCES["move"] = moves.marks
+        marks.COUNTS |= {
+            "note": notes.count,
+            "page": pagelog.count,
+            "test": seotests.count,
+            "move": moves.count,
+        }
+        marks.DETAILS["send"] = sends.details
         for told, hook in (
             (indexing.RECORDERS, pagelog.keep),
             (indexing.UNREAD, pagelog.unread),

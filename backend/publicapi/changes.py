@@ -314,17 +314,16 @@ def list_changes(
         raise HttpError(400, "The first day is after the last")
     kinds: Iterable[str] | None = kind or None
     asked = marks.Asked(workspace, site, start, end, _page(workspace, site, address))
-    found = marks.find(asked, kinds)
+    found = marks.part(asked, page, page_size, kinds=kinds)
     whole = access.can(request.auth.created_by_id, Action.CHANGE, workspace)
-    first = (page - 1) * page_size
     notes = _reading_notes(site, workspace) if not kind or "page" in kind else []
     if not kind or "update" in kind:
         notes += _feed_notes(UpdateFeed.objects.filter(id=1).first())
-    if any(mark.kind == "move" for mark in found):
+    if found.counts.get("move"):
         notes.append(FIRST_SEEN)
     return {
-        "items": marks.shown(workspace, found[first : first + page_size], sends_whole=whole),
-        "total": len(found),
+        "items": marks.shown(workspace, found.marks, sends_whole=whole),
+        "total": found.total,
         "page": page,
         "page_size": page_size,
         "notes": notes,
@@ -391,7 +390,7 @@ def list_seo_tests(request: HttpRequest, site_id: UUID, page: Page = 1, page_siz
     rows = SeoTest.objects.in_workspace(workspace).filter(site=site)
     whole = access.can(request.auth.created_by_id, Action.CHANGE, workspace)
     first = (page - 1) * page_size
-    ordered = rows.select_related("site").order_by("-changed", "-created", "id")
+    ordered = rows.select_related("author").order_by("-changed", "-created", "id")
     return {
         "items": tests_api.shown(workspace, list(ordered[first : first + page_size]), sends_whole=whole),
         "total": rows.count(),

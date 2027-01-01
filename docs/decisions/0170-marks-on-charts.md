@@ -11,6 +11,7 @@ Several charts show a site's figures and more are coming, so each can't have its
 
 - **A mark is a kind, a first day, a last day, some words, and the pages it is about or the whole site.** `changes.marks.SOURCES` holds a function for each kind. Adding one puts
   it on every chart, in the Changes list and in its switches. A chart goes inside `<Marked>` and gets them all.
+- **The Changes list reads only the page asked for.** Each kind is counted in the database and gives its newest few, and those are put in order together (`changes.marks.part`). Sends and Google's updates are read whole, as whether readers saw a send is told by the ones around it, but only those listed are looked up further.
 - **A note is stored. A send is not stored a second time.** Sends are read from the publishing record each time, so those from before this exist too, and marking one can never make
   a send fail. A send counts when WordPress has it live: a draft, a send that failed, a scheduled post before its time or one sent again before then, and a send to an address outside the site
   are left out. Deleting a brief takes its sends off the charts, as it takes them from the publishing record.

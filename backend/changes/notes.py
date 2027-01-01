@@ -6,12 +6,12 @@ from collections import defaultdict
 from datetime import date
 from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from accounts.models import User, Workspace
 from sites.models import Page, PageUrl, SitePage
 
-from .marks import Asked, Mark, key_of
+from .marks import Asked, Mark, key_of, page_keys
 from .models import Note, NotePage
 
 
@@ -19,15 +19,27 @@ class NoPage(Exception):
     """One of the pages isn't the site's any more."""
 
 
-def marks(asked: Asked) -> list[Mark]:
+def _rows(asked: Asked) -> QuerySet[Note]:
     days = Q()
     if asked.last is not None:
         days &= Q(start__lte=asked.last)
     if asked.first is not None:
         days &= Q(end__gte=asked.first)
-    rows = list(
-        Note.objects.in_workspace(asked.workspace).filter(days, site=asked.site).select_related("author")
+    rows = Note.objects.in_workspace(asked.workspace).filter(days, site=asked.site)
+    if asked.page is None:
+        return rows
+    named = NotePage.objects.in_workspace(asked.workspace).filter(
+        note=OuterRef("id"), key__in=page_keys(asked)
     )
+    return rows.filter(Q(about=Note.About.SITE) | Exists(named))
+
+
+def count(asked: Asked) -> int:
+    return _rows(asked).count()
+
+
+def marks(asked: Asked) -> list[Mark]:
+    rows = list(_rows(asked).select_related("author").order_by("-start", "-id")[: asked.newest])
     about: dict[UUID, dict[str, str]] = defaultdict(dict)
     pages = NotePage.objects.in_workspace(asked.workspace).filter(note__in=[row.id for row in rows])
     for note_id, key, address in pages.values_list("note_id", "key", "address"):
