@@ -233,18 +233,20 @@ def test_the_screen_ends_where_at_least_half_of_the_sites_do():
 
 
 def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner, google):
-    google.add(WWW, {day: [row(f"{WWW}a", 2, 20, 2.0)] for day in (D1, D2, D3)})
-    google.add(OTHER, {D1: [row(f"{OTHER}a", 5, 50, 2.0)]})
+    # Google's days, which are a day behind ours for part of each day.
+    d1, d2, d3 = (google_today() - DAY * n for n in (6, 5, 4))
+    google.add(WWW, {day: [row(f"{WWW}a", 2, 20, 2.0)] for day in (d1, d2, d3)})
+    google.add(OTHER, {d1: [row(f"{OTHER}a", 5, 50, 2.0)]})
     one, two = site_for(owner), site_for(owner, OTHER, name="Other")
     use(owner, one, WWW)
     use(owner, two, OTHER)
     fetch(owner, one)
     fetch(owner, two)
-    days = f"{D1}_{D3}"
+    days = f"{d1}_{d3}"
     # The last day isn't five days old, and Google may only be late with it.
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"]) == ([5, 0, None], True)
-    said = of(get(owner, range=f"{D2}_{D3}", compare=f"{D1 - DAY}_{D1}"), two)
+    said = of(get(owner, range=f"{d2}_{d3}", compare=f"{d1 - DAY}_{d1}"), two)
     # The first of these two was quiet, and nothing is known of the second.
     assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (0, True, [0, None])
     assert (said["before"], said["unfair"]) == (None, "stopped")
@@ -256,9 +258,9 @@ def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner,
     SiteCount.objects.update(shape="")
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"]) == ([5, None, None], True)
-    said = of(get(owner, range=f"{D3}_{D3}", compare=f"{D1}_{D1}"), two)
+    said = of(get(owner, range=f"{d3}_{d3}", compare=f"{d1}_{d1}"), two)
     assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
-    said = of(get(owner, range=f"{D1}_{D2}", compare=f"{D1}_{D1}"), two)
+    said = of(get(owner, range=f"{d1}_{d2}", compare=f"{d1}_{d1}"), two)
     assert (said["now"]["clicks"], said["before"], said["unfair"]) == (5, None, "stopped")
 
 
