@@ -29,7 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from analytics.models import (
     AnalyticsGap,
     AnalyticsPart,
@@ -225,6 +225,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Note: "notes.json",
     NotePage: "note-pages.json",
     SiteCheck: "alert-checks.json",
+    OwnAlert: "own-alerts.json",
     Alert: "alerts.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
@@ -243,6 +244,8 @@ LEFT_OUT: dict[type[models.Model], str] = {
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
     ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
     Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
+    Destination: "Where alerts go holds Slack addresses. Set them up again where you take the data.",
+    Told: "News of alerts still to be sent goes with where it was to be sent.",
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
     ConnectAttempt: "Someone part way through connecting Google. It works only in their browser.",
     OrganisationConnection: "A Google connection is a credential. Connect again where you take the data.",
@@ -270,6 +273,7 @@ SECRET_FIELDS = {
     "password",
     "password_sealed",
     "key_sealed",
+    "address_sealed",
 }
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
@@ -730,6 +734,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.order_by("site_id", "id").iterator(chunk_size=200):
                 listed.add(_row(row), _named(model, "check_name"))
             listed.close()
+        listed = _JsonList(archive, path(IN_ARCHIVE[OwnAlert]), redactor)
+        own = OwnAlert.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id", "id").iterator(chunk_size=200):
+            listed.add(_row(row), _named(OwnAlert))
+        listed.close()
         # What Search Console said (decision 0071): figures name their address and query by
         # number, as they are stored. Only rows tied to this workspace's own.
         for model, ties, fixed in (
@@ -945,6 +954,7 @@ writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
 alerts.json        What the checks found on each site, and what became of it.
 alert-checks.json  Which checks are on for each site, and the limits someone changed.
+own-alerts.json    The alerts people set up for each site themselves.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every
@@ -955,6 +965,6 @@ guests.json        Which guests each brief is assigned to.
 manifest.json      When this was made and how many of each there are.
 
 Not included: passwords (your websites' included), sign-in sessions, access tokens, webhooks and their
-secrets, share link and invite tokens, reset links, the work queue, and the
+secrets, where alerts are sent, share link and invite tokens, reset links, the work queue, and the
 install's search provider keys.
 """

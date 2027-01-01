@@ -208,11 +208,11 @@ def keep(request: HttpRequest, site_id: UUID, payload: KeepIn):
         return Status(201, {"id": kept.keep(place.workspace, site_id, conditions)})
 
 
-@router.get("/sites/{site_id}/kept-filters/{kept_id}", response=ConditionsOut)
-def get_kept(request: HttpRequest, site_id: UUID, kept_id: UUID):
+@router.get("/sites/{site_id}/kept-filters/{kept_filter_id}", response=ConditionsOut)
+def get_kept(request: HttpRequest, site_id: UUID, kept_filter_id: UUID):
     place = _place(request, site_id)
     try:
-        found = kept.find(place.workspace, site_id, str(kept_id))
+        found = kept.find(place.workspace, site_id, str(kept_filter_id))
     except tree.Refused as e:
         raise HttpError(404, str(e)) from None
     return {"filters": json.dumps(found, separators=(",", ":"), ensure_ascii=False)}

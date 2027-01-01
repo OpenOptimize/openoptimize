@@ -89,6 +89,8 @@ editing. Use the full path to `node` if the client cannot find it.
 | `get_group_figures` | How each group of a site did (`site_id`). Optional `kind` (`page`, the default, or `query` for keyword groups). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
 | `get_branded_searches` | Branded searches and the rest (`site_id`). Optional `by` (`words`, the default, for the site's own brand words, or `google`). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
 | `get_hidden_searches` | How much of a site's search comes from searches Google doesn't name (`site_id`), in all and by page. Optional `of` (`clicks` or `impressions`). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
+| `list_alerts` | What changed on a site (`site_id`), or on every site, as the app's checks and your own alerts found it, with open ones most serious first. Optional `status` (default `open`), `severity` (`look`, `watch` or `good`), `check`, `limit` (default 25, up to 200) and `offset`. Starts with the checks that are off or can't answer yet. |
+| `get_alert` | One alert (`id`): the pages or searches behind it with their figures, its figure by day, how the check decides and what the figures leave out. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.

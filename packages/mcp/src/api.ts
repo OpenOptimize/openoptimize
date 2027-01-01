@@ -277,6 +277,36 @@ export type Publication = {
 export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
 export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
 export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better?: string }
+export type AlertSummary = {
+  id: string
+  site: string
+  site_name: string
+  check: string
+  check_title: string
+  severity: 'look' | 'watch' | 'good'
+  status: 'open' | 'resolved' | 'dismissed' | 'snoozed'
+  title: string
+  what: string
+  figures: AlertFigure[]
+  began: string | null
+  since: string | null
+  day: string | null
+  created: string
+  changed: string
+  snoozed_until: string | null
+  over: boolean
+  behind: number
+  url: string
+}
+export type AlertList = { total: number; counts: Record<string, number>; checked: string | null; alerts: AlertSummary[]; notes: string[] }
+export type AlertDetail = AlertSummary & {
+  items: { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[] }[]
+  series: { name: string; unit: string; points: { day: string; value: number | null }[] } | null
+  about: string
+  notes: string[]
+}
+export type AlertQuestion = { site?: string; status?: AlertSummary['status']; severity?: AlertSummary['severity']; check?: string; limit?: number; offset?: number }
 
 export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
 
@@ -536,11 +566,6 @@ function detailOf(body: unknown): string {
     .join('; ')
 }
 
-function asQuery(asked: Record<string, string | undefined>): string {
-  const given = Object.entries(asked).filter((pair): pair is [string, string] => pair[1] !== undefined)
-  return given.length ? `?${new URLSearchParams(given).toString()}` : ''
-}
-
 export class OpenOptimizeApi {
   readonly #baseUrl: string
   readonly #token: string
@@ -694,6 +719,15 @@ export class OpenOptimizeApi {
   bingData(siteId: string, question: BingQuestion): Promise<BingAnswer> {
     const asked = new URLSearchParams(Object.entries(question).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])))
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/bing?${asked}`)
+  }
+
+  listAlerts(question: AlertQuestion): Promise<AlertList> {
+    const asked = Object.entries(question).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))
+    return this.#request('GET', `/alerts?${new URLSearchParams(asked)}`)
+  }
+
+  getAlert(id: string): Promise<AlertDetail> {
+    return this.#request('GET', `/alerts/${encodeURIComponent(id)}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

@@ -1050,6 +1050,111 @@ export type BingSources = { rows: { source: string; anchor: string; first_seen: 
 export type BingOnPage = { bing: { start: string; end: string; now: Numbers | null; searches: { query: string; now: Numbers }[] } | null }
 export type BingBesideRow = { query: string; bing: Numbers; google: Numbers }
 export type BingBeside = { start: string; end: string; google: boolean; note: string; notes: string[]; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }
+
+// --- alerts (decision 0212) ---
+export type AlertSeverity = 'look' | 'watch' | 'good'
+export type AlertStatus = 'open' | 'resolved' | 'dismissed' | 'snoozed'
+/** `unit` is empty, `%`, or `position`, where up is worse. Null for what isn't known. */
+/** `better` is empty when the check doesn’t say which way is. */
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better: '' | 'more' | 'less' }
+export type AlertRow = {
+  id: string
+  site: string
+  check: string
+  severity: AlertSeverity
+  status: AlertStatus
+  title: string
+  what: string
+  figure: AlertFigure | null
+  /** The day it began in the data, the day it was first found in, and the newest. For most checks the first two are the same. */
+  began: string | null
+  since: string | null
+  day: string | null
+  created: string
+  changed: string
+  /** Empty when it changed by itself. */
+  changed_by: string
+  snoozed_until: string | null
+  /** The check no longer finds it. */
+  over: boolean
+  returned: number
+  /** The first few pages or searches behind it, and how many there are. */
+  names: string[]
+  kind: AlertItem['kind'] | ''
+  items_total: number
+}
+export type AlertList = {
+  rows: AlertRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: Record<AlertStatus, number>
+  checks: Record<string, string>
+  /** For one site, the newest day answered for. */
+  checked: string | null
+  /** The checks that can't answer yet. */
+  waiting: { site: string; title: string; why: string }[]
+}
+/** An alert someone set up (decision 0213): a figure, some filters, and a change or a limit. */
+export type OwnFilter = { on: 'page' | 'query' | 'country' | 'device'; operator: 'contains' | 'not_contains' | 'equals' | 'not_equals' | 'starts_with'; value: string }
+export type OwnRule = {
+  metric: 'clicks' | 'impressions' | 'ctr' | 'position'
+  filters: OwnFilter[]
+  days: 1 | 7 | 14 | 28 | 91
+  /** For a position, `fell` is worse, which is a higher number. */
+  test: 'fell' | 'rose' | 'under' | 'over'
+  amount: number
+  unit: 'percent' | 'number'
+  against: 'before' | 'last_year'
+  least: number
+}
+export type OwnIn = { name: string; severity: AlertSeverity; on: boolean; rule: OwnRule }
+/** With its rule in words, and its alert while there is one that isn't over. */
+export type OwnAlert = Omit<OwnIn, 'rule'> & { id: string; /** Null when it can't be read, and has to be set again. */ rule: OwnRule | null; sentence: string; alert: string | null }
+/** What it would have found in the last 90 days. */
+export type OwnTried = {
+  sentence: string
+  unit: string
+  times: { first: string; last: string }[]
+  days: { day: string; now: number | null; before: number | null; /** Null when some of the days it needs aren't known. */ holds: boolean | null }[]
+  unknown: number
+  /** Nothing at all matches the filters. */
+  empty: boolean
+  notes: string[]
+}
+/** Somewhere alerts go (decision 0214): one person's email, a Slack channel or a webhook. */
+export type PlaceIn = {
+  all_sites: boolean
+  kind: 'email' | 'slack' | 'webhook'
+  person: string | null
+  webhook: string | null
+  name: string
+  levels: AlertSeverity[]
+  on: boolean
+  when: 'now' | 'daily' | 'weekly'
+  hour: number
+  /** From Monday as 0. */
+  weekday: number
+  zone: string
+  /** A summary of each week, on that day at that hour. */
+  digest: boolean
+}
+export type AlertPlace = PlaceIn & {
+  id: string
+  /** The person's email, what the Slack address is called, or the webhook's address. */
+  title: string
+  sent: string | null
+  /** Why nothing goes there now, or why the last message didn't. */
+  problem: string
+}
+export type AlertPlaces = { places: AlertPlace[]; people: { id: string; email: string }[]; webhooks: { id: string; url: string }[]; mail: boolean }
+export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
+export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }
+export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }
+export type AlertCount = { site: string; look: number; watch: number; good: number }
+export type AlertLimit = { name: string; title: string; value: number; usual: number; least: number | null; most: number | null; whole: boolean }
+export type AlertCheck = { name: string; title: string; about: string; source: string; on: boolean; limits: AlertLimit[]; unsure: string; day: string | null }
+
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'
 export type NamedPage = { id: string | null; title: string; address: string }

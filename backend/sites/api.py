@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.http import HttpRequest
 from ninja import Router, Schema, Status
@@ -31,7 +32,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from alerts import runs as alerts
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from analytics import properties as analytics
 from bing import linking as bing_linking
 from briefs.models import Brief
@@ -591,8 +592,21 @@ def delete_site(request: HttpRequest, site_id: UUID):
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.
         briefs.filter(id__in=held).update(site=None)
-        for model in (SiteCheck, Alert):
-            rows = model.objects.in_workspace(workspace).filter(site=site)
+        # Read before any of them goes, which is when their news still names them.
+        alerts, places = (
+            list(model.objects.in_workspace(workspace).filter(site=site).values_list("id", flat=True))
+            for model in (Alert, Destination)
+        )
+        going = {
+            OwnAlert: Q(site=site),
+            SiteCheck: Q(site=site),
+            Alert: Q(site=site),
+            Destination: Q(site=site),
+            # One of these can be for every site, and still have this one's news to tell.
+            Told: Q(alert__in=alerts) | Q(destination__in=places),
+        }
+        for model, theirs in going.items():
+            rows = model.objects.in_workspace(workspace).filter(theirs)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)

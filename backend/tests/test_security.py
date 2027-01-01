@@ -27,6 +27,7 @@ from ninja.openapi.views import default_home
 from ninja.operation import PathView
 
 from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck
 from briefs.models import Brief, Draft, DraftVersion, Folder, ShareLink, Tag, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
@@ -239,6 +240,13 @@ BODIES = {
     ("POST", "/api/bing/kept/{bing_site_id}/delete"): {"name": "https://a.example/"},
     ("POST", "/api/search-console/about"): {"site_url": "sc-domain:a.example"},
     ("POST", "/api/new-sites"): {"sites": [{"name": "A site", "home": "a.example", "country": "AU"}]},
+    ("POST", "/api/alerts/mark"): {"alerts": ["0" * 32], "status": "resolved"},
+    ("PUT", "/api/sites/{site_id}/alerts/checks/{name}"): {"on": False},
+    ("POST", "/api/sites/{site_id}/alerts/own/try"): {},
+    ("POST", "/api/sites/{site_id}/alerts/own"): {"rule": {}},
+    ("PUT", "/api/sites/{site_id}/alerts/own/{own_id}"): {"name": "Mine now", "rule": {}},
+    ("POST", "/api/sites/{site_id}/alerts/places"): {"kind": "slack", "levels": ["look"]},
+    ("PUT", "/api/sites/{site_id}/alerts/places/{place_id}"): {"kind": "slack", "levels": ["look"]},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",
@@ -369,6 +377,17 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         password="abcdEFGH1234ijklMNOP5678",
         connected_by=stranger,
     )
+    alert = Alert.objects.create(
+        workspace=other,
+        site=site,
+        check_name="search.clicks-fell",
+        severity="look",
+        title="Theirs",
+        updated=timezone.now(),
+        changed=timezone.now(),
+    )
+    own = OwnAlert.objects.create(workspace=other, site=site, name="Theirs", rule={"metric": "clicks"})
+    place = Destination.objects.create(workspace=other, site=site, kind="webhook", webhook=hook, by=stranger)
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     saved = SavedReport.objects.create(workspace=other, site=site, report="close-to-the-top", name="Theirs")
     version = DraftVersion.objects.create(
@@ -397,6 +416,10 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         folder_id=folder.id,
         tag_id=tag.id,
         site_id=site.id,
+        alert_id=alert.id,
+        own_id=own.id,
+        place_id=place.id,
+        name="search.clicks-fell",
         saved_id=saved.id,
         by="words",
     ) + QUERIES.get((method, path), "")
@@ -424,6 +447,9 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
     assert SavedReport.objects.get().name == "Theirs"
+    assert Alert.objects.get().status == "open" and not SiteCheck.objects.exists()
+    assert OwnAlert.objects.get().name == "Theirs"
+    assert Destination.objects.get().kind == "webhook"
     token.refresh_from_db()
     hook.refresh_from_db()
     assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()
@@ -798,6 +824,8 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/branded"),
         ("GET", "/api/v1/sites/{site_id}/hidden-searches"),
         ("GET", "/api/v1/sites/{site_id}/bing"),
+        ("GET", "/api/v1/alerts"),
+        ("GET", "/api/v1/alerts/{alert_id}"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

@@ -32,6 +32,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from alerts import api as alerts_api
 from analytics import api as analytics_api
 from bing import api as bing_api
 from bing import screen_api as bing_screen_api
@@ -2684,5 +2685,6 @@ api.add_router("", overview_api.router)
 api.add_router("", reports_api.router)
 api.add_router("", bing_api.router)
 api.add_router("", bing_screen_api.router)
+api.add_router("", alerts_api.router)
 api.add_router("", changes_api.router)
 api.add_router("/publishing", publishing_api.router)

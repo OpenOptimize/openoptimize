@@ -142,10 +142,16 @@ def test_a_check_needs_a_good_name_a_source_and_a_default_for_each_setting(made)
     class NoDefault(Schema):
         percent: float
 
+    class Switch(Schema):
+        loud: bool = True
+
     with pytest.raises(ValueError, match="can't name"):
         registry.register("Clicks fell", "x", Limits, run, source="made")
     with pytest.raises(ValueError, match="Add the source"):
         registry.register("made.other", "x", Limits, run, source="nowhere")
+    # The form for a site has a number box for each, and nothing else.
+    with pytest.raises(ValueError, match="has to be a number"):
+        registry.register("made.other", "x", Switch, run, source="made")
     with pytest.raises(ValueError, match="two checks"):
         registry.register("made.fell", "x", Limits, run, source="made")
     with pytest.raises(ValueError):
@@ -245,7 +251,7 @@ def test_the_same_problem_updates_its_alert(made, site):
         MONDAY - DAY,
         MONDAY,
     )
-    assert first.figures == [{"name": "Clicks", "now": 40, "before": 90, "unit": ""}]
+    assert first.figures == [{"name": "Clicks", "now": 40, "before": 90, "unit": "", "better": ""}]
     assert first.items[0]["page"] == str(site.id) and first.items_total == 1
     points = [{"day": "2026-06-01", "value": 3}, {"day": "2026-06-02", "value": None}]
     assert first.series == {"name": "Clicks", "unit": "", "points": points}

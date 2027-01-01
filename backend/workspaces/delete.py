@@ -19,7 +19,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from analytics.models import FIGURES as ANALYTICS_FIGURES
 from analytics.models import (
     AnalyticsGap,
@@ -146,14 +146,19 @@ LOCK_ORDER = (
     Publication,
     PublishAttempt,
     PublishedMedia,
+    OwnAlert,
     SiteCheck,
     Alert,
+    Destination,
+    Told,
     Webhook,
     WebhookDelivery,
 )
 
 # Children before parents. Any model not named here is still swept up after these.
 ORDER = (
+    Told,
+    Destination,
     WebhookDelivery,
     Webhook,
     ApiToken,
@@ -214,6 +219,7 @@ ORDER = (
     Note,
     Alert,
     SiteCheck,
+    OwnAlert,
     SitePage,
     PageKeyword,
     DismissedPage,

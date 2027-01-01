@@ -2,10 +2,11 @@
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import { ANSWERS, QUOTES } from './ai-answers.ts'
+import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { AlertDetail, AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
@@ -415,6 +416,25 @@ export class MockApi {
   linkers: Linkers = { state: 'ready', matches: [], read: 0, listed: 0 }
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
+  /** Every alert there is, what was asked of them, and what was done with them. */
+  alerts: AlertRow[] = []
+  alertsAsked: Record<string, string>[] = []
+  /** So many on a page of the list, and what marking is refused with. */
+  alertsPage = 50
+  alertsRefused = ''
+  /** Where alerts go, what was sent to change it, and what a test says. */
+  alertPlaces: AlertPlaces = { places: [], people: [], webhooks: [], mail: true }
+  placesSent: (PlaceIn & { address: string })[] = []
+  placeTested = ''
+  /** Those people set up, the rules tried, and what trying one says. */
+  ownAlerts: OwnAlert[] = []
+  ownTried: OwnRule[] = []
+  ownAnswer: OwnTried | string = 'There are no figures from Search Console yet.'
+  alertsMarked: { alerts: string[]; status: AlertStatus; until?: string }[] = []
+  alertChecks: AlertCheck[] = []
+  /** What an alert says beyond its row, for one the made-up details don't fit. */
+  alertSays: Partial<AlertDetail> = {}
+  alertChecksSent: { name: string; on: boolean; limits: Record<string, number> }[] = []
   opportunities: OpportunityList | null = null
   /** The Indexing screen, with what was asked of it. */
   vitals: { standing: VitalsStanding; list: VitalsList; page: VitalsPage } | null = null
@@ -1058,6 +1078,78 @@ export class MockApi {
       }
       if (/\/pages\/[^/]+$/.test(path)) return json(detail)
       return json(checking)
+    }
+    if (method === 'GET' && path === '/alerts/counts') {
+      const open = (site: string, severity: string) => this.alerts.filter((a) => a.site === site && a.status === 'open' && a.severity === severity).length
+      return json(this.sites.map(({ id }) => ({ site: id, look: open(id, 'look'), watch: open(id, 'watch'), good: open(id, 'good') })))
+    }
+    if (method === 'POST' && path === '/alerts/mark') {
+      const said = route.request().postDataJSON() as MockApi['alertsMarked'][number]
+      if (this.alertsRefused) return json({ detail: this.alertsRefused }, 500)
+      this.alertsMarked.push(said)
+      for (const a of this.alerts) if (said.alerts.includes(a.id)) Object.assign(a, { status: said.status, snoozed_until: said.until ?? null, changed_by: said.status === 'open' ? '' : 'Sam', changed: new Date().toISOString() })
+      return json({ changed: said.alerts.length })
+    }
+    if (method === 'GET' && path === '/alerts') {
+      const asked = Object.fromEntries(url.searchParams)
+      this.alertsAsked.push(asked)
+      const of = this.alerts.filter((a) => !asked.site || a.site === asked.site)
+      const rows = of.filter((a) => a.status === asked.status && (!asked.severity || a.severity === asked.severity) && (!asked.check || a.check === asked.check))
+      const size = this.alertsPage
+      const at = Math.min(Number(asked.page ?? 1), Math.max(1, Math.ceil(rows.length / size)))
+      const named = new Set(of.map((a) => a.check))
+      const n = (status: AlertStatus) => of.filter((a) => a.status === status).length
+      return json({
+        rows: rows.slice((at - 1) * size, at * size), total: rows.length, page: at, page_size: size, counts: { open: n('open'), resolved: n('resolved'), dismissed: n('dismissed'), snoozed: n('snoozed') },
+        checks: Object.fromEntries(this.alertChecks.filter((c) => named.has(c.name)).map((c) => [c.name, c.title])), checked: asked.site && this.alertChecks.length ? day(0) : null,
+        waiting: this.alertChecks.filter((c) => c.on && c.unsure).map((c) => ({ site: asked.site ?? this.sites[0]!.id, title: c.title, why: c.unsure })),
+      })
+    }
+    if (method === 'GET' && path.startsWith('/alerts/')) {
+      const found = this.alerts.find((a) => path === `/alerts/${a.id}`)
+      return found ? json({ ...detail(found), ...this.alertSays }) : json({ detail: 'That alert is gone.' }, 404)
+    }
+    const place = /^\/sites\/[^/]+\/alerts\/places(?:\/([^/]+))?(\/test)?$/.exec(path)
+    if (place) {
+      const all = this.alertPlaces
+      if (method === 'GET') return json(all)
+      if (place[2]) return json({ problem: this.placeTested })
+      if (method === 'DELETE') {
+        all.places = all.places.filter((p) => p.id !== place[1])
+        return route.fulfill({ status: 204 })
+      }
+      const { address, ...said } = route.request().postDataJSON() as PlaceIn & { address: string }
+      this.placesSent.push({ ...said, address })
+      if (said.kind === 'slack' && address && !address.startsWith('https://hooks.slack.com/')) return json({ detail: 'That isn\'t a Slack address. It starts with https://hooks.slack.com/' }, 400)
+      const title = said.kind === 'email' ? all.people.find((p) => p.id === said.person)!.email : said.kind === 'webhook' ? all.webhooks.find((w) => w.id === said.webhook)!.url : said.name || 'Slack'
+      const next: AlertPlace = { ...said, id: place[1] ?? `place-${all.places.length + 1}`, title, sent: null, problem: '' }
+      all.places = place[1] ? all.places.map((p) => (p.id === place[1] ? next : p)) : [...all.places, next]
+      return json(next, place[1] ? 200 : 201)
+    }
+    const own = /^\/sites\/[^/]+\/alerts\/own(?:\/(.+))?$/.exec(path)
+    if (own) {
+      if (method === 'GET') return json(this.ownAlerts)
+      if (own[1] === 'try') {
+        this.ownTried.push(route.request().postDataJSON() as OwnRule)
+        return typeof this.ownAnswer === 'string' ? json({ detail: this.ownAnswer }, 400) : json(this.ownAnswer)
+      }
+      if (method === 'DELETE') {
+        this.ownAlerts = this.ownAlerts.filter((o) => o.id !== own[1])
+        return route.fulfill({ status: 204 })
+      }
+      const said = route.request().postDataJSON() as OwnIn
+      const next: OwnAlert = { ...said, id: own[1] ?? `own-${this.ownAlerts.length + 1}`, sentence: `A rule about ${said.rule.metric}`, alert: this.ownAlerts.find((o) => o.id === own[1])?.alert ?? null }
+      this.ownAlerts = own[1] ? this.ownAlerts.map((o) => (o.id === own[1] ? next : o)) : [...this.ownAlerts, next]
+      return json(next, own[1] ? 200 : 201)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/alerts\/checks$/.test(path)) return json(this.alertChecks)
+    if (method === 'PUT' && /^\/sites\/[^/]+\/alerts\/checks\//.test(path)) {
+      const name = path.split('/').at(-1)!
+      const said = route.request().postDataJSON() as { on: boolean; limits: Record<string, number> }
+      this.alertChecksSent.push({ name, ...said })
+      const check = this.alertChecks.find((c) => c.name === name)!
+      Object.assign(check, { on: said.on, limits: check.limits.map((l) => ({ ...l, value: said.limits[l.name]! })) })
+      return json(check)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/marks$/.test(path)) {
       const asked = Object.fromEntries(url.searchParams)

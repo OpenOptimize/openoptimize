@@ -48,6 +48,17 @@ A brief keeps the builder version it was built with until you rebuild it.
   Console, Pages and Opportunities (decision 0162).
 - **Save filters and use them again.** Save the filters in use under a name, keep them to yourself or share them with the workspace. A pasted list can now
   have thousands of lines and still be linked to. Shared filters are in the workspace's export (decision 0161).
+- **Alerts for each site.** Each time new Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer shown, pages
+  rising, searches that left or reached the top 10, and figures that stopped coming in. **Alerts** in the site's menu shows what changed, day by day, with the pages or
+  searches behind it and what to do next. Resolve, snooze or dismiss each one, and choose the checks and their limits for each site. For owners and admins. A worker thread is
+  kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
+- **Set up your own alerts.** Pick clicks, impressions, CTR or position, some pages, searches, countries or devices, and a change or a limit. Before you save, it shows how
+  often it would have told you in the last 90 days (decision 0213).
+- **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
+  are kept encrypted (decision 0214).
+- **A slow webhook no longer holds up new briefs.** Webhooks are sent by a worker thread of their own (`WORKER_WEBHOOK_THREADS`), and more forms of private address are refused (decision 0214).
+- **A weekly summary** of one site or all of them, in the same places: clicks against the week before, what rose and fell, open alerts and what you published (decision 0215).
+- **Read alerts from the API and an AI agent.** `GET /api/v1/alerts` and the MCP tools `list_alerts` and `get_alert` give what changed, what is behind it and what a list leaves out (decision 0216).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
