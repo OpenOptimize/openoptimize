@@ -45,6 +45,25 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **See what Google's search updates did to your site.** Each is marked on every chart, and **Changes → Google updates** says whether clicks changed by more than they ordinarily do, with the pages and
   searches that moved most. It says so when it is too early or there is too little data to tell. Your server reads Google's public list every six hours; `OPENOPTIMIZE_SEARCH_UPDATES=0` turns that
   off (decision 0171).
+- **Crawlers**: see which search engines and AI tools read a site, which pages they asked for and which they haven't, and what your server gave them. Each request is
+  checked against the crawler's maker, so fakes are left out. Add a log file, or keep it up to date with a Cloudflare
+  Worker, a WordPress plugin or a script that follows your server's log. Each comes with your site's details filled in (decisions 0187 and 0188).
+- See which pages AI crawlers were given, were turned away from, or never asked for (decision 0189). With Google Analytics connected, see which of
+  them people came to from an AI tool (decision 0193).
+- See the addresses crawlers asked for that were never there, with the closest page you have (decision 0190).
+- The public API and the MCP server can say what crawlers did on a site (decision 0191).
+- Alerts say when a crawler stopped coming, crawlers get more errors, an AI crawler is turned away, or a site's log
+  stopped arriving (decision 0192).
+- **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
+  as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
+- **See visits from AI tools.** **Analytics** has a list of the visits that came from links in ChatGPT, Perplexity, Gemini, Claude, Copilot and other AI
+  tools. Press one to see its landing pages and its days, or see them all together. Many such visits arrive with no source, and the screen says so
+  (decision 0145).
+- **See visits beside search.** With Google Analytics connected, **Pages** has columns for sessions, key events and revenue, and a page's panel shows its
+  visits under its searches. On **Search Console**, press **Google Analytics** to put a second chart under the first, on the same days (decision 0144).
+- **See Google Analytics for a site.** Its menu has **Analytics**: sessions, new people, engagement, key events and revenue over time, by channel, source,
+  landing page, country, device, key event or date. Press a row to see only that. A landing page shows where its visits came from, and leads to its brief
+  (decision 0143).
 - **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
 - **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
 - **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,

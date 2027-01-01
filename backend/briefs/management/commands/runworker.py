@@ -134,6 +134,13 @@ class Command(BaseCommand):
         )
 
         parser.add_argument(
+            "--crawler-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_CRAWLER_THREADS", "1")),
+            help="Threads that run only the counting of crawler requests, so nothing waits behind it",
+        )
+
+        parser.add_argument(
             "--alert-threads",
             type=int,
             default=int(os.environ.get("WORKER_ALERT_THREADS", "1")),
@@ -166,6 +173,7 @@ class Command(BaseCommand):
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),
+                ("crawlers", jobs.CRAWLER_KINDS, options["crawler_threads"]),
                 ("alerts", jobs.ALERT_KINDS, options["alert_threads"]),
                 ("webhooks", jobs.HOOK_KINDS, options["webhook_threads"]),
             ):

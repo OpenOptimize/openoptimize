@@ -283,6 +283,14 @@ Text written through share links can take up to 250 MB of one brief's history. A
 that, saving still works, but fewer of the links' own versions are kept. To change it,
 set `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` in `.env` and restart.
 
+## Room for crawlers' requests
+
+Each request from a [crawler](crawlers.md) is kept for 90 days, and daily totals for
+good. A log file added by hand can be up to 2,000 MB. To change either, set
+`OPENOPTIMIZE_CRAWLER_REQUEST_DAYS` or `OPENOPTIMIZE_CRAWLER_FILE_MAX_MB` in `.env`
+and restart. A proxy of your own in front of the app may have a lower limit on
+uploads.
+
 ## Scoring several sites at once
 
 The worker scores the [pages of one site](site-pages.md#score-your-pages) at a time, so

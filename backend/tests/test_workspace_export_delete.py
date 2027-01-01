@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -65,6 +65,16 @@ from briefs.models import (
     Upload,
 )
 from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import connections
 from googledata.models import (
@@ -621,6 +631,21 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     BrandQueryDay.objects.create(**split, query=query, brand="branded")
     HourTotal.objects.create(**split, hour=when)
     HourPage.objects.create(**split, address=address, hour=when)
+    # Looked at for today, so the worker that makes the export has nothing to add after it.
+    log = CrawlerLog(workspace=workspace, site=site, looked=timezone.now().astimezone(UTC).date())
+    log.give(f"oo_log_{tag}-sentinel")
+    log.save()
+    mine = {"workspace": workspace, "log": log}
+    upload_row = LogUpload.objects.create(**mine, name=f"{tag}.log", touched=when)
+    LogBatch.objects.create(**mine, upload=upload_row, rows=[], received=when)
+    LogDay.objects.create(**mine, day=when.date(), added=when)
+    asked = CrawledAddress.objects.create(
+        **mine, digest=uuid.uuid4(), host=f"{tag}.example.com", path="/a", page=True
+    )
+    seen = {**mine, "crawler": "googlebot", "status": 200}
+    CrawlerRequest.objects.create(**seen, address=asked, at=when, digest=uuid.uuid4())
+    CrawlerDay.objects.create(**seen, day=when.date(), requests=1, last_at=when, page=True)
+    CrawlerPageDay.objects.create(**seen, day=when.date(), requests=1, last_at=when, address=asked)
     visited = AnalyticsProperty.objects.create(
         workspace=workspace, number="123456789", name=f"{tag} visits", status="done", blind=["a grant"]
     )
@@ -670,6 +695,9 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             *google,
             app_password,
             connection_row.password_sealed,
+            f"oo_log_{tag}-sentinel",
+            log.token_hash,
+            log.token_sealed,
             *bing_key,
         ],
     }

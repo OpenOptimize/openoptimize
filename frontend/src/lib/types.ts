@@ -581,6 +581,9 @@ export type SitePageRow = {
   now: Numbers | null
   before: Numbers | null
   queries: number | null
+  /** Google Analytics' figures, when they are asked for. Null when it has none for these dates. */
+  visits?: Visits | null
+  visits_before?: Visits | null
 }
 export type ScoringRun = { state: 'queued' | 'running' | 'done' | 'stopped' | 'failed'; total: number; done: number; failed: number; error: string }
 /** What scoring pages could cost at most, before anything is spent. */
@@ -598,7 +601,12 @@ export type SitePageList = {
   scoring: ScoringRun | null
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
+  /** Whether the site has a Google Analytics property. */
+  analytics?: boolean
+  visits?: VisitsAbout | null
 }
+/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is in days. */
+export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; compared: boolean }
 export type Reason = 'losing' | 'close'
 /** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
 export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
@@ -869,6 +877,135 @@ export type PageLinkIn = { page: string; address: string; title: string; words: 
 export type PageLinkOut = { page: string | null; address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }
 export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: number; listed: number }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+// --- crawlers (decisions 0185 to 0187) --------------------------------------------------------
+
+export type CrawlerKind = 'search' | 'ai-answers' | 'ai-training' | 'seo' | 'preview' | 'other'
+export type CrawlerCheck = 'verified' | 'failed' | 'none'
+export type ByKind = Record<CrawlerKind, number>
+/** `now` is null when nothing came in on any of its days, which is not the same as no requests. */
+export type CrawlerPoint = DayRange & { now: ByKind | null; part: boolean }
+/** As a SiteSearch has them, so one date picker serves both. */
+export type CrawlerDates = { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; newest: string; empty: string[]; period: DayRange; before: DayRange | null }
+export type CrawlerNamed = { id: string; name: string; kind: CrawlerKind }
+export type CrawlerRow = CrawlerNamed & { maker: string; about: string; now: number; before: number | null; errors: number; pages: number; last: string | null; checks: Record<CrawlerCheck, number> }
+export type CrawlerStatus = { status: number; now: number; before: number | null; pages: number }
+export type Crawled = {
+  /** `none` before anything is set up, and `waiting` until something from a crawler comes. */
+  state: 'none' | 'waiting' | 'ready'
+  dates: CrawlerDates | null
+  /** `now` is null when nothing came in on any of the days, which is not the same as no requests. */
+  chart: { now: ByKind | null; before: ByKind | null; points: CrawlerPoint[] } | null
+  crawlers: CrawlerRow[]
+  statuses: CrawlerStatus[]
+  known: CrawlerNamed[]
+  /** Nearly every check fails, so the log probably has the address of something in front of the site. */
+  suspect: boolean
+  elsewhere: number
+  lost: number
+  /** A log file is still being read or counted. */
+  counting: boolean
+  kept_at: string | null
+}
+export type CrawledAddress = { at: string; address: string; page: string | null; title: string; now: number; before: number | null; crawlers: CrawlerNamed[]; of: number; last: string; status: number }
+export type CrawledAddresses = { rows: CrawledAddress[]; total: number; page: number; page_size: number }
+export type MissedPage = { page: string; at: string; address: string; title: string; last: string | null }
+export type MissedPages = { rows: MissedPage[]; total: number; all: number; page: number; page_size: number }
+export type AiStep = 'read' | 'asked' | 'never'
+/** A page of the site, and whether an AI crawler was given it. `last` and `status` are of its last request. */
+export type AiRead = { page: string; address: string; title: string; step: AiStep | 'unknown'; reads: number | null; asks: number | null; crawlers: CrawlerNamed[]; of: number; last: string | null; status: number | null; visits: number | null }
+/** `steps` and `visits` are of every page of the site, whatever is searched for. A state of `none` is a site without Google Analytics, and `complete` means a page with none found had none. */
+export type AiReads = { rows: AiRead[]; total: number; steps: Record<AiStep, number> | null; visits: { state: 'none' | 'absent' | 'held'; complete: boolean; missing: number; unfinished: number; sampled: number; held_back: number; rolled_up: number; sessions: number; pages: number }; page: number; page_size: number }
+/** An address the site never had, with the page whose address is nearest. */
+export type UnknownAddress = Omit<CrawledAddress, 'page' | 'title'> & { closest: { page: string; address: string; title: string } | null }
+export type UnknownAddresses = { rows: UnknownAddress[]; total: number; page: number; page_size: number }
+export type CrawlerHistory = {
+  dates: CrawlerDates
+  points: CrawlerPoint[]
+  crawlers: (CrawlerNamed & { requests: number; last: string; status: number })[]
+  requests: number
+  last: string | null
+  failed: number
+  latest: { at: string; crawler: string; check: CrawlerCheck; status: number }[]
+}
+export type OneCrawled = { address: string; row: SitePageRow | null; search: SiteSearch | null; cost: number; cost_paid: number; history: CrawlerHistory | null }
+export type LogCounts = { lines: number; kept: number; people: number; inner: number; outside: number; dates: number; unreadable: number }
+export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
+/** `address` is the whole of it, and `public` whether something outside this network could get there. */
+export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
+// --- the Analytics screen (decision 0143) ---
+export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_events' | 'revenue'
+/** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */
+export type Visits = Record<VisitMeasure | 'time', number | null>
+export type VisitPoint = DayRange & { now: Visits | null; before: Visits | null; before_start: string | null; before_end: string | null; part: boolean }
+/** One Google may still change. Missing when it isn't in, though a later one is. */
+export type VisitDay = Visits & { day: string; missing: boolean }
+export type VisitList = 'channels' | 'sources' | 'ai' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
+/** `ai` with no value is every AI tool at once. */
+export type VisitCut = 'channel' | 'source' | 'ai' | 'country' | 'device' | 'event'
+export type VisitScreen = {
+  search: SiteSearch
+  lists: VisitList[]
+  measures: VisitMeasure[]
+  /** What revenue is in, in three letters. */
+  currency: string
+  /** Why some of it is unknown. */
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** What the totals leave out: in days, and in visits for `nowhere`. */
+  left_out: { short: number; sampled: number; held_back: number; rolled_up: number; nowhere: number } | null
+  chart: { now: Visits; before: Visits | null; points: VisitPoint[]; changing: VisitDay[]; absent: boolean } | null
+}
+export type VisitRow = {
+  /** As Google writes it, and in two letters for a country. */
+  name: string
+  now: Visits
+  before: Visits | null
+  address: string
+  /** Null when it isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type VisitTable = {
+  by: VisitList
+  rows: VisitRow[]
+  total: number
+  page: number
+  page_size: number
+  /** Sessions, or key events for a list of those, over every row. */
+  whole: number
+  absent: boolean
+  /** Google won't split these figures that way. */
+  refused: boolean
+  /** Days the totals have and this list doesn't. */
+  missing: number
+  held_back: number
+  rolled_up: number
+  cost: number
+  cost_paid: number
+}
+export type PageVisits = {
+  period: DayRange
+  before_period: DayRange | null
+  now: Visits
+  before: Visits | null
+  points: VisitPoint[]
+  measures: VisitMeasure[]
+  currency: string
+  absent: boolean
+  channels: VisitRow[]
+  sources: VisitRow[]
+  events: VisitRow[]
+  /** The lists that are short of some days of these dates, or have none of them. */
+  lacks: { by: VisitList; absent: boolean; missing: number }[]
+}
+/** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
+export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
+  connected: boolean
+  now: Visits | null
+  changing: VisitDay[]
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** Days of the period with no figures. */
+  missing: number
+}
 export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
 export type Linkers = { state: 'no_site' | 'no_words' | 'not_listed' | 'ready'; matches: Linker[]; read: number; listed: number }
 

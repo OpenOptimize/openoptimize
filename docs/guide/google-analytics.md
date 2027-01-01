@@ -45,6 +45,58 @@ A long history can take days. Google limits how much can be read from a property
 in an hour and in a day, and OpenOptimize leaves half of that for your other
 tools. When it has used its half, it waits and continues by itself.
 
+## See the figures
+
+Open **Analytics** in the site's menu. It is for owners and admins.
+
+- The boxes above the chart are totals for the dates you choose. Press one to draw
+  or hide its line, and point at it to read what it counts.
+- Under the chart is the same traffic by channel, source, landing page, country,
+  device, key event or date. **Share** is each row's part of the whole list.
+- Press a channel, source, country, device or key event to see only that. The
+  chart changes with it, and the list shows its landing pages or dates. Google
+  doesn't split figures two ways at once, so you can choose one at a time.
+- Press a landing page to see its visits over time and where they came from. If
+  it's one of the site's pages, **Optimize** starts a brief for it.
+- **Export** downloads the whole list as a CSV file.
+
+The two newest days are dotted. Google is still finishing them, so they aren't in
+the totals.
+
+A dash means unknown, not zero. Revenue is unknown when the connected account isn't
+allowed to see it, or when the dates have more than one currency.
+
+### See visits from AI tools
+
+Under the chart, press **AI tools**. It lists the visits that followed a link in an
+answer from ChatGPT, Perplexity, Gemini, Claude, Copilot and others.
+
+- Press a tool to see its landing pages and its visits over time, or **See all AI
+  tools over time** for all of them together.
+- Ads in AI tools aren't counted.
+
+The real number is higher. Apps and copied links often don't say where a visit came
+from, so Google counts those as Direct. Google puts visits from its own AI Overviews
+and AI Mode in Organic Search, and doesn't say which they are.
+
+## See visits beside search
+
+With Search Console connected too, owners and admins also see these figures there:
+
+- **Pages** has columns for sessions, key events and revenue. Press a heading to put
+  the list in that order. **Columns** hides them.
+- Open a page to see its visits under its searches, and where they came from.
+- On **Search Console**, press **Google Analytics** to put a second chart under the
+  first, on the same days. This browser remembers.
+
+These are visits from everywhere, not only from Google Search, and Google never says
+which search a visit or a key event came from. The two sources also start their days
+at different times, so clicks and sessions never match exactly.
+
+If Google Analytics is missing any of the days, the screen says how many and compares
+nothing. The second chart is hidden while you filter the first, as Google Analytics
+can't be filtered the same way.
+
 ## New days come in by themselves
 
 From the first import on, OpenOptimize looks for new days every six hours. Google

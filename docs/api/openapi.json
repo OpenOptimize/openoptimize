@@ -187,6 +187,156 @@
         "title": "AiCheckOut",
         "type": "object"
       },
+      "AiIn": {
+        "properties": {
+          "check": {
+            "default": "not_failed",
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "enum": [
+              "not_failed",
+              "verified",
+              "failed",
+              "all"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "crawler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One crawler, by the id `known` gives it.",
+            "title": "Crawler"
+          },
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when left out, but for `address`.",
+            "title": "Descending"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "title": "End"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "ai-answers",
+                  "ai-training"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One kind of AI crawler. Both when left out.",
+            "title": "Kind"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "title": "Q",
+            "type": "string"
+          },
+          "sort": {
+            "default": "reads",
+            "enum": [
+              "reads",
+              "visits",
+              "last",
+              "address"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "enum": [
+                  "read",
+                  "asked",
+                  "never"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`read` is a page an AI crawler was given, `asked` one that was asked for and never given, `never` one none asked for.",
+            "title": "Step"
+          },
+          "visited": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yes",
+                  "no",
+                  "unsure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
+            "title": "Visited"
+          }
+        },
+        "title": "AiIn",
+        "type": "object"
+      },
       "AiParts": {
         "properties": {
           "coverage": {
@@ -1465,6 +1615,102 @@
           }
         },
         "title": "Asked",
+        "type": "object"
+      },
+      "AskedIn": {
+        "properties": {
+          "check": {
+            "default": "not_failed",
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "enum": [
+              "not_failed",
+              "verified",
+              "failed",
+              "all"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "compare": {
+            "anyOf": [
+              {
+                "pattern": "^(previous|last_year|\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+            "title": "Compare"
+          },
+          "crawler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One crawler, by the id `known` gives it.",
+            "title": "Crawler"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "title": "End"
+          },
+          "files": {
+            "default": false,
+            "description": "Pictures, scripts and the like too, and not only pages.",
+            "title": "Files",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "search",
+                  "ai",
+                  "ai-answers",
+                  "ai-training",
+                  "seo",
+                  "preview",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "title": "Kind"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "AskedIn",
         "type": "object"
       },
       "AttemptOut": {
@@ -2753,6 +2999,24 @@
         "title": "ChangesOut",
         "type": "object"
       },
+      "ClosestPageOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "title"
+        ],
+        "title": "ClosestPageOut",
+        "type": "object"
+      },
       "ComparedOut": {
         "properties": {
           "change": {
@@ -3178,6 +3442,853 @@
           "unknown"
         ],
         "title": "CountsOut",
+        "type": "object"
+      },
+      "CrawledAddressRow": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "crawler_count": {
+            "title": "Crawler Count",
+            "type": "integer"
+          },
+          "crawlers": {
+            "description": "Those that asked most.",
+            "items": {
+              "$ref": "#/components/schemas/CrawlerName"
+            },
+            "title": "Crawlers",
+            "type": "array"
+          },
+          "in_sitemap": {
+            "title": "In Sitemap",
+            "type": "boolean"
+          },
+          "last": {
+            "description": "The last request, or with `status`, the last one answered so.",
+            "format": "date-time",
+            "title": "Last",
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "status": {
+            "description": "The answer to that request.",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Empty when it isn't a page in the site's sitemaps.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "in_sitemap",
+          "requests",
+          "previous",
+          "crawlers",
+          "crawler_count",
+          "last",
+          "status"
+        ],
+        "title": "CrawledAddressRow",
+        "type": "object"
+      },
+      "CrawledPageIn": {
+        "properties": {
+          "address": {
+            "default": "",
+            "description": "The page's address, with or without https://. Needed.",
+            "maxLength": 4000,
+            "title": "Address",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "CrawledPageIn",
+        "type": "object"
+      },
+      "CrawledPageOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing is compared. `notes` says why."
+          },
+          "crawlers": {
+            "items": {
+              "$ref": "#/components/schemas/PageCrawlerRow"
+            },
+            "title": "Crawlers",
+            "type": "array"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Requests by someone else using a crawler's name, counted apart.",
+            "title": "Failed"
+          },
+          "last_ever": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last request, in these dates or not. Null when this log has none, or only by someone else using a crawler's name.",
+            "title": "Last Ever"
+          },
+          "latest": {
+            "description": "The newest single requests, while they are kept.",
+            "items": {
+              "$ref": "#/components/schemas/CrawlerRequestRow"
+            },
+            "title": "Latest",
+            "type": "array"
+          },
+          "missing": {
+            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "over_time": {
+            "items": {
+              "$ref": "#/components/schemas/CrawlerPointOut"
+            },
+            "title": "Over Time",
+            "type": "array"
+          },
+          "requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing came in on these dates.",
+            "title": "Requests"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "missing",
+          "notes",
+          "address",
+          "requests",
+          "failed",
+          "last_ever",
+          "over_time",
+          "crawlers",
+          "latest"
+        ],
+        "title": "CrawledPageOut",
+        "type": "object"
+      },
+      "CrawledPagesIn": {
+        "properties": {
+          "check": {
+            "default": "not_failed",
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "enum": [
+              "not_failed",
+              "verified",
+              "failed",
+              "all"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "compare": {
+            "anyOf": [
+              {
+                "pattern": "^(previous|last_year|\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+            "title": "Compare"
+          },
+          "crawler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One crawler, by the id `known` gives it.",
+            "title": "Crawler"
+          },
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when left out, but for `address`.",
+            "title": "Descending"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "title": "End"
+          },
+          "files": {
+            "default": false,
+            "description": "Pictures, scripts and the like too, and not only pages.",
+            "title": "Files",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "search",
+                  "ai",
+                  "ai-answers",
+                  "ai-training",
+                  "seo",
+                  "preview",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "title": "Kind"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "title": "Q",
+            "type": "string"
+          },
+          "sort": {
+            "default": "requests",
+            "enum": [
+              "requests",
+              "last",
+              "crawlers",
+              "address"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          },
+          "status": {
+            "default": "",
+            "description": "A status code, its first digit for all that start with it, or `errors` for 400 and up.",
+            "pattern": "^([1-5]|[1-9]\\d\\d|errors)?$",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "CrawledPagesIn",
+        "type": "object"
+      },
+      "CrawledPagesOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing is compared. `notes` says why."
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CrawledAddressRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "missing",
+          "notes",
+          "total_rows",
+          "rows"
+        ],
+        "title": "CrawledPagesOut",
+        "type": "object"
+      },
+      "CrawlerChecksOut": {
+        "properties": {
+          "failed": {
+            "description": "Shown to be someone else using its name.",
+            "title": "Failed",
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "Its maker gives no way to check, or none that worked.",
+            "title": "Unknown",
+            "type": "integer"
+          },
+          "verified": {
+            "description": "Shown to be the crawler, by its maker's own way of checking.",
+            "title": "Verified",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verified",
+          "failed",
+          "unknown"
+        ],
+        "title": "CrawlerChecksOut",
+        "type": "object"
+      },
+      "CrawlerName": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "title": "CrawlerName",
+        "type": "object"
+      },
+      "CrawlerPointOut": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "part": {
+            "description": "Whether some of its days have nothing.",
+            "title": "Part",
+            "type": "boolean"
+          },
+          "requests": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By kind. Null when nothing came in.",
+            "title": "Requests"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "requests",
+          "part"
+        ],
+        "title": "CrawlerPointOut",
+        "type": "object"
+      },
+      "CrawlerRequestRow": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "check": {
+            "enum": [
+              "verified",
+              "failed",
+              "unknown"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "crawler": {
+            "title": "Crawler",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "crawler",
+          "check",
+          "status"
+        ],
+        "title": "CrawlerRequestRow",
+        "type": "object"
+      },
+      "CrawlerRow": {
+        "properties": {
+          "about": {
+            "description": "Where its maker describes it.",
+            "title": "About",
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CrawlerChecksOut",
+            "description": "Of the requests in its name, whatever `check` is. Files count only with `files`."
+          },
+          "errors": {
+            "description": "Those answered with 400 or over.",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "maker": {
+            "title": "Maker",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "maker",
+          "about",
+          "requests",
+          "previous",
+          "errors",
+          "pages",
+          "last",
+          "checks"
+        ],
+        "title": "CrawlerRow",
+        "type": "object"
+      },
+      "CrawlerStatusRow": {
+        "properties": {
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "requests",
+          "previous",
+          "pages"
+        ],
+        "title": "CrawlerStatusRow",
+        "type": "object"
+      },
+      "CrawlerSummaryOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing is compared. `notes` says why."
+          },
+          "crawlers": {
+            "items": {
+              "$ref": "#/components/schemas/CrawlerRow"
+            },
+            "title": "Crawlers",
+            "type": "array"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "known": {
+            "description": "Every crawler that ever came, to choose from.",
+            "items": {
+              "$ref": "#/components/schemas/CrawlerName"
+            },
+            "title": "Known",
+            "type": "array"
+          },
+          "missing": {
+            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "over_time": {
+            "description": "Each day, or each week when there are over 92 days.",
+            "items": {
+              "$ref": "#/components/schemas/CrawlerPointOut"
+            },
+            "title": "Over Time",
+            "type": "array"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "requests": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By kind. Null when nothing came in on these dates.",
+            "title": "Requests"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/CrawlerStatusRow"
+            },
+            "title": "Statuses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "missing",
+          "notes",
+          "requests",
+          "previous",
+          "over_time",
+          "crawlers",
+          "statuses",
+          "known"
+        ],
+        "title": "CrawlerSummaryOut",
+        "type": "object"
+      },
+      "CrawlersOut": {
+        "properties": {
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrawlerSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day there is anything for.",
+            "title": "First"
+          },
+          "newest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last, which can be today.",
+            "title": "Newest"
+          },
+          "state": {
+            "description": "`none` when the site's requests aren't sent here, `waiting` until one from a crawler comes, or `ready`. The rest is empty until then.",
+            "enum": [
+              "none",
+              "waiting",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "CrawlersOut",
         "type": "object"
       },
       "DataOut": {
@@ -5065,6 +6176,18 @@
         "title": "IssueRow",
         "type": "object"
       },
+      "Kind": {
+        "enum": [
+          "search",
+          "ai-answers",
+          "ai-training",
+          "seo",
+          "preview",
+          "other"
+        ],
+        "title": "Kind",
+        "type": "string"
+      },
       "KindsOut": {
         "properties": {
           "answers": {
@@ -5765,6 +6888,103 @@
         "title": "MetaOut",
         "type": "object"
       },
+      "MissedIn": {
+        "properties": {
+          "check": {
+            "default": "not_failed",
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "enum": [
+              "not_failed",
+              "verified",
+              "failed",
+              "all"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "crawler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One crawler, by the id `known` gives it.",
+            "title": "Crawler"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "title": "End"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "search",
+                  "ai",
+                  "ai-answers",
+                  "ai-training",
+                  "seo",
+                  "preview",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "title": "Kind"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "description": "Words the address or title has to have, each of them.",
+            "title": "Q",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "MissedIn",
+        "type": "object"
+      },
       "MoreKeywordsIn": {
         "properties": {
           "added": {
@@ -6238,6 +7458,138 @@
         "title": "NeedRow",
         "type": "object"
       },
+      "NotFoundAddressRow": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "closest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClosestPageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The site's page whose address shares the most words. Null when none is close."
+          },
+          "crawler_count": {
+            "title": "Crawler Count",
+            "type": "integer"
+          },
+          "crawlers": {
+            "description": "Those that asked most.",
+            "items": {
+              "$ref": "#/components/schemas/CrawlerName"
+            },
+            "title": "Crawlers",
+            "type": "array"
+          },
+          "last": {
+            "description": "The last one answered with 404 or 410.",
+            "format": "date-time",
+            "title": "Last",
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "requests",
+          "previous",
+          "crawlers",
+          "crawler_count",
+          "last",
+          "status",
+          "closest"
+        ],
+        "title": "NotFoundAddressRow",
+        "type": "object"
+      },
+      "NotFoundAddressesOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing is compared. `notes` says why."
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/NotFoundAddressRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "missing",
+          "notes",
+          "total_rows",
+          "rows"
+        ],
+        "title": "NotFoundAddressesOut",
+        "type": "object"
+      },
       "NumbersOut": {
         "properties": {
           "clicks": {
@@ -6585,6 +7937,45 @@
         "title": "PageChangesOut",
         "type": "object"
       },
+      "PageCrawlerRow": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "last": {
+            "format": "date-time",
+            "title": "Last",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "status": {
+            "description": "The answer to its last request.",
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "requests",
+          "last",
+          "status"
+        ],
+        "title": "PageCrawlerRow",
+        "type": "object"
+      },
       "PageLinksOut": {
         "properties": {
           "into": {
@@ -6626,6 +8017,38 @@
         "title": "PageLinksOut",
         "type": "object"
       },
+      "PageNotVisitedRow": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When one last asked for it, outside these dates.",
+            "title": "Last"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "last"
+        ],
+        "title": "PageNotVisitedRow",
+        "type": "object"
+      },
       "PageOut": {
         "properties": {
           "address": {
@@ -6643,6 +8066,114 @@
           "title"
         ],
         "title": "PageOut",
+        "type": "object"
+      },
+      "PageReadByAiRow": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "asks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Times one asked. Null without a log.",
+            "title": "Asks"
+          },
+          "crawler_count": {
+            "title": "Crawler Count",
+            "type": "integer"
+          },
+          "crawlers": {
+            "description": "Those that asked most.",
+            "items": {
+              "$ref": "#/components/schemas/CrawlerName"
+            },
+            "title": "Crawlers",
+            "type": "array"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "reads": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Times an AI crawler was given it. Null without a log.",
+            "title": "Reads"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "description": "`unknown` when no log came in on these dates.",
+            "enum": [
+              "read",
+              "asked",
+              "never",
+              "unknown"
+            ],
+            "title": "Step",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "visits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visits from AI tools, as Google Analytics has them. Null when they aren't known, or when none were found and `visits_state` is `partial`.",
+            "title": "Visits"
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "step",
+          "reads",
+          "asks",
+          "crawlers",
+          "crawler_count",
+          "last",
+          "status",
+          "visits"
+        ],
+        "title": "PageReadByAiRow",
         "type": "object"
       },
       "PagesIn": {
@@ -6677,6 +8208,187 @@
           "urls"
         ],
         "title": "PagesIn",
+        "type": "object"
+      },
+      "PagesNotVisitedOut": {
+        "properties": {
+          "all_pages": {
+            "description": "How many pages the site's sitemaps have.",
+            "title": "All Pages",
+            "type": "integer"
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing is compared. `notes` says why."
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PageNotVisitedRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "missing",
+          "notes",
+          "total_rows",
+          "all_pages",
+          "rows"
+        ],
+        "title": "PagesNotVisitedOut",
+        "type": "object"
+      },
+      "PagesReadByAiOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing is compared. `notes` says why."
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PageReadByAiRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PagesReadByAiSteps"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every page of the site by step, whatever is searched for. Null when nothing came in."
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "visits_state": {
+            "description": "`none` without Google Analytics, `absent` when it has nothing for these dates, `partial` when some of its figures are missing, not fully counted yet or left out by Google, or `whole`.",
+            "enum": [
+              "none",
+              "absent",
+              "partial",
+              "whole"
+            ],
+            "title": "Visits State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "missing",
+          "notes",
+          "steps",
+          "visits_state",
+          "total_rows",
+          "rows"
+        ],
+        "title": "PagesReadByAiOut",
+        "type": "object"
+      },
+      "PagesReadByAiSteps": {
+        "properties": {
+          "asked": {
+            "title": "Asked",
+            "type": "integer"
+          },
+          "never": {
+            "title": "Never",
+            "type": "integer"
+          },
+          "read": {
+            "title": "Read",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "read",
+          "asked",
+          "never"
+        ],
+        "title": "PagesReadByAiSteps",
         "type": "object"
       },
       "PartRow": {
@@ -9373,6 +11085,11 @@
       },
       "SiteRow": {
         "properties": {
+          "crawlers": {
+            "description": "Whether anything from a crawler has come in, to ask about.",
+            "title": "Crawlers",
+            "type": "boolean"
+          },
           "home": {
             "description": "The address of its home page.",
             "title": "Home",
@@ -9402,7 +11119,8 @@
           "name",
           "home",
           "is_default",
-          "search_console"
+          "search_console",
+          "crawlers"
         ],
         "title": "SiteRow",
         "type": "object"
@@ -9752,6 +11470,145 @@
           "image"
         ],
         "title": "SocialOut",
+        "type": "object"
+      },
+      "SortedIn": {
+        "properties": {
+          "check": {
+            "default": "not_failed",
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "enum": [
+              "not_failed",
+              "verified",
+              "failed",
+              "all"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "compare": {
+            "anyOf": [
+              {
+                "pattern": "^(previous|last_year|\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+            "title": "Compare"
+          },
+          "crawler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One crawler, by the id `known` gives it.",
+            "title": "Crawler"
+          },
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when left out, but for `address`.",
+            "title": "Descending"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "title": "End"
+          },
+          "files": {
+            "default": false,
+            "description": "Pictures, scripts and the like too, and not only pages.",
+            "title": "Files",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "search",
+                  "ai",
+                  "ai-answers",
+                  "ai-training",
+                  "seo",
+                  "preview",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "title": "Kind"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "title": "Q",
+            "type": "string"
+          },
+          "sort": {
+            "default": "requests",
+            "enum": [
+              "requests",
+              "last",
+              "crawlers",
+              "address"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "SortedIn",
         "type": "object"
       },
       "Source": {
@@ -11122,7 +12979,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search Console figures of your sites, read what changed on them, and see which of their pages are indexed and how fast people find them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
+    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search Console figures of your sites, read what changed on them, and see which of their pages are indexed, how fast people find them and which crawlers read them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },
@@ -13283,6 +15140,1172 @@
           }
         ],
         "summary": "List what changed on a site"
+      }
+    },
+    "/api/v1/sites/{site_id}/crawlers": {
+      "get": {
+        "description": "Search engines, AI tools and others: how often each asked for something, whether it was really\nthem, and the answers they were given. It comes from the site's own server log.",
+        "operationId": "publicapi_crawlerdata_get_crawlers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Yesterday when left out: today isn't over, so it is never included.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "One crawler, by the id `known` gives it.",
+            "in": "query",
+            "name": "crawler",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One crawler, by the id `known` gives it.",
+              "title": "Crawler"
+            }
+          },
+          {
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "not_failed",
+              "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+              "enum": [
+                "not_failed",
+                "verified",
+                "failed",
+                "all"
+              ],
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "search",
+                    "ai",
+                    "ai-answers",
+                    "ai-training",
+                    "seo",
+                    "preview",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One kind of crawler. `ai` is both AI kinds.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(previous|last_year|\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Pictures, scripts and the like too, and not only pages.",
+            "in": "query",
+            "name": "files",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Pictures, scripts and the like too, and not only pages.",
+              "title": "Files",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlersOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "See which crawlers read a site"
+      }
+    },
+    "/api/v1/sites/{site_id}/crawlers/ai": {
+      "get": {
+        "description": "Whether an AI crawler was given each page in the site's sitemaps, was turned away, or never asked.",
+        "operationId": "publicapi_crawlerdata_list_ai",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Yesterday when left out: today isn't over, so it is never included.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "One crawler, by the id `known` gives it.",
+            "in": "query",
+            "name": "crawler",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One crawler, by the id `known` gives it.",
+              "title": "Crawler"
+            }
+          },
+          {
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "not_failed",
+              "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+              "enum": [
+                "not_failed",
+                "verified",
+                "failed",
+                "all"
+              ],
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Words the address has to have, each of them. For `ai`, or the title.",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "True when left out, but for `address`.",
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "True when left out, but for `address`.",
+              "title": "Descending"
+            }
+          },
+          {
+            "description": "One kind of AI crawler. Both when left out.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ai",
+                    "ai-answers",
+                    "ai-training"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One kind of AI crawler. Both when left out.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "`read` is a page an AI crawler was given, `asked` one that was asked for and never given, `never` one none asked for.",
+            "in": "query",
+            "name": "step",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "read",
+                    "asked",
+                    "never"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`read` is a page an AI crawler was given, `asked` one that was asked for and never given, `never` one none asked for.",
+              "title": "Step"
+            }
+          },
+          {
+            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
+            "in": "query",
+            "name": "visited",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unsure"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
+              "title": "Visited"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "reads",
+              "enum": [
+                "reads",
+                "visits",
+                "last",
+                "address"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagesReadByAiOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "See how far each page of a site gets with AI tools"
+      }
+    },
+    "/api/v1/sites/{site_id}/crawlers/not-found": {
+      "get": {
+        "description": "Only ever answered with 404 or 410, and not pages in the site's sitemaps. Each has the closest page\nthe site has, by the words of the two addresses.",
+        "operationId": "publicapi_crawlerdata_list_not_found",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Yesterday when left out: today isn't over, so it is never included.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "One crawler, by the id `known` gives it.",
+            "in": "query",
+            "name": "crawler",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One crawler, by the id `known` gives it.",
+              "title": "Crawler"
+            }
+          },
+          {
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "not_failed",
+              "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+              "enum": [
+                "not_failed",
+                "verified",
+                "failed",
+                "all"
+              ],
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "search",
+                    "ai",
+                    "ai-answers",
+                    "ai-training",
+                    "seo",
+                    "preview",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One kind of crawler. `ai` is both AI kinds.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(previous|last_year|\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Pictures, scripts and the like too, and not only pages.",
+            "in": "query",
+            "name": "files",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Pictures, scripts and the like too, and not only pages.",
+              "title": "Files",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Words the address has to have, each of them. For `ai`, or the title.",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "True when left out, but for `address`.",
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "True when left out, but for `address`.",
+              "title": "Descending"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "requests",
+              "enum": [
+                "requests",
+                "last",
+                "crawlers",
+                "address"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundAddressesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the addresses crawlers asked for that were never there"
+      }
+    },
+    "/api/v1/sites/{site_id}/crawlers/not-visited": {
+      "get": {
+        "description": "Of those in its sitemaps, in these dates.",
+        "operationId": "publicapi_crawlerdata_list_missed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Yesterday when left out: today isn't over, so it is never included.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "One crawler, by the id `known` gives it.",
+            "in": "query",
+            "name": "crawler",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One crawler, by the id `known` gives it.",
+              "title": "Crawler"
+            }
+          },
+          {
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "not_failed",
+              "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+              "enum": [
+                "not_failed",
+                "verified",
+                "failed",
+                "all"
+              ],
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "search",
+                    "ai",
+                    "ai-answers",
+                    "ai-training",
+                    "seo",
+                    "preview",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One kind of crawler. `ai` is both AI kinds.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Words the address or title has to have, each of them.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Words the address or title has to have, each of them.",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagesNotVisitedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the pages of a site no crawler asked for"
+      }
+    },
+    "/api/v1/sites/{site_id}/crawlers/page": {
+      "get": {
+        "description": "By every address the page is known by.",
+        "operationId": "publicapi_crawlerdata_get_page",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Yesterday when left out: today isn't over, so it is never included.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "The page's address, with or without https://. Needed.",
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The page's address, with or without https://. Needed.",
+              "maxLength": 4000,
+              "title": "Address",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawledPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "See which crawlers asked for one page"
+      }
+    },
+    "/api/v1/sites/{site_id}/crawlers/pages": {
+      "get": {
+        "description": "With who asked, when one last did and the answer it was given.",
+        "operationId": "publicapi_crawlerdata_list_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Yesterday when left out: today isn't over, so it is never included.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Yesterday when left out: today isn't over, so it is never included.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "One crawler, by the id `known` gives it.",
+            "in": "query",
+            "name": "crawler",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One crawler, by the id `known` gives it.",
+              "title": "Crawler"
+            }
+          },
+          {
+            "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "not_failed",
+              "description": "Anyone can use a crawler's name. `not_failed` leaves out those shown to be someone else, `verified` is only those shown to be real, `failed` only those that aren't.",
+              "enum": [
+                "not_failed",
+                "verified",
+                "failed",
+                "all"
+              ],
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One kind of crawler. `ai` is both AI kinds.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "search",
+                    "ai",
+                    "ai-answers",
+                    "ai-training",
+                    "seo",
+                    "preview",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One kind of crawler. `ai` is both AI kinds.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(previous|last_year|\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier, or two days of your own as `2026-11-01_2026-11-28`.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Pictures, scripts and the like too, and not only pages.",
+            "in": "query",
+            "name": "files",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Pictures, scripts and the like too, and not only pages.",
+              "title": "Files",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Words the address has to have, each of them. For `ai`, or the title.",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "True when left out, but for `address`.",
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "True when left out, but for `address`.",
+              "title": "Descending"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "requests",
+              "enum": [
+                "requests",
+                "last",
+                "crawlers",
+                "address"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A status code, its first digit for all that start with it, or `errors` for 400 and up.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "A status code, its first digit for all that start with it, or `errors` for 400 and up.",
+              "pattern": "^([1-5]|[1-9]\\d\\d|errors)?$",
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawledPagesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the pages crawlers asked a site for"
       }
     },
     "/api/v1/sites/{site_id}/groups": {

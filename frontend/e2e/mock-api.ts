@@ -10,6 +10,7 @@ import type { AboutProperty, AiCheck, AiPage, AlertCheck, AlertDetail, AlertPlac
 import type { ChartPoint, Linkers, PageLinks, ReportAnswer, ReportDays, ReportList, ReportStack, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { AcrossSites, AllSites, Attention, GroupOfSites, MoveReport, OverviewLayout, SiteChoice, SiteMove } from '../src/lib/types.ts'
+import type { AiReads, Crawled, CrawledAddresses, CrawlerLog, LogFile, MissedPages, OneCrawled, PageVisits, UnknownAddresses, VisitList, VisitScreen, VisitTable, VisitsBeside } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 import type { Joined, Move, MoveList, PageChangeDetail, PageChangeList, Rereading, SearchUpdates, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult } from '../src/lib/types.ts'
 
@@ -411,6 +412,17 @@ export class MockApi {
   googleAfter: GoogleAfter = { stays: false, properties: [] }
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
+  // Until a test gives figures, nothing sends a site's crawlers.
+  crawled: Crawled | null = null
+  crawledPages: CrawledAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
+  missedPages: MissedPages = { rows: [], total: 0, all: 0, page: 1, page_size: 50 }
+  oneCrawled: OneCrawled = { address: '', row: null, search: null, cost: 0, cost_paid: 0, history: null }
+  aiReads: AiReads = { rows: [], total: 0, steps: { read: 0, asked: 0, never: 0 }, visits: { state: 'none', complete: false, missing: 0, unfinished: 0, sampled: 0, held_back: 0, rolled_up: 0, sessions: 0, pages: 0 }, page: 1, page_size: 50 }
+  unknownAddresses: UnknownAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
+  crawledAsked: Record<'top' | 'pages' | 'missed' | 'ai' | 'unknown' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], ai: [], unknown: [], one: [] }
+  crawlerLog: CrawlerLog = { on: false, path: '', address: '', public: true, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
+  nextLogFile: LogFile | null = null
+  logFilesSent: { name: string; body: string }[] = []
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
   sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null, search: null }
   sitePage: SitePageDetail = { points: [], searches: [] }
@@ -511,6 +523,14 @@ export class MockApi {
   performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
   queryDetail: QueryDetail | null = null
   performanceAsked: Record<string, string>[] = []
+  visits: VisitScreen | null = null
+  visitTables: Partial<Record<VisitList, VisitTable>> = {}
+  pageVisits: PageVisits | null = null
+  visitsAsked: Record<string, string>[] = []
+  /** Google Analytics beside a Search Console chart or page (decision 0144). */
+  visitsBeside: VisitsBeside | null = null
+  besideAsked: Record<string, string>[] = []
+  visitTablesAsked: Record<string, string>[] = []
   tablesAsked: Record<string, string>[] = []
   scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
@@ -1001,6 +1021,29 @@ export class MockApi {
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
       return json({ connected: this.google.accounts.length > 0, joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
+    const crawling = /^\/sites\/[^/]+\/crawlers(\/\w+)?$/.exec(path)
+    if (method === 'GET' && crawling) {
+      const list = (crawling[1]?.slice(1).replace('address', 'one') ?? 'top') as keyof MockApi['crawledAsked']
+      this.crawledAsked[list].push(Object.fromEntries(url.searchParams))
+      if (list === 'pages') return json(this.crawledPages)
+      if (list === 'missed') return json(this.missedPages)
+      if (list === 'ai') return json(this.aiReads)
+      if (list === 'unknown') return json(this.unknownAddresses)
+      if (list === 'one') return json(this.oneCrawled)
+      return json(this.crawled ?? ({ state: 'none', dates: null, chart: null, crawlers: [], statuses: [], known: [], suspect: false, elsewhere: 0, lost: 0, counting: false, kept_at: null } satisfies Crawled))
+    }
+    const logged = /^\/sites\/[^/]+\/crawler-log(\/\w+)?$/.exec(path)
+    if (logged) {
+      const log = this.crawlerLog
+      if (method === 'PUT' && this.nextLogFile) {
+        this.logFilesSent.push({ name: url.searchParams.get('name') ?? '', body: request.postData() ?? '' })
+        log.uploads.unshift(this.nextLogFile)
+        return json(this.nextLogFile, 201)
+      }
+      if (method === 'DELETE') Object.assign(log, { on: false, path: '', secret: '' })
+      if (method === 'POST') Object.assign(log, { on: true, path: '/api/crawler-logs/log1', address: 'https://seo.example.com/api/crawler-logs/log1', secret: `made-up-secret-${logged[1] ? 2 : 1}` })
+      return json(log)
+    }
     const filters = /^\/sites\/[^/]+\/(saved|kept)-filters(?:\/([^/]+))?$/.exec(path)
     if (filters) {
       const [, kind, id] = filters
@@ -1081,6 +1124,25 @@ export class MockApi {
       const type = (asked.type ?? 'web') as Performance['type']
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    const visits = method === 'GET' ? /^\/sites\/[^/]+\/visits(\/table|\/page|\/beside)?$/.exec(path) : null
+    if (visits) {
+      const asked = Object.fromEntries(url.searchParams)
+      if (visits[1] === '/page') return json(this.pageVisits)
+      if (visits[1] === '/beside') {
+        this.besideAsked.push(asked)
+        return json(this.visitsBeside ?? { connected: false })
+      }
+      if (visits[1] === '/table') {
+        this.visitTablesAsked.push(asked)
+        return json(this.visitTables[asked.by as VisitList])
+      }
+      this.visitsAsked.push(asked)
+      if (this.visits) return json({ ...this.visits, ...(asked.cut && { lists: asked.cut === 'ai' && !asked.value ? ['ai', 'pages', 'dates'] : ['pages', 'dates'] }), ...(asked.cut === 'event' && { measures: ['key_events'] }) } satisfies VisitScreen)
+      return json({
+        search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', spans: {}, first: null, last: null, empty: [], period: null, before: null, missing: null, partial: false },
+        lists: [], measures: [], currency: '', revenue_unknown: '', left_out: null, chart: null,
+      } satisfies VisitScreen)
     }
     if (/^\/sites\/[^/]+\/web-vitals/.test(path) && this.vitals) {
       const { standing, list, page } = this.vitals

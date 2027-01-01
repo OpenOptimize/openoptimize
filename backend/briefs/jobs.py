@@ -77,6 +77,9 @@ LONG_KINDS = (
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.
 SCORE_KINDS = ("score_pages",)
+# Counting what crawlers asked for, a few times a minute for a site that sends it. A thread of its
+# own, so it waits for nothing and nothing waits for it (docs/decisions/0185).
+CRAWLER_KINDS = ("count_crawler_requests", "remove_crawler_log")
 # Asking Google about each of a site's pages takes a second or two a page, thousands a day.
 INSPECT_KINDS = ("check_google_index", "check_google_index_now", "read_google_sitemaps")
 # Core Web Vitals wait most of the time, as Google allows so many requests a minute. A site with

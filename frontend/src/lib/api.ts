@@ -155,8 +155,27 @@ async function upload<T>(path: string, file: File): Promise<T> {
   return data as T
 }
 
+/** Send a file as the body itself, for one that is read as it arrives. */
+async function sendFile<T>(path: string, file: File): Promise<T> {
+  if (moved) throw new ApiError(412, MOVED_HERE)
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', ...writeHeaders() }, credentials: 'same-origin', body: file })
+  } catch {
+    throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
+  }
+  const data: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    movedOn(response.status)
+    const detail = (data as { detail?: unknown } | null)?.detail
+    throw new ApiError(response.status, typeof detail === 'string' ? detail : 'That file couldn’t be sent. Try again.')
+  }
+  return data as T
+}
+
 export const api = {
   upload,
+  sendFile,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   /** A post that throws OverBudget instead of asking, for a caller that times its requests. */

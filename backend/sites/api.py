@@ -39,6 +39,7 @@ from briefs.models import Brief
 from changes import notes as change_notes
 from changes import pagelog as page_changes
 from changes import seotests_gone as seo_tests
+from crawlers import logs as crawler_logs
 from engine.serp import LOCATIONS
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import properties as search_console
@@ -601,6 +602,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
         web_vitals.leave(workspace, site.id)
         search_console.leave(workspace, site)
         page_changes.remove_for_site(workspace, site.id)
+        crawler_logs.leave(workspace, site)
         analytics.leave(workspace, site)
         bing_linking.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)

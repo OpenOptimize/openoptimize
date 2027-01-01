@@ -135,7 +135,7 @@ test('a filter offers the groups there are, and every priority at once', async (
   await expect(second.getByLabel('Filter by').getByRole('option', { name: 'Brief tag' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('list', { name: 'Filters in use' }).getByRole('listitem')).toHaveText(['Page group: Any priority', 'Keyword group: Cleaning'])
-  await expect.poll(() => JSON.parse(api.performanceAsked.at(-1)!.filters!)).toHaveLength(2)
+  await expect.poll(() => JSON.parse(api.performanceAsked.at(-1)!.filters ?? '[]')).toHaveLength(2)
 })
 
 for (const width of [390, 1440]) {

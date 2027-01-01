@@ -276,6 +276,84 @@ export type Publication = {
 
 /** Filters for a list. One with several values is sent once for each. */
 type Asked = Record<string, string | number | string[] | undefined>
+
+export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean; crawlers?: boolean }
+
+/** What every answer about crawlers starts with. */
+export type Dated = {
+  start: string
+  end: string
+  compared_with: { start: string; end: string } | null
+  missing: string[]
+  notes: string[]
+}
+
+type CrawlerName = { id: string; name: string; kind: string }
+type ByKind = Record<string, number> | null
+type CrawlerPoint = { start: string; end: string; requests: ByKind; part: boolean }
+
+export type Crawlers = {
+  state: 'none' | 'waiting' | 'ready'
+  first: string | null
+  newest: string | null
+  figures:
+    | (Dated & {
+        requests: ByKind
+        previous: ByKind
+        over_time: CrawlerPoint[]
+        crawlers: (CrawlerName & {
+          maker: string
+          about: string
+          requests: number
+          previous: number | null
+          errors: number
+          pages: number
+          last: string | null
+          checks: { verified: number; failed: number; unknown: number }
+        })[]
+        statuses: { status: number; requests: number; previous: number | null; pages: number }[]
+        known: CrawlerName[]
+      })
+    | null
+}
+
+export type CrawlerList = 'pages' | 'ai' | 'not-visited' | 'not-found'
+
+/** A row of any of the lists. Each has only some of these. */
+export type CrawledRow = {
+  address: string
+  title?: string
+  in_sitemap?: boolean
+  requests?: number
+  previous?: number | null
+  step?: 'read' | 'asked' | 'never' | 'unknown'
+  reads?: number | null
+  asks?: number | null
+  crawlers?: CrawlerName[]
+  crawler_count?: number
+  last: string | null
+  status?: number | null
+  visits?: number | null
+  closest?: { address: string; title: string } | null
+}
+
+export type CrawlerRows = Dated & {
+  total_rows: number
+  rows: CrawledRow[]
+  all_pages?: number
+  steps?: { read: number; asked: number; never: number } | null
+  visits_state?: 'none' | 'absent' | 'partial' | 'whole'
+}
+
+export type CrawledPage = Dated & {
+  address: string
+  requests: number | null
+  failed: number | null
+  last_ever: string | null
+  over_time: CrawlerPoint[]
+  crawlers: (CrawlerName & { requests: number; last: string; status: number })[]
+  latest: { at: string; crawler: string; check: 'verified' | 'failed' | 'unknown'; status: number }[]
+}
 export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
 export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
 export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
@@ -310,7 +388,6 @@ export type AlertDetail = AlertSummary & {
 }
 export type AlertQuestion = { site?: string; status?: AlertSummary['status']; severity?: AlertSummary['severity']; check?: string; limit?: number; offset?: number }
 
-export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
 
 /** Sites side by side (decision 0227). `notes` says what the figures leave out, in words. */
 export type SiteRef = { id: string; name: string }
@@ -747,6 +824,11 @@ function detailOf(body: unknown): string {
     .join('; ')
 }
 
+function searchOf(asked: Record<string, unknown>): string {
+  const given = Object.entries(asked).filter(([, value]) => value !== undefined)
+  return given.length ? `?${new URLSearchParams(given.map(([key, value]) => [key, String(value)]))}` : ''
+}
+
 export class OpenOptimizeApi {
   readonly #baseUrl: string
   readonly #token: string
@@ -904,6 +986,18 @@ export class OpenOptimizeApi {
     const query = new URLSearchParams()
     for (const [name, value] of Object.entries(asked)) for (const one of Array.isArray(value) ? value : [value]) if (one !== undefined) query.append(name, String(one))
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/${what}${query.size ? `?${query}` : ''}`)
+  }
+
+  crawlers(siteId: string, asked: Record<string, unknown>): Promise<Crawlers> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers${searchOf(asked)}`)
+  }
+
+  crawledPages(siteId: string, list: CrawlerList, asked: Record<string, unknown>): Promise<CrawlerRows> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers/${list}${searchOf(asked)}`)
+  }
+
+  crawledPage(siteId: string, asked: Record<string, unknown>): Promise<CrawledPage> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers/page${searchOf(asked)}`)
   }
 
   linksReport(siteId: string, show?: string, page?: number): Promise<LinksReport> {

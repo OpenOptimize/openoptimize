@@ -64,6 +64,16 @@ from briefs.models import (
 )
 from briefs.uploads import _EXTENSIONS, link_key
 from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     AppearanceDay,
@@ -236,6 +246,12 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SiteMove: "site-moves.json",
     GroupOfSites: "site-groups.json",
     GroupedSite: "grouped-sites.json",
+    CrawlerLog: "crawler-logs.json",
+    LogDay: "crawler-log-days.json",
+    CrawledAddress: "crawled-addresses.json",
+    CrawlerRequest: "crawler-requests.json",
+    CrawlerDay: "crawler-days.json",
+    CrawlerPageDay: "crawler-page-days.json",
     LinkCheck: "link-checks.json",
     Note: "notes.json",
     NotePage: "note-pages.json",
@@ -272,6 +288,8 @@ LEFT_OUT: dict[type[models.Model], str] = {
     WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
     ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
+    LogBatch: "Crawler requests on their way to being counted, for a minute or so.",
+    LogUpload: "How reading a log file went. What was in it is in the crawler files.",
     SiteShare: "How the day's checks of a property are shared out. It is worked out again each time.",
     SitemapCheck: "When Search Console was last asked for a site's sitemaps. It is asked again each day.",
     VitalsCheck: "How the last round of Core Web Vitals went. It goes round again each day.",
@@ -864,6 +882,24 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.iterator(chunk_size=2000):
                 # Which grant Google said it to is no use anywhere else.
                 listed.add(_row(row, ("grant", "blind")), _named(model, *fixed))
+            listed.close()
+
+        # What crawlers asked the workspace's sites for (decision 0185), without any secret.
+        for model, ties in (
+            (CrawlerLog, ()),
+            (LogDay, ("log",)),
+            (CrawledAddress, ("log",)),
+            (CrawlerRequest, ("log", "address")),
+            (CrawlerDay, ("log",)),
+            (CrawlerPageDay, ("log", "address")),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            own = {f"{tie}__workspace": workspace for tie in ties}
+            # One whose site was deleted is being cleared out.
+            own |= {"log__site__workspace": workspace} if ties else {"site__workspace": workspace}
+            rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
+            for row in rows.iterator(chunk_size=2000):
+                listed.add(_row(row), _named(model, "crawler"))
             listed.close()
 
         # What Bing Webmaster Tools said (decision 0180): rows name their page and query by

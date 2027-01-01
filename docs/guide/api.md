@@ -85,6 +85,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List its SEO tests | `GET /api/v1/sites/{id}/seo-tests` |
 | Read what one found | `GET /api/v1/sites/{id}/seo-tests/{test}` |
 | List pages that moved | `GET /api/v1/sites/{id}/moves` |
+| See which crawlers read a site | `GET /api/v1/sites/{id}/crawlers`, as [below](#see-what-crawlers-did) |
+| List what they asked for | `GET /api/v1/sites/{id}/crawlers/pages`, `/ai`, `/not-visited` or `/not-found` |
+| See who asked for one page | `GET /api/v1/sites/{id}/crawlers/page?address=https://example.com/page` |
 | Read what to fix in a site's internal links | `GET /api/v1/sites/{id}/internal-links?show=broken`, as [below](#read-internal-links) |
 | Read the links to and from one page | `GET /api/v1/sites/{id}/page-links?address=https://example.com/page` |
 | List the pages that should link to it | `GET /api/v1/sites/{id}/page-linkers?address=https://example.com/page` |
@@ -576,28 +579,6 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
-## Read what changed
-
-Everything on the [Changes](changes.md) screen can be read, but not written.
-
-| Ask | To have only |
-| --- | --- |
-| `kind` | These kinds of change: `note`, `send`, `update`, `page`, `test` or `move`. Repeat it for several. For `changes` |
-| `start`, `end` | Changes in these days. For `changes` |
-| `address` | What is about this page, by any address it had. For `changes`, `page-changes` and `moves`. `changes` also has what is about the whole site |
-| `what` | Page changes to one thing, such as `title`, `text` or `redirect`. For `page-changes` |
-| `page`, `page_size` | One page of a list, up to 200 at a time |
-
-- `notes` says in words what to know before using an answer, such as that a site's
-  pages aren't being read again. Read them first.
-- An empty value and `null` are different. `null` is something that isn't known.
-- For a test or an update, `state` is the answer: `up`, `down` or `none` for no clear change. Any other says why it can't tell,
-  such as `early` or `few` clicks.
-- A test gives a range, from `low` to `high`. `0.1` is a tenth more clicks than there would have been. Use both ends.
-
-The tests' results and the updates come from Search Console figures, so they need a token made by someone who is an owner
-or admin now.
-
 ### Ask about a group, or join conditions
 
 `where` takes the conditions the app's own filters use, beside `filters`. A list means all must hold.
@@ -745,6 +726,64 @@ there are.
 
 For rank tracking, only the app can add or remove the searches followed.
 
+## Read what changed
+
+Everything on the [Changes](changes.md) screen can be read, but not written.
+
+| Ask | To have only |
+| --- | --- |
+| `kind` | These kinds of change: `note`, `send`, `update`, `page`, `test` or `move`. Repeat it for several. For `changes` |
+| `start`, `end` | Changes in these days. For `changes` |
+| `address` | What is about this page, by any address it had. For `changes`, `page-changes` and `moves`. `changes` also has what is about the whole site |
+| `what` | Page changes to one thing, such as `title`, `text` or `redirect`. For `page-changes` |
+| `page`, `page_size` | One page of a list, up to 200 at a time |
+
+- `notes` says in words what to know before using an answer, such as that a site's
+  pages aren't being read again. Read them first.
+- An empty value and `null` are different. `null` is something that isn't known.
+- For a test or an update, `state` is the answer: `up`, `down` or `none` for no clear change. Any other says why it can't tell,
+  such as `early` or `few` clicks.
+- A test gives a range, from `low` to `high`. `0.1` is a tenth more clicks than there would have been. Use both ends.
+
+The tests' results and the updates come from Search Console figures, so they need a token made by someone who is an owner
+or admin now.
+
+## See what crawlers did
+
+Once a site [sends its requests here](crawlers.md), ask which search engines and AI tools read it. The
+token has to be made by an owner or admin. For the AI crawlers of November, beside the days before:
+
+```text
+GET /api/v1/sites/{id}/crawlers?start=2026-11-01&end=2026-11-30&kind=ai&compare=previous
+```
+
+| Address | What it gives |
+| --- | --- |
+| `/crawlers` | Requests by kind over time, each crawler with how many of its requests were checked, and the status codes given |
+| `/crawlers/pages` | Pages asked for, with who asked, the last visit and the answer |
+| `/crawlers/ai` | Every page in your sitemaps, and whether an AI crawler was given it (`read`), was turned away (`asked`) or never came (`never`), with its `visits` from AI tools |
+| `/crawlers/not-visited` | Pages in your sitemaps no crawler asked for |
+| `/crawlers/not-found` | Addresses that were never there, each with your closest page |
+| `/crawlers/page` | Who asked for the page at `address`, and the newest single requests |
+
+| Field | What it takes | Where |
+| --- | --- | --- |
+| `start`, `end` | Days in UTC. Left out, the 28 up to yesterday | All |
+| `crawler` | One crawler, by an id from `known` | All but `page` |
+| `kind` | `search`, `ai`, `ai-answers`, `ai-training`, `seo`, `preview` or `other` | All but `page` |
+| `check` | `not_failed` (the default) leaves out requests shown to be someone else's. Or `verified`, `failed`, `all` | All but `page` |
+| `compare` | `previous`, `last_year`, or two days as `2026-10-01_2026-10-31` | The summary, `pages`, `not-found` |
+| `files` | `true` for pictures, scripts and the like too | The summary, `pages`, `not-found` |
+| `q`, `limit`, `offset` | Words to look for, and up to 1,000 rows at a time | The lists |
+| `sort`, `descending` | `requests`, `last`, `crawlers` or `address`. For `ai`: `reads`, `visits`, `last` or `address` | The lists but `not-visited` |
+| `status` | `404`, `4` for all that start with it, or `errors` | `pages` |
+| `step` | `read`, `asked` or `never` | `ai` |
+| `visited` | `yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for in figures that aren't whole. Needs Google Analytics | `ai` |
+
+**Read `notes` first.** They say in words what is left out. `missing` lists the days nothing came in for: what
+crawlers did then isn't known, so figures for such days are null and not 0. A field that isn't for that address gets a
+400 that names it.
+
 ## Compare several sites
 
 These read what [All sites](overview.md#all-sites) shows, for web search. The token has to be made by an owner or admin, and it sees the groups that
@@ -776,10 +815,9 @@ OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, answer questions from your Search Console figures, and say what changed on
-a site and what it did, with a token. It is in
-WordPress site, read alerts, and answer questions from your Search Console figures, internal links,
-indexing and Core Web Vitals, with a token. It is in
+WordPress site, read alerts, answer questions from your Search Console figures, internal links,
+indexing, Core Web Vitals and the crawlers that read your site, and say what changed on a site and
+what it did, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -818,6 +856,11 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Without searches for our brand, are we growing?"
 - "Which of our sites needs a look first, and why?"
 - "Which searches do two of this client's sites both show up for?"
+
+With a site's requests sent here, ask it things like:
+
+- "Which of our pages have AI crawlers never read?"
+- "What do crawlers keep asking for that isn't there, and where should each go?"
 
 It is told what the figures leave out, so that it can pass that on.
 

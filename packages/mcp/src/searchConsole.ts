@@ -95,7 +95,7 @@ export function formatAnswer(a: SearchAnswer, offset = 0): string {
 
 export function formatSites(sites: SiteSummary[]): string {
   if (sites.length === 0) return 'No sites. They are added in the app, under Settings, Sites.'
-  return sites.map((s) => `- ${s.name} [${s.id}]: ${s.home}${s.search_console ? '' : ' (no Search Console property)'}`).join('\n')
+  return sites.map((s) => `- ${s.name} [${s.id}]: ${s.home}${s.search_console ? '' : ' (no Search Console property)'}${s.crawlers ? ' (has crawler figures)' : ''}`).join('\n')
 }
 
 export function formatSources(data: SearchSources): string {
@@ -163,7 +163,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     'list_sites',
     {
       title: 'List sites',
-      description: 'List the workspace’s websites with their IDs, and whether each has Search Console data to ask about.',
+      description: 'List the workspace’s websites with their IDs, and whether each has Search Console data and crawler figures to ask about.',
       inputSchema: z.strictObject({}),
       annotations: READS,
     },

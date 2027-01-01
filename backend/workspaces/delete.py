@@ -45,6 +45,16 @@ from briefs.models import (
     Upload,
 )
 from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     SOURCE_FIGURES,
@@ -132,6 +142,8 @@ LOCK_ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    # Not what it holds, as with the figures below.
+    CrawlerLog,
     LinkCheck,
     Note,
     NotePage,
@@ -216,6 +228,14 @@ ORDER = (
     GroupOfSites,
     SiteProperty,
     Property,
+    CrawlerRequest,
+    CrawlerPageDay,
+    CrawlerDay,
+    CrawledAddress,
+    LogBatch,
+    LogUpload,
+    LogDay,
+    CrawlerLog,
     SiteShare,
     IndexDay,
     SitemapPage,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChartNoAxesColumn, Download, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
@@ -16,11 +16,12 @@ import { PerformanceChart } from '@/components/site/PerformanceChart'
 import { QueryPanel } from '@/components/site/QueryPanel'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { SearchTypePick } from '@/components/site/SearchType'
+import { SiteBeside } from '@/components/site/Visits'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
 import { byFigures, describe, every, isGroup, make, NONE, ofChart, used, type Choice, type Field } from '@/lib/filters'
 import { countryName } from '@/lib/keywords'
-import { useAddress, useNarrow } from '@/lib/page'
+import { useAddress, useKept, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, MEASURES, noFigures, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
@@ -95,6 +96,7 @@ function Console({ site }: { site: Site }) {
   if (get('page')) table.set('page', get('page'))
   const rows = useLoad(() => (chart && !apart ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${table}`) : Promise.resolve(null)), [table.toString(), !!chart, apart, data?.search.days_done])
 
+  const [analytics, flipAnalytics] = useKept('openoptimize.search-console.analytics')
   const list = useNarrow(1000)
   const over = useNarrow(1280)
   const phone = useNarrow(640)
@@ -220,6 +222,7 @@ function Console({ site }: { site: Site }) {
                   <Pick label="Country" value={get('country')} set={(v) => change({ country: v, open: '' })} options={[['', 'All countries'], ...countries]} className="max-w-[190px]" />
                   {lists.includes('devices') && <Pick label="Device" value={get('device')} set={(v) => change({ device: v, open: '' })} options={[['', 'All devices'], ...DEVICES]} />}
                   <Filters filters={filters} figures compared={even} offer={offer} countries={countries} />
+                  <button aria-pressed={analytics} title="Show visits, key events and revenue under the chart" className={`btn max-sm:h-10 ${analytics ? 'bg-accent!' : ''}`} onClick={flipAnalytics}><ChartNoAxesColumn aria-hidden className="size-3.5" />Google Analytics</button>
                   {cut && <button className="btn max-sm:h-10" onClick={() => change({ country: '', device: '', open: '' })}>Clear</button>}
                 </div>
                 <Chips filters={filters} compared={even} countries={countries} />
@@ -228,6 +231,7 @@ function Console({ site }: { site: Site }) {
                   {chart.absent ? (!undated || importing || !data.search.missing) && <Notice>{undated || waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
                     : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh || filters.waiting }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
+                {analytics && <SiteBeside site={site} period={data.search.period!} before={data.search.before} until={chart.changing.at(-1)?.day} narrowed={type !== 'web' || cut || drawn.items.length > 0} height={phone ? 140 : 160} />}
                 <div className="max-w-full overflow-x-auto">
                   <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('anonymized')}>Anonymized</button>}</span>
                 </div>

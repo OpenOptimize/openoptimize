@@ -19,7 +19,9 @@ import { Report } from './screens/Report'
 import { Reports } from './screens/Reports'
 import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
+import { Crawlers } from '@/screens/Crawlers'
 import { SearchConsole } from './screens/SearchConsole'
+import { Analytics } from './screens/Analytics'
 import { Bing } from './screens/Bing'
 import { AcrossSitesScreen } from '@/screens/AcrossSites'
 import { SiteMoveScreen } from '@/screens/SiteMove'
@@ -72,6 +74,8 @@ const router = createBrowserRouter([
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/alerts', element: <Alerts /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/crawlers', element: <Crawlers /> },
+      { path: 'sites/:id/analytics', element: <Analytics /> },
       { path: 'sites/:id/bing', element: <Bing /> },
       { path: 'sites/:id/indexing', element: <Indexing /> },
       { path: 'sites/:id/web-vitals', element: <WebVitals /> },

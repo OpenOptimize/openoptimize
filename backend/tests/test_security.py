@@ -135,7 +135,10 @@ def routes() -> list[tuple[str, str]]:
 
 
 BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
-PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
+# A site's own secret opens these, and nothing else does (decision 0185). tests/test_crawler_logs.py has
+# what one site's secret can't do to another.
+SITE_SECRET = {("POST", "/api/crawler-logs/{log_id}")}
+PRIVATE = [route for route in routes() if route not in OPEN | SITE_SECRET and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
 FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
@@ -282,8 +285,11 @@ BODIES = {
 }
 
 
-# And in its address.
+# Parts of an address that aren't IDs, where one that isn't on the list is refused before anything else.
+CHOICES = {"what": "script"}
+# What a route needs after its address, for the same reason as BODIES.
 QUERIES = {
+    ("GET", "/api/sites/{site_id}/visits/beside"): "?start=2026-11-10&end=2026-11-10",
     ("GET", "/api/v1/sites/{site_id}/page-links"): "?address=https://theirs.example/",
     ("GET", "/api/v1/sites/{site_id}/page-linkers"): "?address=https://theirs.example/",
     ("GET", "/api/v1/sites/{site_id}/indexing/page"): "?address=https://theirs.example/",
@@ -292,6 +298,7 @@ QUERIES = {
 
 
 def fill(path: str, **ids: str) -> str:
+    ids = {**CHOICES, **ids}
     return re.sub(r"\{(\w+)\}", lambda m: str(ids.get(m.group(1), NOBODY)), path)
 
 
@@ -351,6 +358,14 @@ def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, meth
         headers={"Authorization": f"Bearer {secret}"},
     )
     assert response.status_code in (200, 201, 404)
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(SITE_SECRET))
+def test_a_session_or_an_access_token_doesnt_stand_in_for_a_sites_secret(owner, method, path):
+    assert send(owner, method.lower(), fill(path)).status_code == 401
+    _, secret = ApiToken.issue(Workspace.objects.get(), "test", User.objects.get(email="sam@example.com"))
+    response = Client().generic(method, fill(path), headers={"Authorization": f"Bearer {secret}"})
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET"])
@@ -834,6 +849,12 @@ def test_route_walk_covers_public_and_automation_apis():
         ("POST", "/api/v1/briefs/{brief_id}/publications/{connection_id}/send"),
         ("GET", "/api/v1/publications/{publication_id}"),
         ("GET", "/api/v1/sites"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/ai"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/not-found"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/not-visited"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/page"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/pages"),
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
         ("GET", "/api/v1/sites/{site_id}/reports"),
