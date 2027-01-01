@@ -14,7 +14,7 @@ import { apart, searchLine, type ChartLine } from './chartLines'
 
 /** What a chart of search figures says of itself. The measures drawn come from the chart. */
 /** `old` while the figures are still those of an earlier choice, which `about` no longer describes. */
-export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; hiddenAbout?: string[]; old?: boolean; missing?: SiteSearch['missing']; source?: string }
+export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; hiddenAbout?: string[]; old?: boolean; missing?: SiteSearch['missing']; notes?: string[]; source?: string }
 type Figures = {
   measures: Measure[]
   now: Numbers
@@ -27,7 +27,7 @@ type Figures = {
   others?: ChartLine[]
 }
 
-export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing, source }: Subject, { measures, now, before, points, changing = 0, period, compared, others = [] }: Figures, uneven: boolean): Picture {
+export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing, notes = [], source }: Subject, { measures, now, before, points, changing = 0, period, compared, others = [] }: Figures, uneven: boolean): Picture {
   const lines = apart([...measures.map((m) => searchLine(m, now, before, points, uneven, source)), ...others])
   const sources = [...new Set(lines.map((l) => l.source))]
   const named = <T extends { name: string }>(line: T, source: string): T => (sources.length > 1 ? { ...line, name: `${line.name}, ${source}` } : line)
@@ -36,7 +36,7 @@ export function searchPicture({ title, hidden, site, about = [], hiddenAbout, mi
   return {
     title, hidden, site, about, hiddenAbout, period, compared, changing,
     source: sources.join(', '),
-    notes: [...(missing ? [missingSaid(missing)] : []), ...notesOn(points, changing, measures, others)],
+    notes: [...(missing ? [missingSaid(missing)] : []), ...notes, ...notesOn(points, changing, measures, others)],
     days: points.map((p) => p.start),
     figures: lines.map((l) => toned(named(l.figure, l.source))),
     lines: lines.map(({ name, tone, values, before: was, top, bottom, tick, source }) => toned(named({ name, tone, values, before: was, top, bottom, tick }, source))),

@@ -43,7 +43,7 @@ from googledata import properties as search_console
 from googleindex import checking as google_index
 from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteMove
 from publishing import holds as publish_holds
-from reports.models import SavedReport
+from reports.models import FollowedSearch, SavedReport, SearchCount
 from webvitals import reading as web_vitals
 from workspaces.delete import Mixed, check_constraints
 
@@ -573,6 +573,8 @@ def delete_site(request: HttpRequest, site_id: UUID):
             DismissedPage,
             DismissedIdea,
             SavedReport,
+            FollowedSearch,
+            SearchCount,
             SavedFilter,
             KeptFilter,
             BrandWords,

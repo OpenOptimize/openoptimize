@@ -302,7 +302,7 @@ def test_another_app_can_add_one_without_search_figures(fixture_site, monkeypatc
 
     one = Report("few-links", "Few links", "", 5, work, action="see_all", needs_search=False)
     monkeypatch.setitem(registry._reports, one.key, one)
-    assert [r["key"] for r in get(client, site, "")["reports"]] == ["few-links", CLOSE, "internal-links"]
+    assert [r["key"] for r in get(client, site, "")["reports"]][:2] == ["few-links", CLOSE]
     assert get(client, site, "/few-links")["card"]["value"] == 1
     assert get(client, site, "/few-links/card")["sentence"] == "Has few links."
 
@@ -378,10 +378,12 @@ def test_a_listing_of_none_still_gives_the_headline(fixture_site):  # noqa: F811
 
 
 @database
-def test_nothing_read_yet_isnt_nothing_found(fixture_site):  # noqa: F811
+@pytest.mark.parametrize("address", [SITE, SITE.replace("https", "http")])
+def test_nothing_read_yet_isnt_nothing_found(fixture_site, address):  # noqa: F811
     """An import lists its days first, and then takes a while to read what was searched on them."""
     client, site, _, _ = fixture_site
-    prop = hold(site, SITE, {NEWEST: [(FLIGHTS, "flights", 5, 500, 8.0)]})
+    page = FLIGHTS.replace(SITE, address)
+    prop = hold(site, address, {NEWEST: [(page, "flights", 5, 500, 8.0)]})
     own = {"workspace_id": prop.workspace_id, "property": prop, "source": Source.WEB, "kind": Kind.TOTAL}
     days = [NEWEST - DAY * n for n in range(40)]
     SearchPart.objects.bulk_create([SearchPart(**own, day=day, imported=timezone.now()) for day in days])

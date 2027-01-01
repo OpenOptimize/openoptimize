@@ -237,21 +237,22 @@ def _matching(at: str, values: tuple[str, ...]) -> Q:
     return found
 
 
+def counted_words(part: Part) -> str | None:
+    """A pattern for a query with so many words, or None when no number is within the limits."""
+    # A count of words can only be a whole number, so 4.5 at least is 5.
+    low = 1 if part.low is None else max(int(-(-part.low // 1)), 1)
+    high = "" if part.high is None else int(part.high // 1)
+    if high != "" and high < low:
+        return None
+    return rf"^\s*\S+(\s+\S+){{{min(low - 1, 255)},{min(high - 1, 255) if high else ''}}}\s*$"
+
+
 def query_q(part: Part, at: str = "") -> Q:
     """For `SearchQuery` itself, or with `at` for rows that name one."""
     text = f"{at}query"
     if part.on == "query_words":
-        # A count of words can only be a whole number, so 4.5 at least is 5.
-        low = 1 if part.low is None else max(int(-(-part.low // 1)), 1)
-        high = "" if part.high is None else int(part.high // 1)
-        if high != "" and high < low:
-            return NEVER
-        return Q(
-            (
-                f"{text}__regex",
-                rf"^\s*\S+(\s+\S+){{{min(low - 1, 255)},{min(high - 1, 255) if high else ''}}}\s*$",
-            )
-        )
+        pattern = counted_words(part)
+        return NEVER if pattern is None else Q((f"{text}__regex", pattern))
     if part.on == "query_is":
         found = Q()
         for kind in part.values:

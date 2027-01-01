@@ -5,6 +5,10 @@ Opportunities and Reports both estimate clicks with it, so they always say the s
 
 from __future__ import annotations
 
+import math
+from collections import defaultdict
+from collections.abc import Iterable
+
 from django.db.models import Sum
 
 from .sitepages import Period, of_queries
@@ -28,3 +32,39 @@ def clicked_at(workspace, site_id, period: Period, position: int = GOAL) -> floa
 def more_clicks(clicks: int, impressions: int, rate: float) -> int:
     """How many more clicks as many impressions would bring at that rate. None fewer than now."""
     return max(round(impressions * rate) - clicks, 0)
+
+
+# Fewer searches than this at a position and what is usual is chance.
+SEARCHES_LEAST = 10
+
+
+def near(position: float) -> int:
+    """The position a search is about at, taken as half a place either side."""
+    return math.floor(position + 0.5)
+
+
+def usual(searches: Iterable[tuple[float, int, int]]) -> dict[int, float]:
+    """The site's usual CTR at each position, from each search's position, clicks and impressions: the
+    middle half of its searches there, added up. A few for the site's own name are clicked far more
+    than any other, and would put an average of them all out of reach of the rest."""
+    there: dict[int, list[tuple[float, int, int]]] = defaultdict(list)
+    for position, clicks, impressions in searches:
+        if impressions:
+            there[near(position)].append((clicks / impressions, impressions, clicks))
+    found = {}
+    for at, rates in there.items():
+        if len(rates) >= SEARCHES_LEAST:
+            aside = len(rates) // 4
+            middle = sorted(rates)[aside : len(rates) - aside]
+            found[at] = sum(clicks for *_, clicks in middle) / sum(shown for _, shown, _ in middle)
+    return found
+
+
+def usual_at(curve: dict[int, float], position: float) -> float | None:
+    """The usual CTR there, between that of the position on either side when both are known."""
+    own = curve.get(near(position))
+    below = math.floor(position)
+    share = position - below
+    if own is None or not share or below not in curve or below + 1 not in curve:
+        return own
+    return curve[below] * (1 - share) + curve[below + 1] * share

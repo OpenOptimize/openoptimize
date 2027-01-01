@@ -36,9 +36,9 @@ from googledata.importing import (
     UNREACHABLE_MAX,
     _clean,
     _delete,
-    _digest,
     someone_waits,
 )
+from googledata.models import digest_of
 from sites import addresses
 
 from . import kinds, reports
@@ -678,7 +678,7 @@ def _country(said: str) -> str:
 def _numbers(model, own: dict, said: set[tuple[str, str]], make) -> dict[tuple[str, str], int]:
     """The row number of each pair, adding the ones not seen before."""
     # No name has this character left in it (`_clean`), so no two pairs are ever taken for one.
-    by_digest = {_digest("\x00".join(pair)): pair for pair in said}
+    by_digest = {digest_of("\x00".join(pair)): pair for pair in said}
     found: dict[tuple[str, str], int] = {}
     digests = sorted(by_digest)
     for n in range(0, len(digests), BATCH):

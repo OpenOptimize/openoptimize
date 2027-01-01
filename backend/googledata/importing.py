@@ -15,7 +15,6 @@ the property writes its figures.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import logging
 import time
 from collections import defaultdict
@@ -53,6 +52,7 @@ from .models import (
     SearchQuery,
     SiteProperty,
     Source,
+    digest_of,
 )
 from .properties import (
     BUSY,
@@ -991,10 +991,6 @@ def _pause(job: Job, *, missed: bool = False) -> None:
 # --- writing a day -----------------------------------------------------------------------
 
 
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
-
-
 def _clean(text: str) -> str:
     # Postgres can't hold these two; everything else is kept as Google gave it.
     return text.replace("\x00", "").encode("utf-8", "replace").decode()
@@ -1002,7 +998,7 @@ def _clean(text: str) -> str:
 
 def _numbers(model, property_id, workspace_id, texts: set[str], make) -> dict[str, int]:
     """The row number of each text, adding the ones not seen before."""
-    by_digest = {_digest(t): t for t in texts}
+    by_digest = {digest_of(t): t for t in texts}
     found: dict[str, int] = {}
     digests = sorted(by_digest)
     for n in range(0, len(digests), BATCH):

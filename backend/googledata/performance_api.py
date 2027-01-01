@@ -328,16 +328,18 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
 def with_pages(
     workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date | None, rows: list[dict]
 ) -> list[dict]:
-    """Each with the site's own page, where its address is one."""
+    """Each with the site's own page: the one it names as `page_id`, or where its address is one."""
     at = performance.pages_at(workspace, site_id, [r["address"] for r in rows if r.get("address")])
-    if not at:
+    wanted_pages = [r.get("page_id") or at.get(r.get("address", "")) for r in rows]
+    if not any(wanted_pages):
         return rows
-    known = sitepages.some(workspace, site_id, set(at.values()), asked.periods, last, asked.source)
+    ids = {id_ for id_ in wanted_pages if id_}
+    known = sitepages.some(workspace, site_id, ids, asked.periods, last, asked.source)
     wanted = {keywords.spelled(row.target.keyword) for row in known.values()}
     paid = scoring.paid_for(workspace, wanted, *market(workspace, site_id))
     # Not looked up here, and nothing here shows it.
     pages = {id_: {**_row(row, paid), "queries": None} for id_, row in known.items()}
-    return [{**row, "page": pages.get(at.get(row.get("address", "")))} for row in rows]
+    return [{**row, "page": pages.get(id_)} for row, id_ in zip(rows, wanted_pages, strict=True)]
 
 
 @router.get("/sites/{site_id}/performance/query", response=QueryOut)

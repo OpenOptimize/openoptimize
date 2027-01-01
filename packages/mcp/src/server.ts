@@ -11,6 +11,7 @@ import { registerLinks } from './links.ts'
 import { markdownToBlocks } from './markdown.ts'
 import { registerSiteLinks } from './siteLinks.ts'
 import { fail, guarded, ok } from './results.ts'
+import { registerReports } from './reports.ts'
 import { registerIndexing } from './indexing.ts'
 import { registerAlerts } from './alerts.ts'
 import { registerAllSites } from './allSites.ts'
@@ -453,6 +454,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
 
   registerLinks(server, api)
   registerSearchConsole(server, api)
+  registerReports(server, api)
   registerSiteLinks(server, api)
   registerIndexing(server, api)
   registerBing(server, api)

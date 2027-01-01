@@ -120,7 +120,7 @@ from portfolio.models import (
 from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from reports.models import SavedReport
+from reports.models import FollowedSearch, SavedReport, SearchCount
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -227,6 +227,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SiteGroup: "page-and-keyword-groups.json",
     DismissedIdea: "dismissed-ideas.json",
     SavedReport: "saved-reports.json",
+    FollowedSearch: "followed-searches.json",
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
@@ -251,6 +252,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
+    SearchCount: "Counts made from the search figures, which are here.",
     KeptFilter: "Long filters that links to this server name. The saved ones are in saved-filters.json.",
     bing.BingKey: "A Bing Webmaster Tools API key is a credential. Add it again where you take the data.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
@@ -679,6 +681,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             reports.add(_row(row), _named(SavedReport, "report"))
         reports.close()
+
+        followed = _JsonList(archive, path("followed-searches.json"), redactor)
+        for row in (
+            FollowedSearch.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("site_id", "search", "id")
+            .iterator(chunk_size=500)
+        ):
+            followed.add(_row(row), _named(FollowedSearch))
+        followed.close()
 
         brand_words = _JsonList(archive, path("brand-words.json"), redactor)
         own = BrandWords.objects.in_workspace(workspace).filter(site__workspace=workspace)

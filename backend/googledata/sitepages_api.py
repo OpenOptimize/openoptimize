@@ -211,6 +211,11 @@ def _asked(request: HttpRequest, site_id: UUID, span: str, compare: str) -> Aske
         raise HttpError(404, GONE) from None
     if not place.allows(Action.MANAGE):
         return Asked(workspace, None, None)
+    return asked_of(workspace, site_id, span, compare)
+
+
+def asked_of(workspace: Workspace, site_id: UUID, span: str, compare: str) -> Asked:
+    """For someone who is known to be allowed the figures."""
     stand = sitepages.standing(workspace, site_id)
     if stand.first is None or stand.last is None:
         return Asked(workspace, stand, None)

@@ -7157,6 +7157,159 @@
         "title": "ReasonRow",
         "type": "object"
       },
+      "ReportAnswer": {
+        "properties": {
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportStepsOut"
+              },
+              {
+                "$ref": "#/components/schemas/ReportDaysOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ReportColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descending": {
+            "title": "Descending",
+            "type": "boolean"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "headline": {
+            "$ref": "#/components/schemas/ReportHeadlineOut"
+          },
+          "how": {
+            "description": "How it was worked out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "How",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What it leaves out. Read these before using the figures.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "over": {
+            "title": "Over",
+            "type": "string"
+          },
+          "report": {
+            "title": "Report",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "rows_are": {
+            "enum": [
+              "query",
+              "page"
+            ],
+            "title": "Rows Are",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "All of them, as they were used.",
+            "title": "Settings",
+            "type": "object"
+          },
+          "sort": {
+            "title": "Sort",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a report that takes no dates. `over` says what it covers.",
+            "title": "Start"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report",
+          "title",
+          "settings",
+          "start",
+          "end",
+          "compared_with",
+          "over",
+          "headline",
+          "columns",
+          "rows_are",
+          "total_rows",
+          "sort",
+          "descending",
+          "rows",
+          "how",
+          "notes"
+        ],
+        "title": "ReportAnswer",
+        "type": "object"
+      },
       "ReportColumn": {
         "properties": {
           "help": {
@@ -7178,6 +7331,312 @@
           "help"
         ],
         "title": "ReportColumn",
+        "type": "object"
+      },
+      "ReportColumnOut": {
+        "properties": {
+          "help": {
+            "title": "Help",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "description": "A `percent` of 0.05 is 5%.",
+            "enum": [
+              "count",
+              "average",
+              "change",
+              "position",
+              "percent",
+              "text",
+              "date"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "help"
+        ],
+        "title": "ReportColumnOut",
+        "type": "object"
+      },
+      "ReportDaysOut": {
+        "properties": {
+          "kind": {
+            "const": "days",
+            "title": "Kind",
+            "type": "string"
+          },
+          "start": {
+            "description": "The first day. There is a value for each day from it.",
+            "title": "Start",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "values": {
+            "description": "Null on a day that hasn't come in.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "start",
+          "values"
+        ],
+        "title": "ReportDaysOut",
+        "type": "object"
+      },
+      "ReportHeadlineOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sentence": {
+            "title": "Sentence",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it can't be known, which is never the same as 0.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "sentence"
+        ],
+        "title": "ReportHeadlineOut",
+        "type": "object"
+      },
+      "ReportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "chart": {
+            "default": false,
+            "description": "Give `chart` too, for a report that has one.",
+            "title": "Chart",
+            "type": "boolean"
+          },
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descending"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest final day when left out.",
+            "title": "End"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "description": "Only rows with this in the name or address.",
+            "maxLength": 300,
+            "title": "Search",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "default": {},
+            "description": "By name, those that aren't to be the site's usual ones.",
+            "title": "Settings",
+            "type": "object"
+          },
+          "sort": {
+            "default": "",
+            "description": "A column's `key`, or `name`. The report's own when left out.",
+            "maxLength": 100,
+            "title": "Sort",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "ReportIn",
+        "type": "object"
+      },
+      "ReportLedOut": {
+        "properties": {
+          "led": {
+            "description": "By day, which of `pages` was first, from 0, or one past the last for some other page. Null on a day the search wasn't shown or that hasn't come in.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Led",
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "start": {
+            "description": "The first day.",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "pages",
+          "led"
+        ],
+        "title": "ReportLedOut",
+        "type": "object"
+      },
+      "ReportOptionOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "ReportOptionOut",
+        "type": "object"
+      },
+      "ReportOut": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "chart": {
+            "description": "Whether it has a `chart` to ask for.",
+            "title": "Chart",
+            "type": "boolean"
+          },
+          "dates": {
+            "description": "Whether it takes `start` and `end`. The others look over what is held.",
+            "title": "Dates",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSettingOut"
+            },
+            "title": "Settings",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "about",
+          "dates",
+          "chart",
+          "settings"
+        ],
+        "title": "ReportOut",
         "type": "object"
       },
       "ReportRow": {
@@ -7227,6 +7686,228 @@
           "why"
         ],
         "title": "ReportRow",
+        "type": "object"
+      },
+      "ReportRowOut": {
+        "properties": {
+          "led": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportLedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "The search, or the page's address.",
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "description": "The page to work on. Empty when there is none.",
+            "title": "Page",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "By column. Null is unknown, and never 0.",
+            "title": "Values",
+            "type": "object"
+          },
+          "why": {
+            "description": "Why it is here, in words.",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "page",
+          "values",
+          "why"
+        ],
+        "title": "ReportRowOut",
+        "type": "object"
+      },
+      "ReportSettingOut": {
+        "properties": {
+          "default": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "What it is for this site when left out.",
+            "title": "Default"
+          },
+          "help": {
+            "title": "Help",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "number",
+              "choice"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "least": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a number.",
+            "title": "Least"
+          },
+          "most": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Most"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "description": "What a choice takes.",
+            "items": {
+              "$ref": "#/components/schemas/ReportOptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "whole": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether it has to be a whole number.",
+            "title": "Whole"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "default",
+          "least",
+          "most",
+          "whole",
+          "options",
+          "help"
+        ],
+        "title": "ReportSettingOut",
+        "type": "object"
+      },
+      "ReportStepOut": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "part": {
+            "description": "Whether some of its days are missing.",
+            "title": "Part",
+            "type": "boolean"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One for each of `parts`. Null when too much is missing.",
+            "title": "Values"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "values",
+          "part"
+        ],
+        "title": "ReportStepOut",
+        "type": "object"
+      },
+      "ReportStepsOut": {
+        "properties": {
+          "kind": {
+            "const": "stack",
+            "title": "Kind",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ReportStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "parts",
+          "steps"
+        ],
+        "title": "ReportStepsOut",
         "type": "object"
       },
       "ResolvedImage": {
@@ -11894,6 +12575,101 @@
           }
         ],
         "summary": "A page's internal links"
+      }
+    },
+    "/api/v1/sites/{site_id}/reports": {
+      "get": {
+        "description": "What each report shows and the settings it takes, with this site's usual ones.",
+        "operationId": "publicapi_reports_list_reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the search reports"
+      }
+    },
+    "/api/v1/sites/{site_id}/reports/{key}": {
+      "post": {
+        "description": "A report from the figures already stored. It changes nothing, costs nothing and never calls Google.",
+        "operationId": "publicapi_reports_run_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Run a search report"
       }
     },
     "/api/v1/sites/{site_id}/search-console": {

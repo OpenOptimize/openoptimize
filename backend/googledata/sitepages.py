@@ -156,6 +156,7 @@ def left_out(workspace, site_id, periods: list[Period]) -> dict:
     days = said["days"]
     return {
         "partial": said["partial"] or bool(days["cut_short"]),
+        "cut_short": bool(days["cut_short"]),
         "missing": sorted({*days["missing"], *days["never_imported"]}),
     }
 

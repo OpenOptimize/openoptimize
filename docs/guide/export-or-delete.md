@@ -30,7 +30,7 @@ The download is a zip file. It holds:
   what the addresses they name answered (`link-checks.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
   Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), saved reports
-  (`saved-reports.json`), saved filters shared with the workspace (`saved-filters.json`), each site's
+  (`saved-reports.json`), searches chosen to follow (`followed-searches.json`), saved filters shared with the workspace (`saved-filters.json`), each site's
   brand words (`brand-words.json`), page groups and keyword groups (`page-and-keyword-groups.json`),
   the sites each person pinned or hid in All sites (`site-choices.json`), how each person arranged
   Overview (`overview-layouts.json`), groups of sites, private ones included (`site-groups.json`,

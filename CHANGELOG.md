@@ -14,6 +14,26 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: filters.** Choose which rows a report lists by words, address, clicks, impressions, CTR or position, as on the other site screens (decision 0159). Reports
+  that go back over months also open sooner on a large site.
+- **Search reports in the API and MCP server.** List a site's reports and run any of them with the same figures, reasons and notes as the app, with
+  `GET /api/v1/sites/{id}/reports`, or `list_reports` and `run_report` from an AI agent (decision 0158). A new guide page explains
+  the reports.
+- **Reports: Rank tracking.** Follow searches for the whole site or for one page, and see where you come for them each day, going back over everything stored.
+  Target keywords are followed by default. Positions are Search Console's averages, not live checks (decision 0157).
+- **Reports: Days and weekdays, and Pages by month.** See every day on a calendar, and which days of the week each page does best on. See each page in every
+  month, shaded against its own best (decisions 0155 and 0156).
+- **Reports: Searches by position.** See how many searches your site appears for in each group of positions, for every 28 days or week stored
+  (decision 0154).
+- **Reports: Rising pages, Steady pages, New and lost searches, and New and lost pages.** See which pages are well up on the months before, which
+  have stayed level for six months, and what your site has started or stopped appearing for (decision 0153).
+- **Reports: Pages competing for one search** lists searches where Google keeps changing which of your pages it puts first, with the clicks at
+  stake and the page that led each day. It leaves out those that do no harm, and says why (decision 0152).
+- **Reports: Low CTR for its position** lists searches clicked far less than your site's others at the same position. **Pages losing clicks** sets each page
+  beside its own best 28 days, and leaves out those that are no lower than at this time last year (decision 0151).
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
 - **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
 - **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
 - **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,

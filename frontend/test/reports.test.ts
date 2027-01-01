@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changed, figure, inAddress, queue, savedTo } from '../src/lib/reports'
+import { changed, figure, inAddress, queue, savedTo, stretchesOf } from '../src/lib/reports'
 import type { ReportSetting } from '../src/lib/types'
 
 const setting = (name: string, usual: number): ReportSetting => ({ kind: 'number', name, label: name, help: '', default: usual, least: 1, most: 100, whole: true, options: [] })
@@ -55,5 +55,12 @@ describe('the cards', () => {
     await settle()
     ends[3]!(true)
     expect(await Promise.all(all)).toEqual(['failed', undefined, undefined, undefined])
+  })
+})
+
+describe('which page led', () => {
+  it('joins days next to each other, and stops at a day without any', () => {
+    expect(stretchesOf([0, 0, 1, 0, null, 0], 0)).toEqual([[0, 1], [3, 3], [5, 5]])
+    expect(stretchesOf([null, null], 0)).toEqual([])
   })
 })

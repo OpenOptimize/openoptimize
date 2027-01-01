@@ -76,6 +76,8 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| List the search reports | `GET /api/v1/sites/{id}/reports` |
+| Run one | `POST /api/v1/sites/{id}/reports/{key}`, as [below](#read-the-search-reports) |
 | Read what to fix in a site's internal links | `GET /api/v1/sites/{id}/internal-links?show=broken`, as [below](#read-internal-links) |
 | Read the links to and from one page | `GET /api/v1/sites/{id}/page-links?address=https://example.com/page` |
 | List the pages that should link to it | `GET /api/v1/sites/{id}/page-linkers?address=https://example.com/page` |
@@ -684,6 +686,35 @@ curl -H "Authorization: Bearer oo_..." \
 
 Alerts can only be read here. Resolve them, and choose checks and where they go, [in the app](alerts.md). To be told of new ones, use a
 [webhook](#alerts).
+## Read the search reports
+
+The app's [Reports](reports.md) can be run with a token made by an owner or admin. `GET /api/v1/sites/{id}/reports` lists each one's
+`key` and settings. Then send what you want to change to `POST /api/v1/sites/{id}/reports/{key}`, or `{}` for the usual report:
+
+```json
+{
+  "settings": { "impressions": 200 },
+  "start": "2026-11-01",
+  "end": "2026-11-28",
+  "sort": "impressions",
+  "limit": 100
+}
+```
+
+| Field | What it takes |
+| --- | --- |
+| `settings` | By name. Those left out are the site's usual ones |
+| `start`, `end` | Days, for a report whose `dates` is true. Left out, the newest 28 final days |
+| `search` | Only rows with this in the search or address |
+| `sort`, `descending` | A column's `key`, or `name` |
+| `limit`, `offset` | Up to 1,000 rows at a time |
+| `chart` | `true` to get the figures over time too, for a report whose `chart` is true |
+
+The answer has the `headline`, the `columns` and the `rows`. Each row has the `page` to work on and says `why` it is there. Read `notes` first: they say what is
+left out, which days are missing, and whether an import is still running or has a problem. A figure that is null isn't known, and is never 0. Dates even partly outside those stored get a 400 that says which
+there are.
+
+For rank tracking, only the app can add or remove the searches followed.
 
 ## Compare several sites
 
@@ -746,6 +777,7 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "Run the low CTR report and suggest a better title for the first five pages."
 - "Which pages have broken links, and which has nothing linking to it?"
 - "Which pages dropped out of Google this month, and why?"
 - "Which of our most visited pages are slow on phones?"

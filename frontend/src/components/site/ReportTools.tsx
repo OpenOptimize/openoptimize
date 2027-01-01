@@ -7,9 +7,9 @@ import { api, ApiError } from '@/lib/api'
 import type { ReportAnswer, ReportSetting, SavedReport, SettingValue } from '@/lib/types'
 import { Pick, primary } from './bits'
 
-const field = 'h-8 w-full rounded-lg border bg-background px-2.5 tabular-nums outline-none focus:ring-2 focus:ring-ring max-sm:h-10'
+export const field = 'h-8 w-full rounded-lg border bg-background px-2.5 tabular-nums outline-none focus:ring-2 focus:ring-ring max-sm:h-10'
 
-function Opens({ label, icon, note, children }: { label: string; icon: ReactNode; note?: string; children: (close: () => void) => ReactNode }) {
+export function Opens({ label, icon, note, children }: { label: string; icon: ReactNode; note?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
