@@ -970,6 +970,6 @@ guests.json        Which guests each brief is assigned to.
 manifest.json      When this was made and how many of each there are.
 
 Not included: passwords (your websites' included), sign-in sessions, access tokens, webhooks and their
-secrets, your Bing keys, where alerts are sent, share link and invite tokens, reset links, the work queue, and the
-install's search provider keys.
+secrets, your Bing keys, where alerts are sent, share link and invite tokens, reset links, the work
+queue, and the install's search provider keys.
 """
