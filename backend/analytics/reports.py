@@ -13,7 +13,7 @@ from datetime import date, datetime
 from urllib.parse import quote
 
 from googledata import console
-from googledata.google import Unreachable
+from googledata.google import GoogleError, Unreachable
 
 ADMIN = "https://analyticsadmin.googleapis.com/v1beta"
 DATA = "https://analyticsdata.googleapis.com/v1beta"
@@ -55,6 +55,19 @@ class Answer:
     currency: str = ""
     # What is left of each allowance in `ALLOWED`, where Google said.
     left: dict[str, int] = field(default_factory=dict)
+
+
+def figures_api_on(token: str) -> bool | None:
+    """Whether the API that gives figures is turned on, or None when Google doesn't say. Asks what
+    every property can be split by, which needs no property:
+    https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/getMetadata"""
+    try:
+        console._ask(token, "GET", f"{DATA}/properties/0/metadata", timeout=10, again=False)
+    except console.ApiOff:
+        return False
+    except GoogleError:
+        return None
+    return True
 
 
 def _number(name: object) -> str:

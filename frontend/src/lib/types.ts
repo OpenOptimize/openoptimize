@@ -88,8 +88,10 @@ export type GoogleAfter = {
   /** `taken_by`: null when no account is left, empty when its address isn't known. `sure`: Google said just now that it can. */
   properties: { name: string; taken_by: string | null; sure: boolean }[]
 }
+/** One of Google's APIs the install's Google project needs. `on` is null when Google didn't say. */
+export type GoogleApi = { name: string; about: string; on: boolean | null; link: string }
 /** An account Google couldn't be asked through. */
-export type GoogleProblem = { email: string; problem: 'reconnect' | 'keys' | 'api-off' | 'unreachable' }
+export type GoogleProblem = { email: string; problem: 'reconnect' | 'keys' | 'api-off' | 'unreachable'; apis?: GoogleApi[] }
 /** A Search Console property a site takes figures from, and how its import stands (decision 0071). */
 /** One kind of the figures besides web pages and searches (decision 0081). */
 export type SearchPart = {

@@ -7,7 +7,6 @@ Bing's answer: each is raised `from None`.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -60,12 +59,9 @@ _ERRORS: dict[int, type[BingError]] = {
 
 
 def call(key: str, method: str, **params: str | int) -> Any:
-    """What Bing wraps in `d`. Text other than the site's address goes as a quoted JSON string,
-    which is how Microsoft's samples send it."""
-    query: dict[str, str] = {"apikey": key}
-    for name, value in params.items():
-        bare = name == "siteUrl" or isinstance(value, int)
-        query[name] = str(value) if bare else json.dumps(value)
+    """What Bing wraps in `d`. Text goes as it is. Microsoft's samples put it in quotes, but Bing then
+    refuses an address, and takes the quotes as part of a search and finds nothing for it."""
+    query = {"apikey": key, **{name: str(value) for name, value in params.items()}}
     try:
         with httpx.Client(timeout=TIMEOUT, follow_redirects=False) as client:
             response = client.get(BASE + method, params=query, headers={"Accept": "application/json"})

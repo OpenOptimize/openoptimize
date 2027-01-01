@@ -756,6 +756,60 @@ def test_one_property_feeds_several_sites_and_is_imported_once(owner, fake, site
     assert [len(p["sites"]) for p in listed] == [2]
 
 
+@pytest.mark.parametrize("figures", [False, True, None])
+def test_an_api_that_is_off_is_named_with_where_to_turn_it_on(
+    owner, fake, site, settings, monkeypatch, figures
+):
+    settings.GOOGLE_CLIENT_ID = "123456-abc.apps.googleusercontent.com"
+    answer = fake.answer
+
+    def off(transport, request):
+        url = str(request.url)
+        disabled = error(403, "PERMISSION_DENIED", "SERVICE_DISABLED")
+        if url.startswith(f"{reports.ADMIN}/accountSummaries"):
+            return disabled
+        if url == f"{reports.DATA}/properties/0/metadata":
+            return {False: disabled, True: httpx.Response(200, json={}), None: error(403, "X")}[figures]
+        return answer(transport, request)
+
+    monkeypatch.setattr(fake, "answer", off)
+    for path in ("/api/analytics/properties", f"/api/sites/{site}/analytics/available"):
+        [problem] = owner.get(path).json()["problems"]
+        assert problem["problem"] == "api-off"
+        assert [(a["name"], a["on"]) for a in problem["apis"]] == [
+            ("Google Analytics Admin API", False),
+            ("Google Analytics Data API", figures),
+        ]
+        library = "https://console.cloud.google.com/apis/library"
+        assert [a["link"] for a in problem["apis"]] == [
+            f"{library}/analyticsadmin.googleapis.com?project=123456",
+            f"{library}/analyticsdata.googleapis.com?project=123456",
+        ]
+
+
+def test_the_api_for_figures_is_named_when_only_it_is_off(owner, fake, site, settings, monkeypatch):
+    """Properties are still listed then, but none could be imported."""
+    settings.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com"
+    answer = fake.answer
+
+    def off(transport, request):
+        if str(request.url) == f"{reports.DATA}/properties/0/metadata":
+            return error(403, "PERMISSION_DENIED", "SERVICE_DISABLED")
+        return answer(transport, request)
+
+    fake.add("1", {ago(1): [visit(sessions=9)]})
+    for path in ("/api/analytics/properties", f"/api/sites/{site}/analytics/available"):
+        assert owner.get(path).json()["problems"] == []
+    monkeypatch.setattr(fake, "answer", off)
+    for path in ("/api/analytics/properties", f"/api/sites/{site}/analytics/available"):
+        said = owner.get(path).json()
+        assert [p["number"] for p in said["properties"]] == ["1"]
+        [problem] = said["problems"]
+        assert [a["on"] for a in problem["apis"]] == [True, False]
+        # No project number to be had from this client ID.
+        assert problem["apis"][1]["link"].endswith("/library/analyticsdata.googleapis.com")
+
+
 def test_two_properties_that_count_one_website_count_once(owner, fake, site):
     fake.add("1", {ago(1): [visit(sessions=9)], ago(2): [visit(sessions=9)]})
     fake.add("2", {ago(1): [visit(sessions=10)], ago(3): [visit(sessions=4)]})

@@ -212,7 +212,8 @@ same project in the [Google Cloud console](https://console.cloud.google.com/):
 3. Open **Google Auth Platform → Data access** and add the scope
    `https://www.googleapis.com/auth/analytics.readonly`.
 
-You don't need new keys or to restart anything. It's free.
+You don't need new keys or to restart anything. It's free. If one of the two APIs is off,
+**Settings → Integrations** says which, with a link to turn it on.
 
 ## Use the figures somewhere else
 

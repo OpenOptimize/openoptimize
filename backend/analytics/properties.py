@@ -12,6 +12,7 @@ import uuid
 from collections import defaultdict
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Max, Min, Q
 from django.utils import timezone
@@ -161,6 +162,7 @@ def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], list[
         for one, _row in asked.values()
     ]
     found += [{"number": n, "name": p["name"], "in_account": "", "history": p} for n, p in rest.items()]
+    problems = _with_apis(workspace, user_id, problems)
     return sorted(found, key=lambda p: (p["name"].lower(), p["number"])), problems
 
 
@@ -176,6 +178,51 @@ def _readable(
         for one in lists.get(row.id, []):
             found.setdefault(one.number, (one, row))
     return found, problems
+
+
+def _with_apis(workspace: Workspace, user_id, problems: list[dict]) -> list[dict]:
+    """These problems, with which of the two APIs Analytics needs is off. The one that gives figures can
+    be off while properties are listed, and every import then fails, so it is asked about either way.
+    They belong to the install's own Google project, so one account answers for all."""
+    off = {p["account"] for p in problems if p["problem"] == "api-off"}
+    wrong = {p["account"] for p in problems}
+    rows = connections.accounts(google.ANALYTICS, workspace)
+    row = next((r for r in rows if (r.id in off if off else r.id not in wrong)), None)
+    if row is None:
+        return problems
+    apis = _apis(workspace, row, listing=not off)
+    still_allowed(workspace, user_id)
+    if off:
+        return [{**p, "apis": apis} if p["problem"] == "api-off" else p for p in problems]
+    if apis[1]["on"] is False:
+        return [*problems, {"account": row.id, "email": row.email, "problem": "api-off", "apis": apis}]
+    return problems
+
+
+def _apis(workspace: Workspace, row: Connection, listing: bool) -> list[dict]:
+    """Both APIs, and whether each is on. `listing` is whether the one that lists properties is."""
+    try:
+        figures = reports.figures_api_on(connections.access_token(row, workspace))
+    except google.GoogleError:
+        figures = None
+    # A client ID begins with the number of the project it is in.
+    project = settings.GOOGLE_CLIENT_ID.split("-")[0]
+    about = f"?project={project}" if project.isascii() and project.isdigit() else ""
+    library = "https://console.cloud.google.com/apis/library"
+    return [
+        {
+            "name": "Google Analytics Admin API",
+            "about": "Lists your properties",
+            "on": listing,
+            "link": f"{library}/analyticsadmin.googleapis.com{about}",
+        },
+        {
+            "name": "Google Analytics Data API",
+            "about": "Gives their figures",
+            "on": figures,
+            "link": f"{library}/analyticsdata.googleapis.com{about}",
+        },
+    ]
 
 
 def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], list[dict]]:
@@ -198,7 +245,7 @@ def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], list[dict]]:
         none = {"number": p.number, "name": p.name, "in_account": "", "readable": False, "sites": []}
         rows.setdefault(p.number, none)["sites"].append({"id": link.site_id, "name": link.site.name})
     order = sorted(rows.values(), key=lambda p: (not p["sites"], p["name"].lower(), p["number"]))
-    return order, problems
+    return order, _with_apis(workspace, user_id, problems)
 
 
 def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
