@@ -1,16 +1,17 @@
 // The Links view in the brief panel: the site's pages this draft could link to, with the words and the
 // sentence for each (decision 0123). The scorer picks them; nothing is linked without a press.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { addressKey, closestPages, sharesWords, wordsToFind, type LinkPlace, type LinkSource } from '@openoptimize/scorer'
+import { addressKey, closestPages, sharesWords, wordsToFind, type LinkPlace } from '@openoptimize/scorer'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Link } from 'react-router'
-import { useFound, type FoundPage, type LinkKind, type LinkRow, type LinksControl, type LinksData, type LinkSpot, type LinksTab } from '@/lib/links'
+import { LINK_SOURCES as SOURCES, useFound, type FoundPage, type LinkKind, type LinkRow, type LinksControl, type LinksData, type LinkSpot, type LinksTab } from '@/lib/links'
 import { ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { loadSites, shortAddress, useSites } from '@/lib/sites'
 import { useReading } from './site/Titles'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Explained } from './Evidence'
+import { Linkers } from './site/Linkers'
 import { SiteMark } from './SiteIcon'
 
 const STEP = 20
@@ -22,10 +23,6 @@ const GROUPS: { kind: LinkKind; name: string; about: string }[] = [
   { kind: 'check', name: 'Check the fit', about: 'Your draft uses a term, or a few words, also in the page’s title, main heading or target keyword. They may mean something wider than the page, so read the sentence first.' },
   { kind: 'none', name: 'No words yet', about: 'The page is related, but your paragraphs have no words for it yet. Write a line about it to link it.' },
 ]
-const SOURCES: Record<LinkSource, string> = {
-  keyword: 'The page’s target keyword', title: 'The page’s title', h1: 'The page’s main heading', h2: 'A subheading on the page', slug: 'The page’s address',
-  search: 'A search the page is found for', term: 'A phrase the page uses often', other: 'Another phrase for the page',
-}
 const count = (n: number) => n.toLocaleString('en-AU')
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="mt-4 text-muted-foreground">{children}</p>
@@ -509,6 +506,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
         </ul>
       ))}
       </>}
+      {l.linkers && <Linkers key={data.site?.id} load={l.linkers} home={home} draft />}
     </>,
   )
 }

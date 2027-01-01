@@ -101,7 +101,8 @@ SECRET_KEY = _secret_key()
 # Seals share link tokens, webhook secrets and Google connections in the database
 # (docs/decisions/0042, 0044, 0070).
 # Changing it keeps links opening but stops them being copied again, and stops every webhook
-# sealed with the old key from sending until it is made again or the old key is set back.
+# sealed with the old key from sending until it is made again or the old key is set back. Slack
+# addresses for alerts have to be pasted again (docs/decisions/0214).
 LINK_KEY = os.environ.get("OPENOPTIMIZE_LINK_KEY") or SECRET_KEY
 DEBUG = _flag("DJANGO_DEBUG")
 ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
@@ -141,7 +142,11 @@ INSTALLED_APPS = [
     "sites",
     "googledata",
     "crawlers",
+    "reports",
+    "googleindex",
+    "webvitals",
     "analytics",
+    "bing",
     "changes",
     "filters",
     "alerts",

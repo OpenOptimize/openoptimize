@@ -26,7 +26,7 @@ from accounts.models import Workspace, hold_workspace
 from analytics import visits
 from analytics.properties import of_site
 from analytics.shapes import FiguresOut, Measure
-from filters import tree
+from filters import kept, tree
 from filters.pages import keep
 from sites import api as sites_api
 from sites import scoring
@@ -266,13 +266,13 @@ def narrowed(
     asked: Asked, site_id: UUID, rows: list[sitepages.Row], search: str, filters: str
 ) -> list[sitepages.Row]:
     try:
-        group = tree.read(filters, tree.PAGES)
+        group = kept.read(asked.workspace, site_id, filters, tree.PAGES)
+        # One by a change is kept for when there is a fair one again.
+        if not sitepages.even(asked.periods or []):
+            group = tree.without_changes(group)
+        return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
     except tree.Refused as e:
         raise HttpError(400, str(e)) from None
-    # One by a change is kept for when there is a fair one again.
-    if not sitepages.even(asked.periods or []):
-        group = tree.without_changes(group)
-    return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
 
 
 def _row(row: sitepages.Row, paid: set[str]) -> dict:

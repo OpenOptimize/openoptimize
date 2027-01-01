@@ -5,6 +5,29 @@ import type { Block } from './markdown.ts'
 
 export type Config = { baseUrl: string; token: string }
 
+export type LinksReport = {
+  show: string
+  columns: { key: string; label: string; help: string }[]
+  rows: { page_id: string; address: string; title: string; values: Record<string, number | string | null>; why: string }[]
+  total: number
+  page: number
+  pages_read: number
+  pages_listed: number
+  notes: string[]
+}
+export type PageLinks = {
+  into: { address: string; title: string; words: string[]; in_text: boolean }[]
+  out: { address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }[] | null
+  read: number
+  listed: number
+}
+export type PageLinkers = {
+  state: 'no_site' | 'no_words' | 'not_listed' | 'ready'
+  matches: { address: string; title: string; phrase: string; words: string; sentence: string; impressions: number | null }[]
+  read: number
+  listed: number
+}
+
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
 /** A draft marked done: when, by whom, and whether it was edited after. Never part of the score. */
@@ -328,6 +351,40 @@ export type CrawledPage = Dated & {
   crawlers: (CrawlerName & { requests: number; last: string; status: number })[]
   latest: { at: string; crawler: string; check: 'verified' | 'failed' | 'unknown'; status: number }[]
 }
+export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
+export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
+export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better?: string }
+export type AlertSummary = {
+  id: string
+  site: string
+  site_name: string
+  check: string
+  check_title: string
+  severity: 'look' | 'watch' | 'good'
+  status: 'open' | 'resolved' | 'dismissed' | 'snoozed'
+  title: string
+  what: string
+  figures: AlertFigure[]
+  began: string | null
+  since: string | null
+  day: string | null
+  created: string
+  changed: string
+  snoozed_until: string | null
+  over: boolean
+  behind: number
+  url: string
+}
+export type AlertList = { total: number; counts: Record<string, number>; checked: string | null; alerts: AlertSummary[]; notes: string[] }
+export type AlertDetail = AlertSummary & {
+  items: { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[] }[]
+  series: { name: string; unit: string; points: { day: string; value: number | null }[] } | null
+  about: string
+  notes: string[]
+}
+export type AlertQuestion = { site?: string; status?: AlertSummary['status']; severity?: AlertSummary['severity']; check?: string; limit?: number; offset?: number }
+
 
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
 export type SearchSources = {
@@ -342,6 +399,11 @@ export type SearchSources = {
   }[]
 }
 
+/** One condition, as the app's own filters write it. */
+export type SearchCondition = { on: string; operator: string; value?: string | number; to?: number; values?: string[] }
+type SearchInner = SearchCondition | { all: SearchCondition[] } | { any: SearchCondition[] }
+export type SearchWhere = SearchInner[] | { all: SearchInner[] } | { any: SearchInner[] }
+
 export type SearchQuestion = {
   source?: string
   start?: string
@@ -349,6 +411,7 @@ export type SearchQuestion = {
   compare?: 'previous' | 'last_year' | { start: string; end: string }
   dimensions?: string[]
   filters?: { dimension: string; operator?: string; values: string[] }[]
+  where?: SearchWhere
   limits?: { metric: string; at_least?: number; at_most?: number }[]
   sort?: string
   descending?: boolean
@@ -379,6 +442,134 @@ export type SearchAnswer = {
   notes: string[]
 }
 
+/** What Google last said of a site's pages. `unknown` ones are in neither of the other counts. */
+export type IndexStanding = {
+  checking: boolean
+  pages: number
+  indexed: number
+  not_indexed: number
+  unknown: number
+  round_days: number | null
+  reasons: { reason: string; indexed: boolean; pages: number; meaning: string }[]
+  needs: { need: string; pages: number | null; least: boolean }[]
+  days: { day: string; pages: number; checked: number; indexed: number }[]
+  notes: string[]
+}
+export type IndexingQuestion = { q?: string; status?: string; reason?: string; need?: string; sitemap?: string; sort?: string; direction?: string; limit?: number; offset?: number }
+export type IndexedPage = {
+  id: string
+  address: string
+  title: string
+  status: 'indexed' | 'not-indexed' | 'unknown'
+  reason: string
+  clicks: number | null
+  crawled: string | null
+  checked: string | null
+  tried: string | null
+  error: '' | 'no-answer' | 'bad-address'
+  changed: string | null
+  google_address: string
+  own_address: string
+  dropped: string | null
+  needs: string[]
+}
+export type IndexedPages = { total_rows: number; rows: IndexedPage[]; notes: string[] }
+export type IndexedPageDetail = IndexedPage & {
+  meaning: string
+  robots: string
+  indexing: string
+  fetch: string
+  crawled_as: string
+  sitemaps: string[]
+  linked_from: string[]
+  rich: { type: string; items: number; issues: { message: string; error: boolean }[] }[]
+  link: string
+  history: { seen: string; address: string; status: string; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }[]
+  notes: string[]
+}
+export type Sitemaps = {
+  checked: string | null
+  sitemaps: {
+    id: string
+    address: string
+    within: string | null
+    index: boolean
+    submitted: string | null
+    downloaded: string | null
+    warnings: number
+    errors: number
+    google_pages: number | null
+    read: string | null
+    holds: number | null
+    error: string
+    away: number | null
+    indexed: number | null
+    not_indexed: number | null
+    unknown: number | null
+  }[]
+  notes: string[]
+}
+
+type VitalsState = 'passes' | 'fails' | 'unsure' | 'none' | 'unknown'
+export type VitalsFigures = { state: VitalsState; lcp: number | null; inp: number | null; cls: number | null; ratings: { lcp: string; inp: string; cls: string } }
+type VitalsWhole = VitalsFigures & {
+  first_day: string | null
+  last_day: string | null
+  checked: string | null
+  measured: string
+  history: { day: string; lcp: number | null; inp: number | null; cls: number | null }[]
+}
+type VitalsDevice = VitalsWhole & { pages: Record<VitalsState, number>; clicks: Record<VitalsState, number> | null }
+export type VitalsStanding = { checking: boolean; origin: string; pages: number; phone: VitalsDevice; desktop: VitalsDevice; notes: string[] }
+export type VitalsQuestion = { device?: string; q?: string; state?: string; sort?: string; direction?: string; limit?: number; offset?: number }
+export type VitalsPages = { device: string; total_rows: number; rows: (VitalsFigures & { id: string; address: string; title: string; clicks: number | null })[]; notes: string[] }
+export type VitalsPage = { id: string; address: string; title: string; clicks: number | null; phone: VitalsWhole; desktop: VitalsWhole; notes: string[] }
+
+export type SiteGroups = {
+  groups: { id: string; kind: 'page' | 'query'; name: string; priority: boolean; rules: unknown; added: number; removed: number }[]
+  notes: string[]
+}
+
+/** The dates and kind of search a report of a site is about. */
+export type SearchPeriod = {
+  source?: string
+  start?: string
+  end?: string
+  compare?: 'previous' | 'last_year'
+  country?: string
+  device?: string
+}
+
+type SearchDated = { source: string; start: string; end: string; compared_with: { start: string; end: string } | null; notes: string[] }
+
+/** `count` is of pages or searches in it, on any date. Without `figures`, `problem` says why. */
+export type GroupFigures = SearchDated & {
+  kind: 'page' | 'query'
+  groups: { id: string; name: string; priority: boolean; count: number | null; figures: SearchFigures | null; problem: string }[]
+}
+
+/** Without `branded`, `why` says why there is no split. */
+export type BrandSplit = SearchDated & {
+  by: 'words' | 'google'
+  branded: SearchFigures | null
+  other: SearchFigures | null
+  neither: { clicks: number; impressions: number } | null
+  why: string
+}
+
+type AnonymizedSum = { clicks: number; impressions: number; anonymized_clicks: number; anonymized_impressions: number }
+
+/** Without `total`, `why` says why it can't be measured. */
+export type AnonymizedQueries = SearchDated & {
+  counted: 'property' | 'page'
+  total: AnonymizedSum | null
+  previous: AnonymizedSum | null
+  days_measured: number
+  pages: (AnonymizedSum & { page: string })[]
+  pages_total: number
+  why: string
+}
+
 /** The API answered with an error. `detail` is the server's own plain message. */
 export class ApiError extends Error {
   readonly status: number
@@ -389,6 +580,11 @@ export class ApiError extends Error {
     this.status = status
     this.detail = detail
   }
+}
+
+function asQuery(asked: Record<string, string | number | undefined>): string {
+  const given = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [[name, String(value)]]))
+  return given.length ? `?${new URLSearchParams(given)}` : ''
 }
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
@@ -554,6 +750,77 @@ export class OpenOptimizeApi {
 
   crawledPage(siteId: string, asked: Record<string, unknown>): Promise<CrawledPage> {
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers/page${searchOf(asked)}`)
+  }
+
+  linksReport(siteId: string, show?: string, page?: number): Promise<LinksReport> {
+    const query = new URLSearchParams({ ...(show && { show }), ...(page && { page: String(page) }) })
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/internal-links?${query}`)
+  }
+
+  pageLinks(siteId: string, address: string): Promise<PageLinks> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/page-links?${new URLSearchParams({ address })}`)
+  }
+
+  pageLinkers(siteId: string, address: string): Promise<PageLinkers> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/page-linkers?${new URLSearchParams({ address })}`)
+  }
+
+  indexing(siteId: string): Promise<IndexStanding> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing`)
+  }
+
+  indexingPages(siteId: string, asked: IndexingQuestion): Promise<IndexedPages> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing/pages${asQuery(asked)}`)
+  }
+
+  pageIndexing(siteId: string, address: string): Promise<IndexedPageDetail> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing/page${asQuery({ address })}`)
+  }
+
+  sitemaps(siteId: string): Promise<Sitemaps> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing/sitemaps`)
+  }
+
+  webVitals(siteId: string): Promise<VitalsStanding> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals`)
+  }
+
+  webVitalsPages(siteId: string, asked: VitalsQuestion): Promise<VitalsPages> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals/pages${asQuery(asked)}`)
+  }
+
+  pageWebVitals(siteId: string, address: string): Promise<VitalsPage> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals/page${asQuery({ address })}`)
+  }
+
+  siteGroups(siteId: string): Promise<SiteGroups> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/groups`)
+  }
+
+  groupFigures(siteId: string, asked: SearchPeriod & { kind?: string }): Promise<GroupFigures> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/groups/figures${asQuery(asked)}`)
+  }
+
+  brandSplit(siteId: string, asked: SearchPeriod & { by?: string }): Promise<BrandSplit> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/branded${asQuery(asked)}`)
+  }
+
+  anonymizedQueries(siteId: string, asked: SearchPeriod & { of?: string }): Promise<AnonymizedQueries> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/anonymized-queries${asQuery(asked)}`)
+  }
+
+  bingData(siteId: string, question: BingQuestion): Promise<BingAnswer> {
+    const asked = new URLSearchParams(Object.entries(question).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])))
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/bing?${asked}`)
+  }
+
+  listAlerts(question: AlertQuestion): Promise<AlertList> {
+    const asked = Object.entries(question).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))
+    return this.#request('GET', `/alerts?${new URLSearchParams(asked)}`)
+  }
+
+  getAlert(id: string): Promise<AlertDetail> {
+    return this.#request('GET', `/alerts/${encodeURIComponent(id)}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

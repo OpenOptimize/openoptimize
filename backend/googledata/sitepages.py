@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -280,6 +280,30 @@ def figures_by_page(
 ) -> dict[UUID, dict]:
     """By page. One known by several addresses has the figures of all of them. `without` leaves
     days out."""
+    sums = _sums_by_page(workspace, site_id, periods, source, only, without)
+    return {page_id: query.answers(have, periods) for page_id, have in sums.items()}
+
+
+def each_period(
+    workspace, site_id, periods: list[Period], without: Collection[date] = ()
+) -> Iterator[tuple[UUID, list[dict]]]:
+    """The same for any number of periods: each page's clicks and impressions in every one, in their order.
+    A page at a time, as many periods of many pages are too much to hold twice."""
+    sums = _sums_by_page(workspace, site_id, periods, Source.WEB, None, without, positions=False)
+    while sums:
+        page_id, have = sums.popitem()
+        yield page_id, query.each(have, periods)
+
+
+def _sums_by_page(
+    workspace,
+    site_id,
+    periods: list[Period],
+    source: Source,
+    only: Collection[UUID] | None,
+    without: Collection[date],
+    positions: bool = True,
+) -> dict[UUID, dict]:
     urls = PageUrl.objects.in_workspace(workspace)
     found = _of_pages(workspace, site_id, periods, source)
     if without:
@@ -290,24 +314,33 @@ def figures_by_page(
     if only is not None:
         found = found.filter(address__key__in=list(page_of))
     sums: dict[UUID, dict] = {}
-    for row in query.summed(found, periods, "address__key").iterator():
+    for row in query.summed(found, periods, "address__key", positions=positions).iterator():
         page_id = page_of.get(row.pop("address__key"))
         if page_id is None:
             continue
-        have = sums.setdefault(page_id, {})
+        have = sums.setdefault(page_id, defaultdict(lambda: None))
         for name, value in row.items():
             if value is not None:
-                have[name] = have.get(name, 0) + value
-    return {
-        page_id: query.answers(defaultdict(lambda: None, have), periods) for page_id, have in sums.items()
-    }
+                have[name] = (have[name] or 0) + value
+    return sums
+
+
+def daily(workspace, site_id, pages: Collection[UUID], period: Period) -> dict[date, dict]:
+    """What the pages had together on each day they had anything."""
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
+    rows = _of_pages(workspace, site_id, [period]).filter(
+        address__key__in=list(urls.values_list("key", flat=True))
+    )
+    return {row["day"]: query.answers(row, [period]) for row in query.summed(rows, [period], "day")}
 
 
 def some(
-    workspace, site_id, pages: Collection[UUID], periods: list[Period], last: date, source: Source
+    workspace, site_id, pages: Collection[UUID], periods: list[Period], last: date | None, source: Source
 ) -> dict[UUID, Row]:
     """Those of the pages the site has, with their figures from one kind of search."""
     rows = {row.id: row for row in everything(workspace, site_id, None, last) if row.id in pages}
+    if not periods:
+        return rows
     found = figures_by_page(workspace, site_id, periods, source, list(rows))
     none = query.answers(defaultdict(lambda: None), periods)
     for row in rows.values():
@@ -380,17 +413,18 @@ class Point:
 
 
 def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: bool = False) -> list[Point]:
-    """The figures over time, by day or by week: see `over_time`."""
+    """The figures over time, each beside the one it is compared with: by day, or by week when there
+    are too many days to draw and `daily` isn't asked for."""
 
     def answer(sums: dict, period: Period) -> dict:
         said = query.answers(sums, [period])
         return {k: said[k] for k in query.METRICS}
 
     by_day = {row.pop("day"): row for row in query.summed(rows, [(date.min, date.max)], "day")}
-    return over_time(by_day, answer, periods, held, daily=daily)
+    return from_days(by_day, answer, periods, held, daily=daily)
 
 
-def over_time(
+def from_days(
     by_day: dict[date, dict],
     answer: Callable[[dict, Period], dict],
     periods: list[Period],
@@ -398,11 +432,7 @@ def over_time(
     *,
     daily: bool = False,
 ) -> list[Point]:
-    """What each day adds up to, each beside the one it is compared with: by day, or by week when there
-    are too many days to draw and `daily` isn't asked for."""
-    (first, last), before = periods[0], periods[1] if len(periods) > 1 else None
-    count = (last - first).days + 1
-    step = 1 if daily or count <= POINTS_MAX else 7
+    """`points` for figures that come by the day: `answer` says what the sums of some of them come to."""
 
     def of(start: date, end: date) -> tuple[dict | None, int]:
         days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
@@ -416,6 +446,16 @@ def over_time(
                     sums[name] = (sums[name] or 0) + value
         return answer(sums, (start, end)), len(have)
 
+    return over_time(periods, of, daily=daily)
+
+
+def over_time(
+    periods: list[Period], of: Callable[[date, date], tuple[dict | None, int]], *, daily: bool = False
+) -> list[Point]:
+    """`points` for any figures: `of` gives those of a run of days, and how many of them are held."""
+    (first, last), before = periods[0], periods[1] if len(periods) > 1 else None
+    count = (last - first).days + 1
+    step = 1 if daily or count <= POINTS_MAX else 7
     found: list[Point] = []
     end = last
     while end >= first:

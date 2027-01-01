@@ -92,7 +92,7 @@ The filters are in the page's address, so you can bookmark a list or send it to 
 ## Look closer at one page
 
 Select a page's title to see its clicks and impressions over time beside the period before, and
-the queries it was found for. A gap in a line is a day with no figures. Google hides rare queries, so
+the queries it was found for. A gap in a line is a day with no figures. Google anonymizes rare queries, so
 they add up to less than the page's total.
 
 ![A page open beside the list, with its target keyword, content score, charts of clicks and impressions, and queries.](./images/site-page-panel.webp)

@@ -44,7 +44,7 @@ function List({ site }: { site: Site }) {
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 max-sm:px-4">
             {error && <div className="mb-4"><Notice tone="over">{error.message}</Notice></div>}
             <div className="mb-2 max-w-full overflow-x-auto">
-              <span role="group" aria-label="Show" className="seg">
+              <span role="group" aria-label="Show" className="seg max-sm:flex-wrap">
                 {([['', 'All'], ...MARK_KINDS.map((k) => [k.kind, k.label])] as [string, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} className="max-sm:h-9!" onClick={() => change({ kind: value })}>{label}</button>)}
               </span>
             </div>

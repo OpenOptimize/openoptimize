@@ -342,6 +342,7 @@ _ENV_SECRETS = {
     "DATAFORSEO_PASSWORD": "dfs-sentinel-60b7a2c5e1",
     "FIRECRAWL_API_KEY": "firecrawl-sentinel-47d1f9a8b2",
     "GOOGLE_LANGUAGE_API_KEY": "google-sentinel-b81c5d0e94",
+    "GOOGLE_CRUX_API_KEY": "crux-sentinel-7f2ad9031c",
     "DATABASE_URL": "postgres://app:db-sentinel-2c6e80f3a7@db.example/openoptimize",
 }
 

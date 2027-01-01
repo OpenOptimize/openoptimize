@@ -61,7 +61,8 @@ def _once(
     by_host = HostDay.objects.in_workspace(workspace).filter(host__in=hosts, **within)
     for property_id, host, day, sessions in by_host.values_list("property_id", "host", "day", "sessions"):
         if (property_id, day) in came:
-            visits[host, day][property_id] = sessions
+            # Google can give a host under two spellings, which are one here.
+            visits[host, day][property_id] = visits[host, day].get(property_id, 0) + sessions
     # Google can refuse visits by host, or hold some back. Its pages then say which hosts it counted.
     whole = set(parts.filter(kind=Kind.HOST, held_back=False).values_list("property_id", "day"))
     unsure = {day for _property_id, day in came - whole}
@@ -133,14 +134,23 @@ def days_held(workspace, found: list[AnalyticsProperty], kind: Kind = Kind.LANDI
 
 
 def summary(workspace, site_id) -> dict | None:
-    """The site's visits over the newest 28 days held, and those that began on no known page."""
+    """The site's visits over the newest 28 days held, those that began on no known page, and how many
+    of the days aren't in for every property."""
     found = of_site(workspace, site_id)
     last = days_held(workspace, found).aggregate(last=Max(F("day")))["last"]
     if last is None:
         return None
     first: date = last - timedelta(days=SUMMARY_DAYS - 1)
+    # Before a property was set up it has nothing to give. One never asked yet may have anything.
+    since = {p.id: p.since or first for p in found if p.since or p.imported_at is None}
+    first = max(first, min(since.values(), default=first))
+    held = set(days_held(workspace, found).filter(day__gte=first).values_list("property_id", "day"))
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    missing = sum(
+        any(began <= day and (id_, day) not in held for id_, began in since.items()) for day in days
+    )
     span = (first, last)
     said = add_up(site_days(LandingDay, workspace, site_id, span))
     lost = nowhere(LandingDay, workspace, site_id, span)
     lost = lost.aggregate(n=Coalesce(Sum("sessions"), 0))["n"]
-    return {"first": first, "last": last, **said, "nowhere": lost}
+    return {"first": first, "last": last, **said, "nowhere": lost, "missing": missing}

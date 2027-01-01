@@ -330,7 +330,7 @@ def chart(workspace, site_id, asked: Asked, changing: Iterable[date] = (), pay: 
     return {
         "now": totals[0],
         "before": totals[1] if len(totals) > 1 else None,
-        "points": sitepages.over_time(
+        "points": sitepages.from_days(
             every, lambda sums, _p: answer(sums, kind), asked.periods, cover["held"]
         ),
         "changing": [

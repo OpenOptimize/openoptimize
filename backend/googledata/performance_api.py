@@ -20,7 +20,7 @@ from ninja.security import django_auth
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
-from filters import tree
+from filters import kept, tree
 from filters.sql import Compiler, Split, split
 from sites import scoring
 from usage import budget
@@ -175,10 +175,12 @@ def _dates(
     return stand, sitepages.dates(min(first, stand.last), stand.last, given.range, given.compare)
 
 
-def _filters(given: PerformanceIn, asked: performance.Asked, by: str = "") -> Split:
+def _filters(
+    workspace: Workspace, site_id: UUID, given: PerformanceIn, asked: performance.Asked, by: str = ""
+) -> Split:
     # What a row is called, as filters on the table were once written.
     name = {"queries": "query", "pages": "address"}.get(by, "")
-    group = tree.read(given.filters, tree.CONSOLE, name=name)
+    group = kept.read(workspace, site_id, given.filters, tree.CONSOLE, name)
     # One by a change is kept for when there is a fair one again. Before they are split, or what it is
     # joined to would still be held for one on a figure.
     return split(group if asked.even else tree.without_changes(group))
@@ -196,7 +198,8 @@ def _asked(
         device,
         to_the_last=dates.periods[0][1] == dates.last,
     )
-    return replace(asked, narrow=Compiler(workspace, site_id).counted(_filters(given, asked, by).rows))
+    rows = _filters(workspace, site_id, given, asked, by).rows
+    return replace(asked, narrow=Compiler(workspace, site_id).counted(rows))
 
 
 def _needed(
@@ -211,7 +214,7 @@ def _needed(
 def _listed(
     workspace: Workspace, site_id: UUID, asked: performance.Asked, given: TableIn
 ) -> performance.Listed:
-    figures = _filters(given, asked, given.by).listed
+    figures = _filters(workspace, site_id, given, asked, given.by).listed
     narrow = Compiler(workspace, site_id).listed(figures, performance.LISTS.get(given.by))
     return performance.Listed(
         by=given.by,
@@ -233,6 +236,10 @@ def _figure(name: str, now: dict, before: dict | None) -> float | None:
     metric = name.removesuffix("_change")
     was = (before or {}).get(metric)
     return None if was is None or now[metric] is None else now[metric] - was
+
+
+def _drawn(chart: dict) -> dict:
+    return {**chart, "now": {m: chart[m] for m in query.METRICS}, "before": chart["previous"]}
 
 
 @router.get("/sites/{site_id}/performance", response=PerformanceOut)
@@ -270,13 +277,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
         "lists": performance.lists(source),
         "position": performance.places(source),
         "countries": [(code, two_letters(code)) for code in countries],
-        "chart": {
-            **chart,
-            "now": {m: chart[m] for m in query.METRICS},
-            "before": chart["previous"],
-        }
-        if chart
-        else None,
+        "chart": _drawn(chart) if chart else None,
     }
 
 
@@ -306,7 +307,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
             rows = [{**row, "address": row["name"]} for row in rows]
         elif given.by == "countries":
             rows = [{**row, "short": two_letters(row["name"])} for row in rows]
-        rows = _with_pages(workspace, site_id, asked, last, rows)
+        rows = with_pages(workspace, site_id, asked, last, rows)
     return {
         **found,
         "by": given.by,
@@ -319,8 +320,8 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
     }
 
 
-def _with_pages(
-    workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date, rows: list[dict]
+def with_pages(
+    workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date | None, rows: list[dict]
 ) -> list[dict]:
     """Each with the site's own page, where its address is one."""
     at = performance.pages_at(workspace, site_id, [r["address"] for r in rows if r.get("address")])
@@ -344,7 +345,7 @@ def get_query(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn], 
             raise HttpError(400, "Google gives no queries for this kind of search.")
         said = performance.one(workspace, site_id, asked, text)
         rows = [{**row, "address": row["name"]} for row in said["pages"]]
-        said["pages"] = _with_pages(workspace, site_id, asked, last, rows)
+        said["pages"] = with_pages(workspace, site_id, asked, last, rows)
     return said
 
 

@@ -1,3 +1,4 @@
+import type { LinkSource } from '@openoptimize/scorer'
 import type { AiPageParts, AiTick, AiWeights, Brief, Weights } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 
@@ -216,7 +217,7 @@ export type WorkspaceAnalytics = {
   problems: GoogleProblem[]
 }
 /** Visits over the newest 28 days held. `nowhere`: visits Google names no page for, in no other figure. */
-export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number }
+export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number; missing: number }
 /** What a property says about a site made from it, and a site for each country folder it has. */
 export type AboutProperty = {
   home: string
@@ -680,6 +681,55 @@ export type Performance = {
     rare_left_out: boolean
   } | null
 }
+/** What people call a site. `suggested` is from its name and address, and used only once added. */
+export type BrandWords = { words: string[]; never: string[]; suggested: string[] }
+export type BrandPreview = { first: string | null; last: string | null; total: number; clicks: number; rows: { query: string; clicks: number; impressions: number; misspelled: boolean }[] }
+type PerformanceTotals = NonNullable<Performance['chart']>
+/** One way of telling branded searches apart (decision 0162). Without `branded`, `why` says why. */
+export type BrandSplit = {
+  by: 'words' | 'google'
+  branded: PerformanceTotals | null
+  other: PerformanceTotals | null
+  /** What is on neither side, or null when nobody can say. */
+  neither: { clicks: number; impressions: number } | null
+  since: string | null
+  missing: number
+  why: string
+}
+export type AnonymizedAmount = { clicks: number; impressions: number; anonymized_clicks: number; anonymized_impressions: number }
+/** Searches Google counts and doesn't name (decision 0163). Without `now`, `why` says why. */
+export type AnonymizedQueries = {
+  now: AnonymizedAmount | null
+  /** Only when every day of both periods is measured. */
+  before: AnonymizedAmount | null
+  points: { start: string; end: string; now: AnonymizedAmount | null }[]
+  pages: (AnonymizedAmount & { address: string })[]
+  pages_total: number
+  days: number
+  days_asked: number
+  days_missing: number
+  days_cut: number
+  pages_days: number
+  counted: 'property' | 'page'
+  pages_why: string
+  why: string
+}
+/** `filters` is as the address writes them. */
+export type GroupKind = 'page' | 'query'
+export type SiteGroup = { id: string; kind: GroupKind; name: string; priority: boolean; can_change: boolean }
+export type SiteGroupDetail = SiteGroup & { /** As `filters` writes them. */ rules: string; added: string[]; removed: string[] }
+export type SiteGroups = { groups: SiteGroup[]; tags: { id: string; name: string }[] }
+/** Without figures for who may not see them. `clicks` is over the newest 28 days. */
+export type GroupPreview = { total: number; rows: { name: string; title: string; clicks: number | null }[] }
+export type GroupSuggestion = { name: string; rules: string; count: number; examples: string[] }
+export type GroupFigures = {
+  /** `problem` says why nothing can be said of one, and the others still show. */
+  rows: { id: string; count: number | null; now: Numbers | null; before: Numbers | null; problem: string }[]
+  search: SiteSearch | null
+  missing: number
+  missing_before: number
+}
+export type SavedFilter = { id: string; name: string; filters: string; shared: boolean; mine: boolean; can_change: boolean }
 export type PerformanceRow = {
   name: string
   /** A country in two letters. */
@@ -707,6 +757,9 @@ export type PerformanceTable = {
   cost_paid: number
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
+export type PageLinkIn = { page: string; address: string; title: string; words: string[]; in_text: boolean }
+export type PageLinkOut = { page: string | null; address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }
+export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: number; listed: number }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 
 // --- crawlers (decisions 0185 to 0187) --------------------------------------------------------
@@ -837,6 +890,408 @@ export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> 
   /** Days of the period with no figures. */
   missing: number
 }
+export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
+export type Linkers = { state: 'no_site' | 'no_words' | 'not_listed' | 'ready'; matches: Linker[]; read: number; listed: number }
+
+// --- reports (decision 0150) -------------------------------------------------------------------
+
+/** Every value a report's setting can have. */
+export type SettingValue = number | string
+export type ReportSetting = {
+  kind: 'number' | 'choice'
+  name: string
+  label: string
+  help: string
+  default: SettingValue
+  least: number | null
+  most: number | null
+  whole: boolean | null
+  options: [string, string][]
+}
+export type ReportKind = 'count' | 'change' | 'position' | 'percent' | 'text' | 'date'
+export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; settings: ReportSetting[] }
+export type SavedReport = { id: string; report: string; name: string; settings: Record<string, SettingValue>; range: string }
+export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
+/** Its headline figure and one sentence. No value is unknown, which is never 0. */
+export type ReportCard = { value: number | null; kind: ReportKind; label: string; sentence: string }
+export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string }
+export type ReportRow = {
+  name: string
+  on: 'query' | 'page'
+  values: Record<string, number | string | null>
+  /** Of the page, or of the page that got the most from the search. */
+  address: string
+  why: string
+  /** Null when that isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type ReportAnswer = {
+  report: ReportInfo
+  settings: Record<string, SettingValue>
+  search: SiteSearch | null
+  /** Null until there are figures to make it from. */
+  card: ReportCard | null
+  columns: ReportColumn[]
+  rows: ReportRow[]
+  total: number
+  page: number
+  page_size: number
+  sort: string
+  direction: 'asc' | 'desc'
+  /** What its rows are. */
+  on: 'query' | 'page'
+  how: string[]
+  left_out: string[]
+  empty: string
+  offer: { label: string; settings: Record<string, SettingValue> } | null
+  cost: number
+  cost_paid: number
+}
+
+/** Whether Google has a site's pages in its index (decisions 0195 and 0196). */
+export type IndexStatus = 'indexed' | 'not-indexed' | 'unknown'
+export type IndexProblem = '' | 'connect' | 'reconnect' | 'keys' | 'api-off' | 'no-access' | 'quota' | 'unreachable'
+export type IndexThrough = {
+  site_url: string
+  pages: number
+  /** How many of the site's pages can be checked by themselves in a day. */
+  share: number
+  checked_today: number
+  /** What Google allows the property in a day, and what this install has used of it. */
+  limit: number
+  used: number
+  problem: IndexProblem
+  paused_until: string | null
+}
+export type IndexNow = { state: 'queued' | 'running' | 'done' | 'failed'; total: number; done: number; error: string }
+export type IndexChecking = {
+  state: 'connect' | 'off' | 'on'
+  checking: boolean
+  next_due: string | null
+  pages: number
+  checked: number
+  indexed: number
+  /** Pages in none of the site's properties. */
+  outside: number
+  /** Pages in a property that Google hasn’t answered for yet. */
+  waiting: number
+  round_days: number | null
+  has_figures: boolean
+  properties: IndexThrough[]
+  /** The last check someone asked for, while there is something to say of it. */
+  now: IndexNow | null
+}
+export type IndexReason = { reason: string; indexed: boolean; pages: number; meaning: string }
+export type IndexNeed = 'dropped' | 'new-out' | 'sitemap-out' | 'other-address' | 'clicks-no-sitemap' | 'stale'
+export type IndexRow = {
+  id: string
+  address: string
+  title: string
+  status: IndexStatus
+  reason: string
+  clicks: number | null
+  crawled: string | null
+  checked: string | null
+  changed: string | null
+  google_address: string
+  own_address: string
+  rich: '' | 'PASS' | 'PARTIAL' | 'FAIL' | 'NEUTRAL'
+  rich_types: string[]
+  dropped: string | null
+  needs: IndexNeed[]
+  /** The property whose allowance it uses. Empty when it can't be checked. */
+  site_url: string
+}
+export type IndexList = {
+  rows: IndexRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: { indexed: number; not_indexed: number; unknown: number }
+  reasons: IndexReason[]
+  /** No number where it can't be said. */
+  /** `pages` is null when it can't be said, and `least` when there may be more. `figures`: what is missing is Search Console's figures. */
+  needs: { need: IndexNeed; pages: number | null; least: boolean; figures: boolean }[]
+  /** The address of the sitemap the list is narrowed to. */
+  sitemap: string
+  days: { day: string; pages: number; checked: number; indexed: number }[]
+}
+export type IndexSitemap = {
+  id: string
+  address: string
+  /** The index it is in. */
+  within: string | null
+  index: boolean
+  kind: string
+  pending: boolean
+  submitted: string | null
+  downloaded: string | null
+  warnings: number
+  errors: number
+  google_pages: number | null
+  /** When its file was last read here, why it couldn't be the last time, and what it held. */
+  read: string | null
+  error: string
+  holds: number | null
+  away: number | null
+  indexed: number | null
+  not_indexed: number | null
+  unknown: number | null
+  link: string
+}
+export type IndexSitemaps = { connected: boolean; reading: boolean; checked: string | null; problem: IndexProblem; sitemaps: IndexSitemap[] }
+export type IndexChange = { seen: string; address: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
+export type IndexDetail = {
+  row: IndexRow
+  meaning: string
+  robots: string
+  indexing: string
+  fetch: string
+  crawled_as: string
+  google_canonical: string
+  user_canonical: string
+  first_checked: string | null
+  error: string
+  sitemaps: string[]
+  linked_from: string[]
+  link: string
+  rich: { type: string; items: number; issues: { message: string; error: boolean }[] }[]
+  history: IndexChange[]
+}
+
+export type VitalsMetric = 'lcp' | 'inp' | 'cls'
+export type VitalsForm = 'phone' | 'desktop'
+export type VitalsState = 'passes' | 'fails' | 'unsure' | 'none' | 'unknown'
+export type VitalsRating = '' | 'good' | 'improve' | 'poor'
+export type VitalsProblem = '' | 'key' | 'api-off' | 'quota' | 'unreachable'
+export type VitalsWeek = { day: string } & Record<VitalsMetric, number | null>
+type VitalsFigures = { state: VitalsState; ratings: Record<VitalsMetric, VitalsRating> } & Record<VitalsMetric, number | null>
+export type Vitals = VitalsFigures & {
+  /** The parts of visits that were good, needed improving and were poor. */
+  spread: Partial<Record<VitalsMetric, number[]>>
+  first_day: string | null
+  last_day: string | null
+  /** The address the figures are for, when it isn't the one asked about. */
+  measured: string
+  checked: string | null
+  error: '' | 'no-answer' | 'bad-address'
+  /** The figures for the 28 days up to each day. */
+  history: VitalsWeek[]
+}
+export type VitalsStanding = {
+  /** Whether the install has a key to ask Google with. */
+  ready: boolean
+  on: boolean
+  reading: boolean
+  problem: VitalsProblem
+  pages: number
+  origin: string
+  site: Record<VitalsForm, Vitals>
+  shares: Record<VitalsForm, { pages: Record<VitalsState, number>; clicks: Record<VitalsState, number> | null }>
+}
+export type VitalsRow = VitalsFigures & { id: string; address: string; title: string; clicks: number | null }
+export type VitalsList = { rows: VitalsRow[]; total: number; page: number; page_size: number }
+export type VitalsPage = { id: string; address: string; title: string; clicks: number | null } & Record<VitalsForm, Vitals>
+
+/** A Bing Webmaster Tools API key (decision 0180). The key itself is never sent back. */
+export interface BingKey {
+  id: string
+  name: string
+  added: string
+  added_by: string
+  problem: '' | 'refused'
+}
+export interface BingFound {
+  url: string
+  key_id: string | null
+  verified: boolean
+  sites: { id: string; name: string }[]
+  matches: boolean
+  kept: boolean
+}
+export interface BingFoundList {
+  sites: BingFound[]
+  problems: Record<string, 'refused' | 'unreachable'>
+}
+export interface BingDays {
+  days: number
+  first: string
+  last: string
+  missing: number
+}
+export interface BingSite {
+  id: string
+  url: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
+  error: string
+  total: number
+  done: number
+  waiting_until: string | null
+  imported_at: string | null
+  asked: boolean
+  automatic: boolean
+  next_due: string | null
+  shared: number
+  covers_more: boolean
+  totals: BingDays | null
+  searches: { dates: number; first: string; last: string; grain: '' | 'day' | 'week' } | null
+  crawl_days: number
+  linked_pages: number
+  lists: { method: string; rows: number; error: string; asked: string }[]
+  skipped: number
+}
+export interface SiteBing {
+  keys: boolean
+  kept: boolean
+  bing: BingSite | null
+}
+export interface BingKept {
+  id: string
+  url: string
+  totals: BingDays | null
+  imported_at: string | null
+}
+export interface BingWarning {
+  site_id: string
+  url: string
+  message: string
+  imported_at: string | null
+}
+
+/** The Bing screen (decision 0181). */
+export type BingPerformance = {
+  search: SiteSearch
+  url: string
+  covers_more: boolean
+  lists_grain: string
+  chart: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; uneven: boolean; grain: string } | null
+}
+export type BingListed = { name: string; now: Numbers; before: Numbers | null; page_id: string | null; page_address?: string | null }
+export type BingTable = { by: 'queries' | 'pages'; rows: BingListed[]; total: number; page: number; page_size: number; compared: boolean }
+export type BingDetail = { name: string; page_id: string | null; page_address?: string | null; now: Numbers | null; points: ChartPoint[]; rows: { name: string; now: Numbers; page_id: string | null; page_address?: string | null }[] }
+
+/** Crawling and links as Bing gave them (decision 0182). Null is what Bing left out. */
+export type BingCrawlDay = { day: string; in_index: number | null; in_links: number | null; crawled: number | null; errors: number | null }
+export type BingCrawl = { note: string; given: Record<string, number>;
+  days: BingCrawlDay[]
+  totals: Record<'crawled' | 'errors' | 'code_2xx' | 'code_301' | 'code_302' | 'code_4xx' | 'code_5xx' | 'other_codes' | 'blocked_by_robots' | 'dns_failures' | 'timeouts', number | null>
+  latest: BingCrawlDay | null
+  sitemaps: { url: string; parent: string; status: string; url_count: number | null; last_crawled: string | null }[]
+}
+export type BingIssue = { address: string; http_code: number | null; issues: string[]; in_links: number | null; first_seen: string; page_id: string | null; page_address?: string | null }
+export type BingIssues = { note: string; rows: BingIssue[]; total: number; page: number; page_size: number }
+export type BingLinks = { note: string; rows: { address: string; count: number; page_id: string | null; page_address?: string | null }[]; total: number; page: number; page_size: number }
+export type BingSources = { rows: { source: string; anchor: string; first_seen: string; last_seen: string }[]; total: number }
+
+/** Bing beside Google (decision 0183). */
+export type BingOnPage = { bing: { start: string; end: string; now: Numbers | null; searches: { query: string; now: Numbers }[] } | null }
+export type BingBesideRow = { query: string; bing: Numbers; google: Numbers }
+export type BingBeside = { start: string; end: string; google: boolean; note: string; notes: string[]; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }
+
+// --- alerts (decision 0212) ---
+export type AlertSeverity = 'look' | 'watch' | 'good'
+export type AlertStatus = 'open' | 'resolved' | 'dismissed' | 'snoozed'
+/** `unit` is empty, `%`, or `position`, where up is worse. Null for what isn't known. */
+/** `better` is empty when the check doesn’t say which way is. */
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better: '' | 'more' | 'less' }
+export type AlertRow = {
+  id: string
+  site: string
+  check: string
+  severity: AlertSeverity
+  status: AlertStatus
+  title: string
+  what: string
+  figure: AlertFigure | null
+  /** The day it began in the data, the day it was first found in, and the newest. For most checks the first two are the same. */
+  began: string | null
+  since: string | null
+  day: string | null
+  created: string
+  changed: string
+  /** Empty when it changed by itself. */
+  changed_by: string
+  snoozed_until: string | null
+  /** The check no longer finds it. */
+  over: boolean
+  returned: number
+  /** The first few pages or searches behind it, and how many there are. */
+  names: string[]
+  kind: AlertItem['kind'] | ''
+  items_total: number
+}
+export type AlertList = {
+  rows: AlertRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: Record<AlertStatus, number>
+  checks: Record<string, string>
+  /** For one site, the newest day answered for. */
+  checked: string | null
+  /** The checks that can't answer yet. */
+  waiting: { site: string; title: string; why: string }[]
+}
+/** An alert someone set up (decision 0213): a figure, some filters, and a change or a limit. */
+export type OwnFilter = { on: 'page' | 'query' | 'country' | 'device'; operator: 'contains' | 'not_contains' | 'equals' | 'not_equals' | 'starts_with'; value: string }
+export type OwnRule = {
+  metric: 'clicks' | 'impressions' | 'ctr' | 'position'
+  filters: OwnFilter[]
+  days: 1 | 7 | 14 | 28 | 91
+  /** For a position, `fell` is worse, which is a higher number. */
+  test: 'fell' | 'rose' | 'under' | 'over'
+  amount: number
+  unit: 'percent' | 'number'
+  against: 'before' | 'last_year'
+  least: number
+}
+export type OwnIn = { name: string; severity: AlertSeverity; on: boolean; rule: OwnRule }
+/** With its rule in words, and its alert while there is one that isn't over. */
+export type OwnAlert = Omit<OwnIn, 'rule'> & { id: string; /** Null when it can't be read, and has to be set again. */ rule: OwnRule | null; sentence: string; alert: string | null }
+/** What it would have found in the last 90 days. */
+export type OwnTried = {
+  sentence: string
+  unit: string
+  times: { first: string; last: string }[]
+  days: { day: string; now: number | null; before: number | null; /** Null when some of the days it needs aren't known. */ holds: boolean | null }[]
+  unknown: number
+  /** Nothing at all matches the filters. */
+  empty: boolean
+  notes: string[]
+}
+/** Somewhere alerts go (decision 0214): one person's email, a Slack channel or a webhook. */
+export type PlaceIn = {
+  all_sites: boolean
+  kind: 'email' | 'slack' | 'webhook'
+  person: string | null
+  webhook: string | null
+  name: string
+  levels: AlertSeverity[]
+  on: boolean
+  when: 'now' | 'daily' | 'weekly'
+  hour: number
+  /** From Monday as 0. */
+  weekday: number
+  zone: string
+  /** A summary of each week, on that day at that hour. */
+  digest: boolean
+}
+export type AlertPlace = PlaceIn & {
+  id: string
+  /** The person's email, what the Slack address is called, or the webhook's address. */
+  title: string
+  sent: string | null
+  /** Why nothing goes there now, or why the last message didn't. */
+  problem: string
+}
+export type AlertPlaces = { places: AlertPlace[]; people: { id: string; email: string }[]; webhooks: { id: string; url: string }[]; mail: boolean }
+export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
+export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }
+export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }
+export type AlertCount = { site: string; look: number; watch: number; good: number }
+export type AlertLimit = { name: string; title: string; value: number; usual: number; least: number | null; most: number | null; whole: boolean }
+export type AlertCheck = { name: string; title: string; about: string; source: string; on: boolean; limits: AlertLimit[]; unsure: string; day: string | null }
+
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'
 export type NamedPage = { id: string | null; title: string; address: string }

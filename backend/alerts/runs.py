@@ -24,7 +24,7 @@ from briefs import jobs
 from briefs.models import Job
 from sites.models import Site
 
-from . import registry
+from . import news, registry
 from .models import Alert, SiteCheck
 from .registry import Check, Found, subject_of
 
@@ -74,16 +74,26 @@ def again(workspace: Workspace, site_id: UUID, sources: Iterable[str] | None = N
         queue(workspace, [site_id], name)
 
 
+def anew(workspace: Workspace, site_id: UUID, name: str) -> None:
+    """Have one check answer again from the data already here, as what it goes by changed. Call it in that
+    transaction, which holds the site."""
+    _clear_checks(workspace, site_id, [name])
+    queue(workspace, [site_id], registry.CHECKS[name].source)
+
+
 def _clear(workspace: Workspace, site_id: UUID, sources: Collection[str]) -> None:
     """No day is answered for any more. The caller holds the site."""
-    checks = [check.name for check in registry.CHECKS.values() if check.source in sources]
+    _clear_checks(workspace, site_id, [c.name for c in registry.CHECKS.values() if c.source in sources])
+
+
+def _clear_checks(workspace: Workspace, site_id: UUID, checks: list[str]) -> None:
     SiteCheck.objects.bulk_create(
         [SiteCheck(workspace=workspace, site_id=site_id, check_name=name) for name in checks],
         ignore_conflicts=True,
     )
     rows = SiteCheck.objects.in_workspace(workspace).filter(site_id=site_id, check_name__in=checks)
     held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
-    rows.filter(id__in=held).update(day=None, ran=timezone.now())
+    rows.filter(id__in=held).update(day=None, unsure="", ran=timezone.now())
 
 
 def run(job: Job) -> None:
@@ -160,11 +170,12 @@ def _run(
     seen = _state(row)
     answer: _Answer | None = None
     unsure = ""
+    stopped = False
     if not is_on(check, row) or (day is None and not waiting and not check.every_look):
         # Turned off, or its source is gone, so nothing would ever say its alerts are over.
         if not live(workspace, site.id, check.name).exists():
             return
-        answer = _Answer({}, set(), None)
+        answer, stopped = _Answer({}, set(), None), True
     elif waiting and not check.every_look:
         unsure = waiting
     elif (
@@ -177,7 +188,7 @@ def _run(
         # Never for an older day either: a property that was far behind can bring one.
         return
     else:
-        answer, unsure = _ask(workspace, site, check, row, day)
+        answer, unsure = _ask(job, workspace, site, check, row, day)
     with jobs.leased(job):
         own = _held_row(site, check)
         if own is None or _state(own) != seen:
@@ -189,7 +200,7 @@ def _run(
             # With one it can't say anything about, the day isn't done and is asked about again.
             own.day = own.day if answer.unsure else answer.day
             own.unsure = SOME_UNSURE if answer.unsure else ""
-            _write(workspace, site, check, answer)
+            _write(workspace, site, check, answer, told=not stopped)
         own.save()
 
 
@@ -215,7 +226,7 @@ def _state(row: SiteCheck | None) -> tuple:
 
 
 def _ask(
-    workspace: Workspace, site: Site, check: Check, row: SiteCheck | None, day: date | None
+    job: Job, workspace: Workspace, site: Site, check: Check, row: SiteCheck | None, day: date | None
 ) -> tuple[_Answer | None, str]:
     """What the check finds, or None with why it can't say. One that breaks never stops the others."""
     try:
@@ -227,7 +238,7 @@ def _ask(
     # By the last to end, of several for one subject.
     recent = here.filter(over__gt=timezone.now() - SAME).order_by("over")
     ended = {a.subject: _going(a, day) for a in recent if a.subject not in going}
-    look = registry.Look(workspace, site, day, limits, going, ended)
+    look = registry.Look(workspace, site, day, limits, going, ended, alive=lambda: jobs.heartbeat(job))
     try:
         found = check.run(look)
         by_subject = {subject_of(f.subject): (_content(f), f.began or day) for f in found}
@@ -236,6 +247,8 @@ def _ask(
         return _Answer(by_subject, {subject_of(s) for s in look.unsure}, day), ""
     except registry.CannotSay as e:
         return None, str(e)[:300]
+    except jobs.LeaseLost:
+        raise
     except Exception as e:
         # The type only: its message can hold a site's figures or searches.
         log.error("Alert check %s failed for site %s: %s", check.name, site.id, type(e).__name__)
@@ -290,17 +303,21 @@ def _content(found: Found) -> dict:
     }
 
 
-def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer) -> None:
+def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer, told: bool) -> None:
+    """`told` is False when its alerts end only because nothing looks any more, which isn't news."""
     now = timezone.now()
     here = Alert.objects.in_workspace(workspace).filter(site=site, check_name=check.name)
     recent = here.filter(Q(over=None) | Q(over__gt=now - SAME))
     held = list(recent.select_for_update().order_by("id"))
     # Of several for one subject the last is kept: the live one, or else the one over most recently.
+    was = {a.id: news.shown(a) for a in held}
+    kept = list(held)
     by_subject = {a.subject: a for a in sorted(held, key=lambda a: (a.over is None, a.over or now))}
     for subject, (content, began) in answer.found.items():
         alert = by_subject.get(subject)
         if alert is None:
             alert = Alert(workspace=workspace, site=site, check_name=check.name, subject=subject, changed=now)
+            kept.append(alert)
         else:
             _still(alert, now)
         if answer.day is not None:
@@ -315,8 +332,13 @@ def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer) -> N
         alert.save()
     for alert in held:
         if alert.over is None and alert.subject not in answer.found and alert.subject not in answer.unsure:
+            if alert.status == Alert.Status.SNOOZED and alert.snoozed_until and alert.snoozed_until <= now:
+                # Its snooze had ended, so people saw it as open.
+                was[alert.id] = alert.severity
             end(alert, now)
             alert.save()
+    if told:
+        news.note(workspace, site.id, [(a, was.get(a.id)) for a in kept])
 
 
 def _still(alert: Alert, now: datetime) -> None:

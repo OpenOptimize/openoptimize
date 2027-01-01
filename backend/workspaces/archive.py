@@ -29,7 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from analytics.models import (
     AnalyticsGap,
     AnalyticsPart,
@@ -47,6 +47,7 @@ from analytics.models import (
     SiteAnalytics,
     TotalDay,
 )
+from bing import models as bing
 from briefs.models import (
     Brief,
     BriefTag,
@@ -73,6 +74,7 @@ from crawlers.models import (
     LogDay,
     LogUpload,
 )
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -108,8 +110,18 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from reports.models import SavedReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -127,6 +139,7 @@ from sites.models import (
     SiteSource,
 )
 from usage.models import Budget, CostRecord
+from webvitals.models import PageVitals, SiteVitals, VitalsCheck
 
 from .markdown import to_markdown
 from .models import ExportPart, WorkspaceExport
@@ -182,6 +195,13 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     BrandQueryDay: "search-brand-query-days.json",
     HourTotal: "search-hour-totals.json",
     HourPage: "search-hour-page-days.json",
+    PageIndex: "index-pages.json",
+    IndexChange: "index-changes.json",
+    IndexDay: "index-days.json",
+    Sitemap: "index-sitemaps.json",
+    SitemapPage: "index-sitemap-pages.json",
+    SiteVitals: "web-vitals-sites.json",
+    PageVitals: "web-vitals-pages.json",
     AnalyticsProperty: "analytics-properties.json",
     SiteAnalytics: "analytics-site-properties.json",
     AnalyticsPart: "analytics-parts.json",
@@ -203,7 +223,11 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SitePage: "site-pages.json",
     PageKeyword: "page-keywords.json",
     DismissedPage: "dismissed-pages.json",
+    SavedFilter: "saved-filters.json",
+    BrandWords: "brand-words.json",
+    SiteGroup: "page-and-keyword-groups.json",
     DismissedIdea: "dismissed-ideas.json",
+    SavedReport: "saved-reports.json",
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
@@ -217,19 +241,27 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Note: "notes.json",
     NotePage: "note-pages.json",
     SiteCheck: "alert-checks.json",
+    OwnAlert: "own-alerts.json",
     Alert: "alerts.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
     PublishedMedia: "published-images.json",
+    bing.BingSite: "bing-sites.json",
+    bing.BingLink: "bing-site-links.json",
+    **{model: f"bing-{model._meta.model_name}.json" for model in bing.FIGURES},
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
+    KeptFilter: "Long filters that links to this server name. The saved ones are in saved-filters.json.",
+    bing.BingKey: "A Bing Webmaster Tools API key is a credential. Add it again where you take the data.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
     ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
     Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
+    Destination: "Where alerts go holds Slack addresses. Set them up again where you take the data.",
+    Told: "News of alerts still to be sent goes with where it was to be sent.",
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
     ConnectAttempt: "Someone part way through connecting Google. It works only in their browser.",
     OrganisationConnection: "A Google connection is a credential. Connect again where you take the data.",
@@ -238,10 +270,16 @@ LEFT_OUT: dict[type[models.Model], str] = {
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
     LogBatch: "Crawler requests on their way to being counted, for a minute or so.",
     LogUpload: "How reading a log file went. What was in it is in the crawler files.",
+    SiteShare: "How the day's checks of a property are shared out. It is worked out again each time.",
+    SitemapCheck: "When Search Console was last asked for a site's sitemaps. It is asked again each day.",
+    VitalsCheck: "How the last round of Core Web Vitals went. It goes round again each day.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",
 }
+
+# Google's own names for how a page stands in its index.
+INDEX_WORDS = ("verdict", "robots", "indexing", "fetch", "rich", "crawled_as")
 
 # Never written, whatever model they turn up on.
 SECRET_FIELDS = {
@@ -252,6 +290,8 @@ SECRET_FIELDS = {
     "secret_sealed",
     "password",
     "password_sealed",
+    "key_sealed",
+    "address_sealed",
 }
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
@@ -632,6 +672,39 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
 
+        reports = _JsonList(archive, path("saved-reports.json"), redactor)
+        for row in (
+            SavedReport.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("site_id", "name")
+            .iterator(chunk_size=500)
+        ):
+            reports.add(_row(row), _named(SavedReport, "report"))
+        reports.close()
+
+        brand_words = _JsonList(archive, path("brand-words.json"), redactor)
+        own = BrandWords.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id").iterator(chunk_size=100):
+            brand_words.add(_row(row), _named(BrandWords))
+        brand_words.close()
+
+        grouped = _JsonList(archive, path("page-and-keyword-groups.json"), redactor)
+        own = SiteGroup.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id", "kind", "name", "id").iterator(chunk_size=20):
+            grouped.add(_row(row), _named(SiteGroup))
+        grouped.close()
+
+        # Only those shared: one that isn't is seen by nobody but whoever made it.
+        saved = _JsonList(archive, path("saved-filters.json"), redactor)
+        for row in (
+            SavedFilter.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, shared=True)
+            .order_by("site_id", "name", "id")
+            .iterator(chunk_size=100)
+        ):
+            saved.add(_row(row), _named(SavedFilter))
+        saved.close()
+
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)
         for row in (
@@ -679,6 +752,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.order_by("site_id", "id").iterator(chunk_size=200):
                 listed.add(_row(row), _named(model, "check_name"))
             listed.close()
+        listed = _JsonList(archive, path(IN_ARCHIVE[OwnAlert]), redactor)
+        own = OwnAlert.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id", "id").iterator(chunk_size=200):
+            listed.add(_row(row), _named(OwnAlert))
+        listed.close()
         # What Search Console said (decision 0071): figures name their address and query by
         # number, as they are stored. Only rows tied to this workspace's own.
         for model, ties, fixed in (
@@ -710,6 +788,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (BrandQueryDay, ("property", "query"), ("brand",)),
             (HourTotal, ("property",), ()),
             (HourPage, ("property", "address"), ()),
+            (PageIndex, ("page",), INDEX_WORDS),
+            (IndexChange, ("page",), INDEX_WORDS),
+            (IndexDay, ("site",), ()),
+            (Sitemap, ("site",), ("key", "within", "kind")),
+            (SitemapPage, ("sitemap", "page"), ()),
+            (SiteVitals, ("site",), ("form",)),
+            (PageVitals, ("page",), ("form",)),
             # The same from Google Analytics (decision 0141).
             (AnalyticsProperty, (), ("run", "account", "blind")),
             (SiteAnalytics, ("site", "property"), ()),
@@ -761,6 +846,24 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
             for row in rows.iterator(chunk_size=2000):
                 listed.add(_row(row), _named(model, "crawler"))
+            listed.close()
+
+        # What Bing Webmaster Tools said (decision 0180): rows name their page and query by
+        # number, as stored. Only rows tied to this workspace's own.
+        for model, ties, fixed in (
+            (bing.BingSite, (), ("run", "status")),
+            (bing.BingLink, ("site", "bing_site"), ()),
+            *(
+                (model, ("bing_site",), ("digest", "method"))
+                for model in bing.FIGURES
+                if model is not bing.InboundLink
+            ),
+            (bing.InboundLink, ("page",), ("digest",)),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            own = {f"{tie}__workspace": workspace for tie in ties}
+            for row in model.objects.in_workspace(workspace).filter(**own).order_by("id").iterator(2000):
+                listed.add(_row(row), _named(model, *fixed))
             listed.close()
 
         # Where briefs were sent and what was sent (decision 0068), without any password.
@@ -848,6 +951,12 @@ page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
 link-checks.json   What each address those links name answered.
+page-keywords.json     The target keyword chosen for each page.
+page-scores.json       Each page's content scores.
+keyword-briefs.json    What those scores were worked out against.
+dismissed-pages.json   Pages taken off Opportunities.
+dismissed-ideas.json   Ideas taken off Opportunities.
+saved-reports.json     Reports saved under a name, with their settings.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
 search-*.json      What was imported from Search Console. Figures name their address and
@@ -855,6 +964,18 @@ search-*.json      What was imported from Search Console. Figures name their add
                    what each is. search-days.json lists the days of web search held whole,
                    and search-parts.json those of every other kind. Never add two files or
                    two sources together: they split the same clicks in different ways.
+saved-filters.json    Filters saved under a name, for each site.
+brand-words.json      The words that make a search a branded one, for each site.
+page-and-keyword-groups.json  Groups of pages or searches, with their rules.
+bing-*.json        What was imported from Bing Webmaster Tools. Never add two files of clicks
+                   together: they split the same ones in different ways.
+index-pages.json   What Google last answered about each page in its index, in full.
+index-changes.json Every change in how a page stood in Google's index, and when it was seen.
+index-days.json    How many of each site's pages were indexed, by day, and Google's reasons.
+index-sitemaps.json       Each site's sitemaps, as Google and the last read had them.
+index-sitemap-pages.json  Which pages each of those sitemaps held.
+web-vitals-sites.json     Core Web Vitals for the host each site is on, as Google last gave them.
+web-vitals-pages.json     The same for each page.
 schedules.json     What is done again and again by itself, such as looking for new
                    days of one of the search-properties.json, and when it is next due.
 analytics-*.json   What was imported from Google Analytics. Figures name their page and
@@ -874,6 +995,7 @@ writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
 alerts.json        What the checks found on each site, and what became of it.
 alert-checks.json  Which checks are on for each site, and the limits someone changed.
+own-alerts.json    The alerts people set up for each site themselves.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every
@@ -884,6 +1006,6 @@ guests.json        Which guests each brief is assigned to.
 manifest.json      When this was made and how many of each there are.
 
 Not included: passwords (your websites' included), sign-in sessions, access tokens, webhooks and their
-secrets, share link and invite tokens, reset links, the work queue, and the
-install's search provider keys.
+secrets, your Bing keys, where alerts are sent, share link and invite tokens, reset links, the work
+queue, and the install's search provider keys.
 """

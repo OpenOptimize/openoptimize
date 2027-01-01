@@ -195,6 +195,8 @@ class SummaryOut(Schema):
     sessions: int = 0
     # Visits on the site's host for which Google names no page. In none of the figures.
     nowhere: int = 0
+    # Days of these that aren't in, or not for every property. Unknown, and not 0.
+    missing: int = 0
 
 
 def _manage(request: HttpRequest) -> Workspace:

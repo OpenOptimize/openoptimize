@@ -1,0 +1,148 @@
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { fill, row } from './reports-data.ts'
+
+// The Reports screen and one report (decision 0150). Every figure is made up.
+
+test.beforeEach(({ api }) => fill(api))
+const ONE = '/sites/s1/reports/close-to-the-top'
+
+for (const width of [390, 768, 1100, 1440]) {
+  test(`each report has a card that says what it found at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites/s1/reports')
+    const card = page.getByRole('listitem').filter({ hasText: 'Close to the top' })
+    await expect(card.getByText('1,240')).toBeVisible()
+    await expect(card.getByText('If all 3 searches reached position 3. An estimate.')).toBeVisible()
+    await expectNoPageOverflow(page)
+    await card.click()
+    await expect(page).toHaveURL(ONE)
+  })
+
+  test(`a report lists the searches behind it at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(ONE)
+    await expect(page.getByRole('heading', { name: 'Close to the top' })).toBeVisible()
+    await expect(page.getByRole('button', { name: row(1).name, exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Optimize/ })).toHaveCount(2)
+    await expectNoPageOverflow(page)
+  })
+}
+
+test('the menu keeps Reports marked while one is open', async ({ page }) => {
+  await page.goto(ONE)
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link', { name: 'Reports' })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('link', { name: 'Back to Reports' }).click()
+  await expect(page).toHaveURL('/sites/s1/reports')
+})
+
+test('a row says why it is there, and leads to Optimize', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(ONE)
+  await page.getByRole('button', { name: row(1).name, exact: true }).click()
+  await expect(page.getByText(row(1).why)).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: row(1).name, exact: true })).toBeFocused()
+  await page.getByRole('button', { name: `Optimize the page for ${row(1).name}` }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('settings are changed, and only what differs is kept in the address', async ({ page, api }) => {
+  await page.goto(ONE)
+  const settings = page.getByRole('main').getByRole('button', { name: 'Settings' })
+  await settings.click()
+  await page.getByLabel('To position').fill('10')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(() => api.reportsAsked.at(-1)).toEqual({ settings: '{"last":10}' })
+  await expect(settings).toContainText('1 changed')
+  // Someone using a keyboard is still where they were.
+  await expect(settings).toBeFocused()
+  await settings.click()
+  await expect(page.getByLabel('To position')).toHaveValue('10')
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect.poll(() => api.reportsAsked.at(-1)).toEqual({})
+})
+
+test('the list is searched and sorted on the server', async ({ page, api }) => {
+  await page.goto(ONE)
+  await page.getByLabel('Find a search').fill('ladder')
+  await page.getByRole('button', { name: 'Position', exact: true }).click()
+  await expect.poll(() => api.reportsAsked.at(-1)).toEqual({ q: 'ladder', sort: 'position', direction: 'asc' })
+})
+
+test('a report is saved under a name, renamed and deleted', async ({ page, api }) => {
+  await page.goto(`${ONE}?settings=%7B%22last%22%3A10%7D`)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByLabel('Name').fill('First page')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'First page' })).toBeVisible()
+  expect(api.reports!.saved[0]).toMatchObject({ report: 'close-to-the-top', name: 'First page', settings: { first: 4, last: 10, impressions: 100, goal: 3 }, range: '28' })
+
+  await page.goto('/sites/s1/reports')
+  await page.getByRole('link', { name: 'First page' }).click()
+  await expect.poll(() => JSON.parse(api.reportsAsked.at(-1)!.settings!).last).toBe(10)
+  await page.getByRole('button', { name: 'Saved' }).click()
+  await page.getByLabel('Name').fill('Nearly there')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Nearly there' })).toBeVisible()
+  await page.getByRole('button', { name: 'Saved' }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('heading', { name: 'Close to the top' })).toBeVisible()
+  expect(api.reports!.saved).toEqual([])
+})
+
+test('nothing is saved while the figures are still for what was asked before', async ({ page }) => {
+  await page.goto(ONE)
+  await expect(page.getByRole('button', { name: row(1).name, exact: true })).toBeVisible()
+  let go = () => {}
+  const held = new Promise<void>((r) => { go = r })
+  await page.route('**/reports/close-to-the-top?*', async (route) => { await held; await route.fallback() })
+  await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+  await page.getByLabel('To position').fill('10')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByLabel('Name').fill('First page')
+  const save = page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeDisabled()
+  go()
+  await expect(save).toBeEnabled()
+})
+
+test('it says how it was worked out and what it leaves out', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(ONE)
+  await page.getByRole('button', { name: 'How it’s worked out' }).click()
+  await expect(page.getByText('Searches with an average position from 4 to 20, shown at least 100 times.')).toBeVisible()
+  await expect(page.getByText(/62 of 120 clicks/)).toBeVisible()
+  await expectNoPageOverflow(page)
+})
+
+test('a small site is offered what it does have', async ({ page, api }) => {
+  Object.assign(api.report!, { rows: [], total: 0, offer: { label: 'Show the 6 searches with at least 10 impressions', settings: { ...api.report!.settings, impressions: 10 } } })
+  await page.goto(ONE)
+  await expect(page.getByText('No searches at these positions with at least 100 impressions')).toBeVisible()
+  await page.getByRole('button', { name: 'Show the 6 searches with at least 10 impressions' }).click()
+  await expect.poll(() => api.reportsAsked.at(-1)).toEqual({ settings: '{"impressions":10}' })
+})
+
+test('without Search Console there is a way to connect it', async ({ page, api }) => {
+  const search = { ...api.report!.search!, state: 'connect' as const, period: null, first: null, last: null }
+  api.reports!.search = search
+  Object.assign(api.report!, { search, card: null, rows: [], total: 0 })
+  for (const path of ['/sites/s1/reports', ONE]) {
+    await page.goto(path)
+    await expect(page.getByRole('link', { name: 'Connect Search Console' })).toBeVisible()
+  }
+})
+
+test('cards are asked for again as an import goes on', async ({ page, api }) => {
+  await page.clock.install()
+  api.reports!.search = { ...api.reports!.search!, importing: true, days_done: 0, days_total: 480 }
+  await page.goto('/sites/s1/reports')
+  const card = page.getByRole('listitem').filter({ hasText: 'Close to the top' })
+  await expect(card.getByText('1,240')).toBeVisible()
+  api.report!.card = { ...api.report!.card!, value: 1300 }
+  api.reports!.search = { ...api.reports!.search!, days_done: 29 }
+  await page.clock.runFor(11_000)
+  await expect(card.getByText('1,300')).toBeVisible()
+})

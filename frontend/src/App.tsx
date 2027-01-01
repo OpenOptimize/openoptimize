@@ -8,14 +8,21 @@ import { NewBrief } from './screens/NewBrief'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
+import { Groups } from './screens/Groups'
 import { HowScoresWork } from './screens/HowScoresWork'
+import { Alerts, AllAlerts } from './screens/Alerts'
 import { AllSites } from './screens/AllSites'
+import { Indexing } from './screens/Indexing'
+import { WebVitals } from './screens/WebVitals'
 import { Opportunities } from './screens/Opportunities'
+import { Report } from './screens/Report'
+import { Reports } from './screens/Reports'
 import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { Crawlers } from '@/screens/Crawlers'
 import { SearchConsole } from './screens/SearchConsole'
 import { Analytics } from './screens/Analytics'
+import { Bing } from './screens/Bing'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -52,14 +59,22 @@ const router = createBrowserRouter([
       { path: 'links', element: <SharedLinks /> },
       { path: 'how-scores-work', element: <HowScoresWork /> },
       { path: 'sites', element: <AllSites /> },
+      { path: 'alerts', element: <AllAlerts /> },
       { path: 'sites/:id', element: <Navigate to="overview" replace /> },
       { path: 'sites/:id/overview', element: <Overview /> },
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
+      { path: 'sites/:id/groups', element: <Groups /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
+      { path: 'sites/:id/reports', element: <Reports /> },
+      { path: 'sites/:id/reports/:key', element: <Report /> },
       { path: 'sites/:id/changes', element: <Changes /> },
+      { path: 'sites/:id/alerts', element: <Alerts /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'sites/:id/crawlers', element: <Crawlers /> },
       { path: 'sites/:id/analytics', element: <Analytics /> },
+      { path: 'sites/:id/bing', element: <Bing /> },
+      { path: 'sites/:id/indexing', element: <Indexing /> },
+      { path: 'sites/:id/web-vitals', element: <WebVitals /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

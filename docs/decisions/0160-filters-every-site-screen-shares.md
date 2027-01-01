@@ -40,5 +40,5 @@ so the chart above it was of something else. Reports, saved filters and groups n
 - On 1.7 million made-up rows (100,000 queries, 5,000 pages, 56 days), the chart and the list each took 0.2 to 5.4 seconds with a filter, and 3.3
   to 4.1 with none, on a busy machine. Nothing is kept ready-made for filters.
 - The public API keeps its own flat filters for now.
-- A pasted list too long for an address is refused on the screen until lists can be kept on the server.
+- A pasted list too long for an address is kept on the server ([0161](0161-saved-filters-and-long-lists.md)).
 - Filters on country and device beside the menus of the same name have to hold as well as them.

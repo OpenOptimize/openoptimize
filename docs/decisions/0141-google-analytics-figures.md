@@ -50,7 +50,8 @@ times in a row. It never replaces what Google gave after the 12 days. A smaller
 drop is taken at once, as Google corrects key events downward too.
 
 **Unknown is never 0.** When the account can't see revenue, the day's revenue is
-stored as unknown. A total that includes such a day is unknown too. Once an
+stored as unknown. An amount already known is kept, with the visits it came with, once
+Google had finished counting the day. A total that includes such a day is unknown too. Once an
 account that can see it is connected, the import prefers that account and reads
 those days again. How many days are sampled, held back or rolled up is kept for
 each kind, and shown.

@@ -143,6 +143,7 @@ function Summary({ siteId, held }: { siteId: string; held: string }) {
     <div className="box px-3 py-2.5">
       <div className="font-medium tabular-nums">{visits(data.sessions)}</div>
       <p className="text-[12.5px] text-muted-foreground">That began on this site’s pages, {day(data.first)} to {day(data.last)}</p>
+      {data.missing > 0 && <p className="text-[12.5px] text-muted-foreground">{data.missing === 1 ? '1 of these days isn’t' : `${number(data.missing)} of these days aren’t`} in, so this can be too low.</p>}
       {data.nowhere > 0 && <p className="text-[12.5px] text-muted-foreground">Another {visits(data.nowhere)} came to its host with no page named by Google, so no page counts them.</p>}
     </div>
   )

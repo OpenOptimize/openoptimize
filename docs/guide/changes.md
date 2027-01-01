@@ -5,7 +5,7 @@ description: Note what changed on your site and see it on every chart, beside th
 
 **Changes**, under the site's name in the menu, lists what changed on the site and
 when, the newest first. The same changes are marked along the foot of every chart
-of the site's Search Console figures.
+of the site's Search Console figures, and on the one of its [indexed pages](indexing.md).
 
 | Mark | What it is |
 | --- | --- |

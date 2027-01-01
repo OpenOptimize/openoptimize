@@ -609,7 +609,7 @@ def test_a_used_up_allowance_waits(owner, fake, site):
 # --- accounts ----------------------------------------------------------------------------
 
 
-def test_hidden_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(owner, fake, site):
+def test_anonymized_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(owner, fake, site):
     [token] = fake.live
     fake.blind = {token}
     sold = {ago(1): [visit(totalRevenue=5, keyEvents=1)], ago(30): [visit(totalRevenue=7)]}
@@ -639,6 +639,57 @@ def test_a_figure_read_before_the_account_changed_is_read_again(owner, fake, sit
     use(owner, site, NUMBER)
     work()
     assert set(TotalDay.objects.values_list("revenue", flat=True)) == {5, 7}
+
+
+def test_known_revenue_is_kept_when_the_next_account_is_not_shown_it(owner, fake, site):
+    [first] = fake.live
+    fake.add(days={ago(n): [visit(totalRevenue=5, sessions=2)] for n in range(1, 8)})
+    use(owner, site, NUMBER)
+    work()
+    # The two newest were still being counted. The rest had been.
+    fake.blind = {connect(owner, fake, "2002", "kim@client.example")}
+    fake.barred = {first}
+    for n in range(1, 8):
+        fake.days[NUMBER][ago(n)] = [visit(totalRevenue=5, sessions=3)]
+    again(owner, site)
+    for model in (TotalDay, LandingDay):
+        held = {
+            day: (sessions, paid)
+            for day, sessions, paid in model.objects.values_list("day", "sessions", "revenue")
+        }
+        assert held == {ago(n): (3, None) if n <= 2 else (2, 5) for n in range(1, 8)}
+
+
+def test_an_account_that_lost_the_property_says_more_than_a_dead_one_after_it(owner, fake, site):
+    [first] = fake.live
+    fake.add(days={ago(1): [visit()]})
+    use(owner, site, NUMBER)
+    work()
+    second = connect(owner, fake, "2002", "kim@client.example")
+    fake.barred = {first}
+    del fake.live[second]
+    [said] = again(owner, site)["properties"]
+    assert (said["status"], said["error"]) == ("failed", importing.NO_ACCESS)
+
+
+def test_the_summary_says_how_many_days_are_not_in(owner, fake, site):
+    fake.add(days={ago(n): [visit(sessions=2)] for n in range(1, 41)})
+    use(owner, site, NUMBER)
+    work()
+    said = owner.get(path(site, "/summary")).json()
+    assert (said["sessions"], said["missing"], said["first"]) == (56, 0, str(ago(28)))
+    AnalyticsPart.objects.filter(kind=Kind.LANDING, day__lt=ago(1)).delete()
+    LandingDay.objects.filter(day__lt=ago(1)).delete()
+    said = owner.get(path(site, "/summary")).json()
+    assert (said["sessions"], said["missing"]) == (2, 27)
+
+
+def test_a_host_spelled_two_ways_is_counted_whole(owner, fake, site):
+    fake.add(days={ago(1): [visit(sessions=9), visit(host="www.example.com.", sessions=1)]})
+    fake.add("2", days={ago(1): [visit(sessions=5)]})
+    use(owner, site, NUMBER, "2")
+    work()
+    assert owner.get(path(site, "/summary")).json()["sessions"] == 10
 
 
 def test_one_that_sees_revenue_but_not_the_property_changes_nothing(owner, fake, site):

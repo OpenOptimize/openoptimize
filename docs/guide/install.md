@@ -40,6 +40,7 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
 | `GOOGLE_LANGUAGE_API_KEY` | No | Adding words Google recognizes on the ranking pages to a brief's terms. See [Google language data](#google-language-data). |
+| `GOOGLE_CRUX_API_KEY` | No | A site's Core Web Vitals. Free. See [Core Web Vitals](#core-web-vitals). |
 | `OPENOPTIMIZE_CACHE_BACKEND` | No | Where searches, answers and pages are cached so nothing is paid for twice. `disk` (the default) keeps them with the app's data. `s3` keeps them in S3-compatible storage that several servers can share; set `OPENOPTIMIZE_CACHE_S3_BUCKET` too, and the other `OPENOPTIMIZE_CACHE_S3_*` settings in `.env.example` as your storage needs. |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
@@ -72,6 +73,21 @@ until a brief is rebuilt. To bring Google's words into an existing brief, open
 
 If Google refuses the key or cannot be reached, the brief is built without it,
 and **Pages** says why.
+
+### Core Web Vitals
+
+Optional and free. With a Google key, a site can show
+[how fast people find its pages](web-vitals.md), from people using Chrome.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make or pick a
+   project, and turn on the **Chrome UX Report API**.
+2. Under **APIs & Services**, then **Credentials**, create an API key, and limit it to
+   the Chrome UX Report API.
+3. Put it in `.env` as `GOOGLE_CRUX_API_KEY` and restart.
+
+The key is never shown or logged, and isn't in exports. Google gets the addresses of the
+pages in each site someone starts this for, so leave it off for sites whose addresses are
+private. All sites share the key and its limit.
 
 ### Site icons
 
@@ -273,6 +289,13 @@ uploads.
 The worker scores the [pages of one site](site-pages.md#score-your-pages) at a time, so
 a second site waits. To score more at once, set `WORKER_SCORE_THREADS` in `.env`, such
 as `2`, and restart.
+
+## Asking Google about several sites at once
+
+The worker asks Google whether pages are in its index one at a time, about 2,000 an
+hour. With many large sites, set `WORKER_INSPECT_THREADS` in `.env`, such as `2`, and
+restart. Each Search Console property still has at most 2,000 a day, which is Google's
+limit.
 
 ## Load example briefs
 

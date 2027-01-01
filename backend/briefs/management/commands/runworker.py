@@ -108,6 +108,18 @@ class Command(BaseCommand):
             default=int(os.environ.get("WORKER_SCORE_THREADS", "1")),
             help="Threads that run only the scoring of a site's pages, so nothing else waits behind it",
         )
+        parser.add_argument(
+            "--inspect-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_INSPECT_THREADS", "1")),
+            help="Threads that only ask Google about sites' pages, which goes on for hours",
+        )
+        parser.add_argument(
+            "--vitals-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_VITALS_THREADS", "1")),
+            help="Threads that only read Core Web Vitals, which waits on Google's limit for hours",
+        )
 
         parser.add_argument(
             "--crawler-threads",
@@ -123,6 +135,13 @@ class Command(BaseCommand):
             help="Threads that run only the checks for alerts, so nothing else waits behind them",
         )
 
+        parser.add_argument(
+            "--webhook-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_WEBHOOK_THREADS", "1")),
+            help="Threads that only send to webhooks, so nothing else waits for a slow receiver",
+        )
+
     def handle(self, *args, **options) -> None:
         # Pages are fetched here, so older cache entries must be under their new keys first.
         call_command("normalise_page_cache")
@@ -136,11 +155,14 @@ class Command(BaseCommand):
             for name, kinds, threads in (
                 ("sites", jobs.LONG_KINDS, options["site_threads"]),
                 ("scores", jobs.SCORE_KINDS, options["score_threads"]),
+                ("inspections", jobs.INSPECT_KINDS, options["inspect_threads"]),
+                ("vitals", jobs.VITALS_KINDS, options["vitals_threads"]),
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),
                 ("crawlers", jobs.CRAWLER_KINDS, options["crawler_threads"]),
                 ("alerts", jobs.ALERT_KINDS, options["alert_threads"]),
+                ("webhooks", jobs.HOOK_KINDS, options["webhook_threads"]),
             ):
                 for n in range(max(threads, 0)):
                     threading.Thread(
