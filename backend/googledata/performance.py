@@ -47,7 +47,7 @@ NO_ROWS = {
 }
 NO_CHART = {
     **{"clicks": 0, "impressions": 0, "ctr": None, "position": None, "previous": None},
-    **{"counted": "", "points": [], "changing": [], "missing": [], "rare_left_out": False},
+    **{"counted": "", "points": [], "changing": [], "missing": [], "lacking": [], "rare_left_out": False},
     **NOT_GIVEN,
 }
 
@@ -173,7 +173,7 @@ def chart(workspace, site_id, asked: Asked) -> dict:
     except query.NotGiven:
         return NO_CHART
     if absent(said):
-        return {**NO_CHART, "missing": sorted(_missing(said))}
+        return {**NO_CHART, "missing": sorted(_missing(said)), "lacking": sorted(_lacking(said))}
     held = _held(workspace, site_id, asked, said)
     rows = query.rows_of(workspace, site_id, asked.question())
     # A filter can need a split that rare searches are left out of, which is no fault of the days.
@@ -184,6 +184,7 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
         "missing": sorted(_missing(said) | asked.unknown),
+        "lacking": sorted(_lacking(said) | asked.unknown),
         "partial": of["partial"] or bool(asked.unknown) or bool(said["days"]["cut_short"]),
         "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
         "absent": False,
@@ -191,9 +192,11 @@ def chart(workspace, site_id, asked: Asked) -> dict:
 
 
 def daily(workspace, site_id, source: Source, first: date, last: date) -> list[sitepages.Point]:
-    """The site's figures on every day, with none for a day nothing is known of."""
+    """The site's figures on every day, with none for a day any of its properties lacks: what is made of
+    these has nowhere to say that a day is too low."""
     asked = Asked(source, [(first, last)])
-    held = _held(workspace, site_id, asked, query.ask(workspace, site_id, asked.question()))
+    said = query.ask(workspace, site_id, asked.question())
+    held = sitepages.days_in(asked.periods) - _lacking(said)
     rows = query.rows_of(workspace, site_id, asked.question())
     return sitepages.points(rows, asked.periods, held, daily=True)
 
@@ -202,6 +205,12 @@ def _missing(said: dict) -> set[date]:
     """The days figures are missing for, from any of the site's properties, so that they can be too low."""
     days = said["days"]
     return {*days["missing"], *days["never_imported"], *days["blank"], *days["unsure"]}
+
+
+def _lacking(said: dict) -> set[date]:
+    """The same without the days a property may only have been quiet on."""
+    days = said["days"]
+    return {*days["missing"], *days["never_imported"], *days["blank"]}
 
 
 def absent(said: dict) -> bool:

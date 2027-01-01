@@ -889,7 +889,7 @@ export type Performance = {
 }
 /** What people call a site. `suggested` is from its name and address, and used only once added. */
 export type BrandWords = { words: string[]; never: string[]; suggested: string[] }
-export type BrandPreview = { first: string | null; last: string | null; total: number; clicks: number; rows: { query: string; clicks: number; impressions: number; misspelled: boolean }[] }
+export type BrandPreview = { first: string | null; last: string | null; total: number; clicks: number | null; rows: { query: string; clicks: number; impressions: number; misspelled: boolean }[] }
 type PerformanceTotals = NonNullable<Performance['chart']>
 /** One way of telling branded searches apart (decision 0162). Without `branded`, `why` says why. */
 export type BrandSplit = {
