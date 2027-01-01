@@ -30,7 +30,7 @@ router = Router()
 Kind = Literal["page", "query"]
 
 
-class GroupRow(Schema):
+class GroupListRow(Schema):
     id: UUID = Field(description="What `page_group` and `query_group` take in a query's `where`.")
     kind: Kind
     name: str
@@ -41,11 +41,11 @@ class GroupRow(Schema):
 
 
 class GroupsOut(Schema):
-    groups: list[GroupRow] = Field(description="Priorities first, then by name.")
+    groups: list[GroupListRow] = Field(description="Priorities first, then by name.")
     notes: list[str]
 
 
-class PeriodIn(Schema):
+class GroupPeriodIn(Schema):
     source: Source = Field(default=Source.WEB, description="Which kind of search.")
     start: Day | None = Field(default=None, description="28 days up to `end` when left out.")
     end: Day | None = Field(default=None, description="The newest final day when left out.")
@@ -57,17 +57,17 @@ class PeriodIn(Schema):
     device: Literal["", "desktop", "mobile", "tablet"] = ""
 
 
-class GroupsIn(PeriodIn):
+class GroupsIn(GroupPeriodIn):
     kind: Kind = Field(default="page", description="`page` for page groups, `query` for keyword groups.")
 
 
-class BrandIn(PeriodIn):
+class BrandIn(GroupPeriodIn):
     by: Literal["words", "google"] = Field(
         default="words", description="`words` uses the site's own brand words, `google` is Google's split."
     )
 
 
-class AnonymizedIn(PeriodIn):
+class AnonymizedIn(GroupPeriodIn):
     of: anonymized.Of = Field(
         default="clicks", description="What the pages are ordered by: the most anonymized."
     )
@@ -139,7 +139,7 @@ def _known(request: HttpRequest, given: type[Schema]) -> None:
         raise HttpError(422, f"There is no {wrong[0]} to ask by here. Use {', '.join(given.model_fields)}.")
 
 
-def _asked(workspace: Workspace, site: Site, given: PeriodIn) -> tuple[performance.Asked, list[str]]:
+def _asked(workspace: Workspace, site: Site, given: GroupPeriodIn) -> tuple[performance.Asked, list[str]]:
     """The dates that can be answered, and what was changed about them. The app picks other dates when it
     has none of those asked for. Here nobody would see that."""
     stand = sitepages.standing(workspace, site.id)
