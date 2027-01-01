@@ -489,6 +489,21 @@ def test_a_property_with_nothing_of_a_page_takes_no_comparison_from_it(owner, si
 
 
 @pytest.mark.django_db(transaction=True)
+def test_a_twin_does_not_say_a_page_had_nothing(owner, site):  # noqa: F811
+    page = own_page(site, GUIDE)
+    twin = beside(site, "http://www.example.com/", imported_at=None)
+    days_for(twin, D2)
+    Property.objects.exclude(id=twin.id).update(imported_at=None)
+    for model in (SearchDay, SearchPart, PageDay):
+        model.objects.exclude(property=twin).filter(day=D2).delete()
+    asked = {"range": f"{D2}_{D2}", "compare": f"{BEFORE}_{BEFORE}"}
+    [row] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
+    assert (row["now"], row["before"]) == (None, None)
+    [point] = owner.get(f"/api/sites/{site}/pages/{page.id}", asked).json()["points"]
+    assert point["now"] is None and point["before"]["clicks"]
+
+
+@pytest.mark.django_db(transaction=True)
 def test_a_page_s_line_has_a_gap_where_only_another_property_has_the_day(owner, site):  # noqa: F811
     own = {"workspace": Workspace.objects.get()}
     SiteScope.objects.create(kind="include", host="shop.example.com", path="/", site_id=site, **own)

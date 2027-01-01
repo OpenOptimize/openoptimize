@@ -119,10 +119,12 @@ def filters(workspace: Workspace, site_id, only: list[Only]) -> list[query.Filte
     found = []
     for part in only:
         if part.on == "page":
-            also, never = coded[_Key.of(part)]
-            found.append(query.Filter(part.on, part.operator, [typed(part)], also, never))
+            key = _Key.of(part)
+            also, never = coded[key]
+            # Only an address in code can have other letters, and all of those are in `also`.
+            found.append(query.Filter(part.on, part.operator, [key.text] if key.plain else [], also, never))
         else:
-            text = part.value.strip()
+            text = _given(part)
             # An accent can be part of its letter or follow it.
             forms = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
             found.append(query.Filter(part.on, part.operator, list(dict.fromkeys(forms))))
@@ -133,17 +135,23 @@ class _Key(NamedTuple):
     """All of a filter by URL that says which addresses have its text."""
 
     text: str
-    loose: bool
+    # What to look for in the address as it is written, for what is to be left out: then it is, when in doubt.
+    raw: str | None
 
     @classmethod
     def of(cls, part: Only) -> _Key:
-        return cls(typed(part), part.operator == "not_contains")
+        return cls(typed(part), _given(part) if part.operator == "not_contains" else None)
+
+    @property
+    def plain(self) -> bool:
+        """Whether the database can look for the text itself."""
+        return self.text.isascii() and self.text.isprintable()
 
     def has(self, address: str, read: str) -> bool:
-        """`read` is the address as `reads` gives it. When in doubt, it is what is to be left out."""
-        return self.text in read or (
-            self.loose and (self.text in _squeezed(read) or _seen(self.text, address))
-        )
+        """`read` is the address as `reads` gives it."""
+        if self.text in read:
+            return True
+        return self.raw is not None and (self.text in _squeezed(read) or _seen(self.raw, address))
 
 
 def has(part: Only, address: str) -> bool:
@@ -152,13 +160,22 @@ def has(part: Only, address: str) -> bool:
 
 
 def _seen(text: str, address: str) -> bool:
-    """Whether the database sees the text in the address as it is written."""
-    return text.encode() in address.encode().lower()
+    """Whether the text is in the address as it is written. The database sees at least this."""
+    return _lowered(text) in _lowered(address)
+
+
+def _lowered(text: str) -> bytes:
+    """Only the plain letters, which are the same everywhere."""
+    return text.encode(errors="surrogatepass").lower()
+
+
+def _given(part: Only) -> str:
+    return part.value.strip() or part.value
 
 
 # Anything but plain letters and signs, and what stands for one: `%C3%A9`, `+` for a space, and `xn--` for
 # a host with others in it.
-CODED = r"[%+]|[^ -~]|[xX][nN]--"
+CODED = r"[%+]|[^!-~]|[xX][nN]--"
 # What was found lately, as every request of a visitor asks the same. By the addresses there were.
 _Coded = tuple[array, array]
 _found: OrderedDict[tuple, _Coded] = OrderedDict()
@@ -167,7 +184,7 @@ _FOUND_MOST = 64
 
 def _coded(workspace: Workspace, site_id, parts: list[Only]) -> dict[_Key, _Coded]:
     """The site's addresses with something in code that have each text where the database can't see it,
-    and those where what it sees isn't there: `20` in `%20`. The rest read as they are written."""
+    and those where what it may see isn't there: `20` in `%20`. The rest read as they are written."""
     ids = sorted(p.id for p in of_site(workspace, site_id))
     held = SearchAddress.objects.in_workspace(workspace).filter(property__in=ids)
     # An address never changes. A lower number can come in after a higher one, so the last isn't enough.
@@ -179,9 +196,12 @@ def _coded(workspace: Workspace, site_id, parts: list[Only]) -> dict[_Key, _Code
         for id_, address in held.filter(address__regex=CODED).values_list("id", "address").iterator():
             read = reads(address)
             for key, (also, never) in new.items():
-                there, seen = key.has(address, read), _seen(key.text, address)
-                if there != seen:
-                    (also if there else never).append(id_)
+                if key.has(address, read):
+                    if not (key.plain and _seen(key.text, address)):
+                        also.append(id_)
+                elif key.text.upper() in address.upper():
+                    # Some other letters have a plain one as their capital.
+                    never.append(id_)
         for key, kept in new.items():
             _found[keys[key]] = kept
         while len(_found) > _FOUND_MOST:
@@ -191,7 +211,7 @@ def _coded(workspace: Workspace, site_id, parts: list[Only]) -> dict[_Key, _Code
 
 def typed(part: Only) -> str:
     """What a filter by URL looks for. Were nothing left of it, everything would have it."""
-    text = part.value.strip()
+    text = _given(part)
     read = reads(text)
     return (_squeezed(read) if part.operator == "not_contains" else read) or text
 
@@ -249,10 +269,12 @@ _HOSTS = re.compile(r"\bxn--([a-z0-9-]+)", re.IGNORECASE | re.ASCII)
 
 def _host(label: re.Match[str]) -> str:
     try:
-        return label[1].encode().decode("punycode")
+        name = label[1].encode().decode("punycode")
+        name.encode()
     except (UnicodeError, ValueError, OverflowError):
         # Only a part of one, or not one.
         return label[0]
+    return name
 
 
 def _old(error: UnicodeError) -> tuple[str, int]:

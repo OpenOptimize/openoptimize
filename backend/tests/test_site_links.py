@@ -17,7 +17,7 @@ from config.redact import redact
 from googledata.models import PageDay, Property, SearchAddress, SearchPart
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
-from sharing.shows import Only, _found, filters, reads
+from sharing.shows import Only, _found, filters, has
 from sites.models import Site
 from workspaces.redact import Redactor
 
@@ -463,7 +463,18 @@ def test_a_url_filter_reads_what_is_there_and_leaves_out_more_when_in_doubt(owne
         assert listed("contains", value, f"secret%20plan-{value}")
     for address in ("secret%20%20plan", "secret++plan", "secret%0D%0Aplan"):
         assert not listed("not_contains", "secret plan", address)
-    assert reads("https://xn--mnchen-3ya.example.com/") == "https://münchen.example.com/"
+    assert not listed("contains", "sınır", "sinir%20x") and not listed("contains", "sinir", "sınır")
+    assert not listed("not_contains", "secret plan", "secret  plan")
+    # Half of a coded name, and what isn't one.
+    for typed in ("münchen", "xn--mnchen", "xn--mnchen-3ya"):
+        assert not listed("not_contains", typed, "xn--mnchen-3ya/%20")
+        part = Only(on="page", operator="not_contains", value=typed)
+        assert has(part, "https://xn--mnchen-3ya.example.com/")
+    # Half of a letter's code.
+    assert not listed("not_contains", "caf%C3", "caf%C3%A9")
+    assert not listed("not_contains", "%E3%81", "%E3%81%82%E3%81%84")
+    for odd in ("xn--ib9b", "\x1c", "%00"):
+        assert listed("not_contains", odd, "guide-%C3%A9") is not listed("contains", odd, "guide-%C3%A9")
 
 
 def test_an_address_that_came_in_since_is_left_out_too(owner, site):  # noqa: F811

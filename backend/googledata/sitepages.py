@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from itertools import permutations
 from typing import Any
 from uuid import UUID
 
@@ -20,7 +21,7 @@ from django.db.models import QuerySet
 from sites.models import Page, PageScore, PageUrl, Site, SitePage, SiteScope
 
 from . import figures, keywords, query, upkeep
-from .models import Kind, Source
+from .models import Kind, Property, SearchAddress, Source
 from .properties import BUSY, covers, of_site
 
 Period = tuple[date, date]
@@ -321,6 +322,27 @@ def _give(
         row.found = {**said, "change": said["change"] if row.before else None} if row.id in now else None
 
 
+def _holding(workspace, properties: list[Property], urls: QuerySet[PageUrl]) -> dict[UUID, set[UUID]]:
+    """The properties that could have figures of each page. A site can use both `http` and `https`, and
+    then the one Google has never given the page's address in says nothing of it."""
+    twins: dict[UUID, UUID] = {}
+    for one_, other in permutations(properties, 2):
+        if "://" in one_.site_url and one_.site_url.partition("://")[2] == other.site_url.partition("://")[2]:
+            twins[one_.id] = other.id
+    given: dict[str, set[UUID]] = defaultdict(set)
+    if twins:
+        seen = SearchAddress.objects.in_workspace(workspace).filter(property__in=twins)
+        seen = seen.filter(key__in=urls.values("key"))
+        for key, property_id in seen.values_list("key", "property_id").iterator():
+            given[key].add(property_id)
+    found: dict[UUID, set[UUID]] = defaultdict(set)
+    for page_id, key, host, path in urls.values_list("page_id", "key", "host", "path").iterator():
+        ids = {p.id for p in properties if figures.holds(p.site_url, host, path)}
+        has = given.get(key, set())
+        found[page_id] |= {id_ for id_ in ids if id_ in has or twins.get(id_) not in has}
+    return found
+
+
 def _known(
     workspace, site_id, pages: Collection[UUID], periods: list[Period], source: Source
 ) -> list[set[UUID]]:
@@ -333,9 +355,7 @@ def _known(
         return found
     properties = of_site(workspace, site_id)
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
-    could: dict[UUID, set[UUID]] = defaultdict(set)
-    for page_id, host, path in urls.values_list("page_id", "host", "path").iterator():
-        could[page_id] |= {p.id for p in properties if figures.holds(p.site_url, host, path)}
+    could = _holding(workspace, properties, urls)
     apart: dict[UUID, set[UUID]] = {}
     for page_id, ids in could.items():
         now, *then = (ids & known for known in reach.known_by)
@@ -496,8 +516,8 @@ def one(
     # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
     properties = of_site(workspace, site_id)
     # Another property's days say nothing of a page it can't hold.
-    at = list(urls.values_list("host", "path"))
-    properties = [p for p in properties if any(figures.holds(p.site_url, *it) for it in at)] or properties
+    holding = _holding(workspace, properties, urls).get(page_id)
+    properties = [p for p in properties if p.id in holding] if holding else properties
     whole = figures.coverage(workspace, properties, source, Kind.PAGE_TOTAL, periods)
     held = whole.held
     if source != Source.WEB:

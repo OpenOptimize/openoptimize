@@ -115,8 +115,8 @@ class Filter:
     operator: str
     # Any one of them. For an operator that starts with `not_`, none of them.
     values: list[str]
-    # Addresses it is also true of, where the text alone can't tell.
-    also: Sequence[int] = ()
+    # Addresses it is also true of, where the text alone can't tell. With these it can have no text.
+    also: Sequence[int] | None = None
     # And those it isn't true of, whatever their text.
     never: Sequence[int] = ()
 
@@ -273,7 +273,7 @@ def _checked(q: Question) -> set[str]:
     needed = {d for d in q.by if d not in ("day", "week", "month")} | {f.dimension for f in q.filters}
     needed |= q.narrow.needs
     for f in q.filters:
-        if not f.values or not all(_clean(v) for v in f.values):
+        if (not f.values and f.also is None) or not all(_clean(v) for v in f.values):
             raise Refused(f"The filter on {f.dimension} has no value.")
     if "appearance" in needed and "appearance" not in q.by:
         one = [f for f in q.filters if f.dimension == "appearance" and f.operator == "equals"]
@@ -345,10 +345,11 @@ def _where(q: Question) -> Q:
         for value in f.values:
             value = _clean(value)
             any_ |= Q((f"{at}__{lookup}", value.lower() if plain else value))
-        if f.never:
+        # With no text there is nothing for them to be taken from.
+        if f.never and f.values:
             any_ &= ~_one_of(f.never)
-        if f.also:
-            any_ |= _one_of(f.also)
+        if f.also or not f.values:
+            any_ |= _one_of(f.also or ())
         all_ &= ~any_ if negative else any_
     return all_
 
