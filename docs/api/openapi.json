@@ -6620,85 +6620,6 @@
         "title": "LinkPlaceOut",
         "type": "object"
       },
-      "LinkRow": {
-        "description": "Without its address, which would open it for anyone, and without who it is emailed to.",
-        "properties": {
-          "created": {
-            "format": "date-time",
-            "title": "Created",
-            "type": "string"
-          },
-          "ends": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ends"
-          },
-          "has_password": {
-            "title": "Has Password",
-            "type": "boolean"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_used": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When it was last opened. Null if never.",
-            "title": "Last Used"
-          },
-          "name": {
-            "description": "Who it is for, as written in the app.",
-            "title": "Name",
-            "type": "string"
-          },
-          "open": {
-            "description": "False once it was turned off or its end date passed.",
-            "title": "Open",
-            "type": "boolean"
-          },
-          "report_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The report it opens. Null for a link to figures.",
-            "title": "Report Id"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "report_id",
-          "has_password",
-          "open",
-          "created",
-          "ends",
-          "last_used"
-        ],
-        "title": "LinkRow",
-        "type": "object"
-      },
       "LinkSkipIn": {
         "properties": {
           "address": {
@@ -9688,107 +9609,6 @@
         "title": "ReportDaysOut",
         "type": "object"
       },
-      "ReportFigures": {
-        "properties": {
-          "compared_with": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SpanOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "country": {
-            "title": "Country",
-            "type": "string"
-          },
-          "device": {
-            "title": "Device",
-            "type": "string"
-          },
-          "filtered": {
-            "description": "Whether it is about only some of the site's pages or searches.",
-            "title": "Filtered",
-            "type": "boolean"
-          },
-          "fixed": {
-            "title": "Fixed",
-            "type": "boolean"
-          },
-          "home": {
-            "title": "Home",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "kept_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When its figures were worked out, if they are fixed.",
-            "title": "Kept At"
-          },
-          "period": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SpanOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null when there are no figures for its dates."
-          },
-          "sections": {
-            "items": {
-              "$ref": "#/components/schemas/ReportSection"
-            },
-            "title": "Sections",
-            "type": "array"
-          },
-          "site": {
-            "title": "Site",
-            "type": "string"
-          },
-          "source": {
-            "description": "The kind of search, as in a Search Console query.",
-            "title": "Source",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "site",
-          "home",
-          "source",
-          "country",
-          "device",
-          "period",
-          "compared_with",
-          "fixed",
-          "kept_at",
-          "filtered",
-          "sections"
-        ],
-        "title": "ReportFigures",
-        "type": "object"
-      },
       "ReportHeadlineOut": {
         "properties": {
           "label": {
@@ -10018,44 +9838,49 @@
       },
       "ReportRow": {
         "properties": {
-          "fixed": {
-            "description": "True when its figures stay as at `kept_at`. If not, they follow the dates.",
-            "title": "Fixed",
-            "type": "boolean"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
+          "address": {
+            "title": "Address",
             "type": "string"
           },
-          "kept_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kept At"
+          "page_id": {
+            "description": "The page to act on: the one short of links, or holding the bad link.",
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
           },
           "title": {
             "title": "Title",
             "type": "string"
           },
-          "updated": {
-            "format": "date-time",
-            "title": "Updated",
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "By column key. Null is not known, never 0.",
+            "title": "Values",
+            "type": "object"
+          },
+          "why": {
+            "title": "Why",
             "type": "string"
           }
         },
         "required": [
-          "id",
+          "page_id",
+          "address",
           "title",
-          "fixed",
-          "kept_at",
-          "updated"
+          "values",
+          "why"
         ],
         "title": "ReportRow",
         "type": "object"
@@ -10113,45 +9938,6 @@
           "why"
         ],
         "title": "ReportRowOut",
-        "type": "object"
-      },
-      "ReportSection": {
-        "properties": {
-          "answer": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its figures, in a shape of its kind's own. Its `notes` say what they leave out. A figure that is null isn't known: it is not 0.",
-            "title": "Answer"
-          },
-          "heading": {
-            "title": "Heading",
-            "type": "string"
-          },
-          "kind": {
-            "description": "For example `totals`, `chart`, `pages` or `notes`.",
-            "title": "Kind",
-            "type": "string"
-          },
-          "text": {
-            "description": "What someone wrote, for a note.",
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "heading",
-          "text",
-          "answer"
-        ],
-        "title": "ReportSection",
         "type": "object"
       },
       "ReportSettingOut": {
@@ -11114,6 +10900,85 @@
         "title": "SeriesRow",
         "type": "object"
       },
+      "SharedLinkRow": {
+        "description": "Without its address, which would open it for anyone, and without who it is emailed to.",
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "ends": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last opened. Null if never.",
+            "title": "Last Used"
+          },
+          "name": {
+            "description": "Who it is for, as written in the app.",
+            "title": "Name",
+            "type": "string"
+          },
+          "open": {
+            "description": "False once it was turned off or its end date passed.",
+            "title": "Open",
+            "type": "boolean"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The report it opens. Null for a link to figures.",
+            "title": "Report Id"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "report_id",
+          "has_password",
+          "open",
+          "created",
+          "ends",
+          "last_used"
+        ],
+        "title": "SharedLinkRow",
+        "type": "object"
+      },
       "SharedRow": {
         "properties": {
           "clicks": {
@@ -11299,6 +11164,190 @@
           "name"
         ],
         "title": "SiteRef",
+        "type": "object"
+      },
+      "SiteReportFigures": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "filtered": {
+            "description": "Whether it is about only some of the site's pages or searches.",
+            "title": "Filtered",
+            "type": "boolean"
+          },
+          "fixed": {
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "home": {
+            "title": "Home",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its figures were worked out, if they are fixed.",
+            "title": "Kept At"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpanOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there are no figures for its dates."
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SiteReportSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "source": {
+            "description": "The kind of search, as in a Search Console query.",
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "site",
+          "home",
+          "source",
+          "country",
+          "device",
+          "period",
+          "compared_with",
+          "fixed",
+          "kept_at",
+          "filtered",
+          "sections"
+        ],
+        "title": "SiteReportFigures",
+        "type": "object"
+      },
+      "SiteReportRow": {
+        "properties": {
+          "fixed": {
+            "description": "True when its figures stay as at `kept_at`. If not, they follow the dates.",
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "title": "Updated",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "fixed",
+          "kept_at",
+          "updated"
+        ],
+        "title": "SiteReportRow",
+        "type": "object"
+      },
+      "SiteReportSection": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its figures, in a shape of its kind's own. Its `notes` say what they leave out. A figure that is null isn't known: it is not 0.",
+            "title": "Answer"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "kind": {
+            "description": "For example `totals`, `chart`, `pages` or `notes`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "description": "What someone wrote, for a note.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "heading",
+          "text",
+          "answer"
+        ],
+        "title": "SiteReportSection",
         "type": "object"
       },
       "SiteRow": {
@@ -14791,7 +14840,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReportFigures"
+                  "$ref": "#/components/schemas/SiteReportFigures"
                 }
               }
             },
@@ -17169,7 +17218,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/LinkRow"
+                    "$ref": "#/components/schemas/SharedLinkRow"
                   },
                   "title": "Response",
                   "type": "array"
@@ -17839,7 +17888,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/ReportRow"
+                    "$ref": "#/components/schemas/SiteReportRow"
                   },
                   "title": "Response",
                   "type": "array"

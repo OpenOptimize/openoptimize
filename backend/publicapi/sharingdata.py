@@ -23,7 +23,7 @@ from .searchdata import _site, _workspace
 router = Router()
 
 
-class ReportRow(Schema):
+class SiteReportRow(Schema):
     id: UUID
     title: str
     fixed: bool = Field(
@@ -33,7 +33,7 @@ class ReportRow(Schema):
     updated: datetime
 
 
-class ReportSection(Schema):
+class SiteReportSection(Schema):
     kind: str = Field(description="For example `totals`, `chart`, `pages` or `notes`.")
     heading: str
     text: str = Field(description="What someone wrote, for a note.")
@@ -43,7 +43,7 @@ class ReportSection(Schema):
     )
 
 
-class ReportFigures(Schema):
+class SiteReportFigures(Schema):
     id: UUID
     title: str
     site: str
@@ -56,10 +56,10 @@ class ReportFigures(Schema):
     fixed: bool
     kept_at: datetime | None = Field(description="When its figures were worked out, if they are fixed.")
     filtered: bool = Field(description="Whether it is about only some of the site's pages or searches.")
-    sections: list[ReportSection]
+    sections: list[SiteReportSection]
 
 
-class LinkRow(Schema):
+class SharedLinkRow(Schema):
     """Without its address, which would open it for anyone, and without who it is emailed to."""
 
     id: UUID
@@ -72,13 +72,13 @@ class LinkRow(Schema):
     last_used: datetime | None = Field(description="When it was last opened. Null if never.")
 
 
-@router.get("/sites/{site_id}/site-reports", response=list[ReportRow], summary="List a site's reports")
+@router.get("/sites/{site_id}/site-reports", response=list[SiteReportRow], summary="List a site's reports")
 def list_reports(request: HttpRequest, site_id: UUID):
     workspace, site = _site(request, site_id)
     return SiteReport.objects.in_workspace(workspace).filter(site=site)
 
 
-@router.get("/site-reports/{site_report_id}", response=ReportFigures, summary="Read what a report says")
+@router.get("/site-reports/{site_report_id}", response=SiteReportFigures, summary="Read what a report says")
 def read_report(request: HttpRequest, site_report_id: UUID):
     """The same figures and notes as in the app. It reads what has been imported and never calls Google.
     Read the `notes` of a section before using its figures."""
@@ -102,7 +102,9 @@ def read_report(request: HttpRequest, site_report_id: UUID):
     }
 
 
-@router.get("/sites/{site_id}/links", response=list[LinkRow], summary="List the links that share a site")
+@router.get(
+    "/sites/{site_id}/links", response=list[SharedLinkRow], summary="List the links that share a site"
+)
 def list_links(request: HttpRequest, site_id: UUID):
     """Every link to the site's figures or reports, newest first, ended ones too."""
     workspace, site = _site(request, site_id)

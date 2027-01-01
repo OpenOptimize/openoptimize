@@ -54,7 +54,7 @@ describe('a picture of a chart', () => {
   })
   it('says a filter was on, and not what it was, once the site is hidden', () => {
     const view = { type: 'web', country: 'AU', device: '', only: [{ on: 'page', operator: 'contains', value: 'https://example.com/blog' }, { on: 'page', operator: 'contains', value: 'guides' }, { on: 'query', operator: 'notContains', value: 'café example' }] } as const
-    const filtered = searchPicture({ ...subject, about: narrowedTo({ ...view, only: [...view.only] }), hiddenAbout: narrowedTo({ ...view, only: [...view.only] }, true), said: ['12 Nov 2026 is missing.'] }, { ...figures, measures: ['clicks'] }, false)
+    const filtered = searchPicture({ ...subject, about: narrowedTo({ ...view, only: [...view.only] }), hiddenAbout: narrowedTo({ ...view, only: [...view.only] }, true), notes: ['12 Nov 2026 is missing.'] }, { ...figures, measures: ['clicks'] }, false)
     expect(spoken('', filtered, LOOK)).toContain('https://example.com/blog')
     const said = spoken(titleFor(filtered, true), filtered, { ...LOOK, hide: true })
     expect(said).toContain('Australia. Some URLs only. Some queries left out')
