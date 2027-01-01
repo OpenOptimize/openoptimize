@@ -4248,26 +4248,7 @@
         "title": "GroupFiguresOut",
         "type": "object"
       },
-      "GroupOut": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "GroupOut",
-        "type": "object"
-      },
-      "GroupRow": {
+      "GroupListRow": {
         "properties": {
           "added": {
             "description": "How many are in it because someone chose them by hand.",
@@ -4324,6 +4305,50 @@
           "rules",
           "added",
           "removed"
+        ],
+        "title": "GroupListRow",
+        "type": "object"
+      },
+      "GroupOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "GroupOut",
+        "type": "object"
+      },
+      "GroupRow": {
+        "properties": {
+          "briefs": {
+            "description": "How many briefs are in the folder or carry the tag.",
+            "title": "Briefs",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "briefs"
         ],
         "title": "GroupRow",
         "type": "object"
@@ -4432,7 +4457,7 @@
           "groups": {
             "description": "Priorities first, then by name.",
             "items": {
-              "$ref": "#/components/schemas/GroupRow"
+              "$ref": "#/components/schemas/GroupListRow"
             },
             "title": "Groups",
             "type": "array"
