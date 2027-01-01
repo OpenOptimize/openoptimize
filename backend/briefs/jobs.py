@@ -68,6 +68,11 @@ LONG_KINDS = (
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.
 SCORE_KINDS = ("score_pages",)
+# Asking Google about each of a site's pages takes a second or two a page, thousands a day.
+INSPECT_KINDS = ("check_google_index", "check_google_index_now", "read_google_sitemaps")
+# Core Web Vitals wait most of the time, as Google allows so many requests a minute. A site with
+# thousands of pages takes hours, and nothing else should wait behind it.
+VITALS_KINDS = ("read_web_vitals",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery
