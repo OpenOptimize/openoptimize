@@ -236,18 +236,21 @@ def test_a_day_that_never_came_in_is_a_gap_and_said(owner, site):
 
 
 def test_days_no_import_reached_are_a_gap(owner, fake):  # noqa: F811
+    # Further back than the longest month, so an import that goes back a month never meets it.
+    old = BEFORE - DAY * 7
+    came = {D2: DAYS[D2], old: DAYS[BEFORE], FIRST: DAYS[FIRST]}
     connect(owner, fake)
-    fake.add(WWW, DAYS)
-    fake.more[(WWW, "image", False)] = {day: [(GUIDE, "gutters", "aus", 1, 7, 9.0)] for day in DAYS}
+    fake.add(WWW, came)
+    fake.more[(WWW, "image", False)] = {day: [(GUIDE, "gutters", "aus", 1, 7, 9.0)] for day in came}
     site = site_for(owner)
     use(owner, site, WWW)
     fetch(owner, site, 3)
     # The two older days came in back then, and the import after them went back a month only.
     Property.objects.update(unbroken_since=None)
-    then = datetime.combine(BEFORE + DAY * 3, time(20), UTC)
-    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=then)
+    then = datetime.combine(old + DAY * 3, time(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=old).update(imported=then)
     unknown = set(asked_never(site, "image"))
-    assert BEFORE + DAY in unknown and D2 - DAY not in unknown
+    assert old + DAY in unknown and D2 - DAY not in unknown
     page = own_page(site, GUIDE)
     for source in ("web", "image"):
         said = get(owner, site, type=source, range="all", compare="none")
