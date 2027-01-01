@@ -18,6 +18,18 @@ import { count, dayName, plural, shortAddress } from '@/lib/sites'
 import type { AiReads, AiStep, Crawled, CrawledAddresses, CrawlerRow, MissedPages, Site, UnknownAddresses } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
+/** Why a page with no visits found may have had some. */
+function lacking(v: AiReads['visits']): string {
+  if (v.complete) return ''
+  const said = [
+    v.missing > 0 && `${plural(v.missing, 'day')} of its figures ${v.missing === 1 ? 'is' : 'are'} missing.`,
+    v.sampled > 0 && `Google worked out ${plural(v.sampled, 'day')} from a sample.`,
+    v.held_back > 0 && `Google held back small figures on ${plural(v.held_back, 'day')}.`,
+    v.rolled_up > 0 && `Google put its smallest rows together on ${plural(v.rolled_up, 'day')}.`,
+  ].filter(Boolean)
+  return ` ${said.join(' ')} So a dash is a page with none found, not a page with none.`
+}
+
 const LISTS = { crawlers: 'Crawlers', pages: 'Pages', statuses: 'Status codes', missed: 'Not visited', ai: 'Read by AI', unknown: 'Not found' } as const
 const STEPS: Record<AiStep, string> = { read: 'Read', asked: 'Asked for, not given', never: 'Not asked for' }
 type List = keyof typeof LISTS
@@ -95,16 +107,6 @@ function Screen({ site }: { site: Site }) {
   const over = useNarrow(1280)
   const phone = useNarrow(640)
   const opener = useRef<HTMLElement | null>(null)
-  // On a phone the row of lists is wider than the screen, so the chosen one is brought into it.
-  const lists = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const row = lists.current, chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (!row || !chosen) return
-    const at = chosen.getBoundingClientRect(), all = row.getBoundingClientRect()
-    // With room for the ring around the one in focus.
-    if (at.left < all.left + 4) row.scrollLeft += at.left - all.left - 4
-    else if (at.right > all.right - 4) row.scrollLeft += at.right - all.right + 4
-  }, [list, ready])
   const open = get('open')
   const [openTitle, setOpenTitle] = useState('')
   const show = (key: string, title: string, from: HTMLElement) => {
@@ -184,7 +186,8 @@ function Screen({ site }: { site: Site }) {
   const body = () => {
     if (!data) return null
     // Every list would be empty, or every page not visited, for want of a log and not of crawlers.
-    if (!data.chart?.now) return <Blank title="Nothing came in on these dates" />
+    // Google Analytics can still have visits on dates the log has nothing for.
+    if (!data.chart?.now && !(list === 'ai' && (!found || ai?.visits.state === 'held'))) return <Blank title="Nothing came in on these dates" />
     if (list === 'crawlers') {
       if (!data.crawlers.length) return noted(narrowed ? 'No crawlers match' : 'No crawler came on these dates')
       return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, checked(c), plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : drawn([110, 150, 90, 90, 170], <>{plain('Crawler', false)}{plain('Requests')}{plain('Checked', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>,
@@ -230,14 +233,14 @@ function Screen({ site }: { site: Site }) {
     if (ai) {
       if (!ai.rows.length) return ai.steps && !(ai.steps.read + ai.steps.asked + ai.steps.never) ? <Blank title="This site has no pages yet"><Link to="/settings/sites" className="btn">Find its pages</Link></Blank> : noted('No pages match')
       // One it wasn't always given says how often it asked.
-      const asks = (r: AiReads['rows'][number]) => r.asks > r.reads && `asked ${plural(r.asks, 'time')}`
-      const came = !!ai.visits && ai.visits.state !== 'none'
-      return narrow ? <ul className="divide-y">{ai.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.step === 'read' ? `read ${plural(r.reads, 'time')}` : STEPS[r.step], asks(r), r.visits !== null && `${plural(r.visits, 'visit')} from AI`, who(r), r.status !== null && <Answer key="s" status={r.status} />, r.last && `last ${momentName(r.last)} UTC`]))}</ul> : drawn([170, ...(came ? [130] : []), ...(beside ? [] : [220, 170, 80])], <>{heading('address')}{heading('reads')}{came && heading('visits', true)}{!beside && plain('Crawlers', false)}{!beside && heading('last', true)}{!beside && plain('Answer')}</>,
+      const asks = (r: AiReads['rows'][number]) => (r.asks ?? 0) > (r.reads ?? 0) && `asked ${plural(r.asks ?? 0, 'time')}`
+      const came = ai.visits.state !== 'none', unsure = ai.visits.state === 'held' ? 'None found, but Google’s figures for these dates aren’t whole' : 'Not known'
+      return narrow ? <ul className="divide-y">{ai.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.step === 'unknown' ? null : r.step === 'read' ? `read ${plural(r.reads ?? 0, 'time')}` : STEPS[r.step], asks(r), r.visits !== null && `${plural(r.visits, 'visit')} from AI`, who(r), r.status !== null && <Answer key="s" status={r.status} />, r.last && `last ${momentName(r.last)} UTC`]))}</ul> : drawn([170, ...(came ? [130] : []), ...(beside ? [] : [220, 170, 80])], <>{heading('address')}{heading('reads')}{came && heading('visits', true)}{!beside && plain('Crawlers', false)}{!beside && heading('last', true)}{!beside && plain('Answer')}</>,
           ai.rows.map((r) => (
             <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}>
               <td>{name(r.page, r.address, r.title)}</td>
-              <td>{r.step === 'read' ? count(r.reads) : <span className={r.step === 'asked' ? 'text-over' : 'text-muted-foreground'}>{STEPS[r.step]}</span>}{asks(r) && <span className="block text-[12.5px] text-muted-foreground">{asks(r)}</span>}</td>
-              {came && <td className="text-right">{r.visits === null ? <span title="Not known">–</span> : count(r.visits)}</td>}
+              <td>{r.step === 'unknown' ? <span title="Not known: no log came in on these dates">–</span> : r.step === 'read' ? count(r.reads ?? 0) : <span className={r.step === 'asked' ? 'text-over' : 'text-muted-foreground'}>{STEPS[r.step]}</span>}{asks(r) && <span className="block text-[12.5px] text-muted-foreground">{asks(r)}</span>}</td>
+              {came && <td className="text-right">{r.visits === null ? <span title={unsure}>–</span> : count(r.visits)}</td>}
               {!beside && <td title={who(r)}><span className="line-clamp-2">{who(r) || '–'}</span></td>}{!beside && <td className="text-right">{r.last ? momentName(r.last) : '–'}</td>}{!beside && <td className="text-right">{r.status === null ? '–' : <Answer status={r.status} />}</td>}
             </tr>
           )))
@@ -286,7 +289,7 @@ function Screen({ site }: { site: Site }) {
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={loaded.data?.crawler ? data.known.find((c) => c.id === loaded.data?.crawler)?.kind : loaded.data?.kind} /></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div ref={lists} className="-m-1 max-w-[calc(100%+8px)] overflow-x-auto p-1"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
+                  <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span>
                   {!searched && save}
                 </div>
                 {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">
@@ -295,7 +298,7 @@ function Screen({ site }: { site: Site }) {
                       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" maxLength={1000} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                     </label>
                   {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
-                  {list === 'ai' && (ai?.visits?.state === 'held' || !!get('visited')) && <Pick label="Visits" value={get('visited')} set={(v) => change({ visited: v, open: '' })} options={[['', 'Visits or none'], ['yes', 'Visited from AI'], ['no', 'No visits from AI']]} />}
+                  {list === 'ai' && (ai?.visits.state === 'held' || !!get('visited')) && <Pick label="Visits" value={get('visited')} set={(v) => change({ visited: v, open: '' })} options={[['', 'Visits or none'], ['yes', 'Visited from AI'], ...(ai?.visits.complete || get('visited') === 'no' ? [['no', 'No visits from AI'] as [string, string]] : []), ...((ai && !ai.visits.complete) || get('visited') === 'unsure' ? [['unsure', 'None found, not certain'] as [string, string]] : [])]} />}
                   {list === 'ai' && <Pick label="Step" value={get('step')} set={(v) => change({ step: v, open: '' })} options={[['', `All pages${ai?.steps ? `, ${count(ai.steps.read + ai.steps.asked + ai.steps.never)}` : ''}`], ...(Object.keys(STEPS) as AiStep[]).map((s): [string, string] => [s, `${STEPS[s]}${ai?.steps ? `, ${count(ai.steps[s])}` : ''}`])]} />}
                   {(list === 'pages' || list === 'ai' || list === 'unknown') && narrow && <SortBy value={sort} set={(s) => change({ sort: s, direction: '' })} options={sorts.map((s) => [s, sortName(s)])} />}
                   {save}
@@ -303,10 +306,11 @@ function Screen({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">{given} {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
-                {ai?.visits && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">
+                {ai && !ai.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">No log came in on these dates, so what AI crawlers read isn’t known.</p>}
+                {ai && (ai.total > 0 || ai.visits.state === 'held') && <p className="text-[12.5px] text-muted-foreground">
                   {ai.visits.state === 'none' ? <><Link to="/settings/sites" className="font-semibold underline underline-offset-2">Connect Google Analytics</Link> to see which pages people came to from AI tools.</>
                     : ai.visits.state === 'absent' ? 'Google Analytics has no figures for visits from AI tools on these dates.'
-                      : <><Link to={`/sites/${site.id}/analytics?cut=ai`} className="font-semibold underline underline-offset-2">Links in AI tools</Link> brought {plural(ai.visits.sessions, 'visit')} to {plural(ai.visits.pages, 'page')}, by Google Analytics. The real number is higher, as many arrive with no source.{ai.visits.missing > 0 && ` ${plural(ai.visits.missing, 'day')} of its figures ${ai.visits.missing === 1 ? 'is' : 'are'} missing.`}</>}
+                      : <><Link to={`/sites/${site.id}/analytics?cut=ai`} className="font-semibold underline underline-offset-2">Links in AI tools</Link> brought {plural(ai.visits.sessions, 'visit')} to {plural(ai.visits.pages, 'page')}, by Google Analytics. The real number is higher, as many arrive with no source.{lacking(ai.visits)}</>}
                 </p>}
                 {searched && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals{(list === 'ai' || list === 'missed') && ', so a page here may have been asked for'}.</p>}
                 {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t pages of this site. Redirect one to its closest page if that is what was meant.</p>}

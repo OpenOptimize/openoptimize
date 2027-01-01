@@ -261,12 +261,13 @@ test('visits from AI tools are beside each page, and say so when they aren’t k
   await expect(page.getByText('Links in AI tools brought 34 visits to 6 pages, by Google Analytics.')).toContainText('2 days of its figures are missing.')
   await expect(page.getByRole('link', { name: 'Links in AI tools' })).toHaveAttribute('href', '/sites/s1/analytics?cut=ai')
   await expect(page.getByRole('row', { name: /part 1 / }).getByRole('cell').nth(2)).toHaveText('21')
-  await expect(page.getByRole('row', { name: /part 2 / }).getByRole('cell').nth(2)).toHaveText('0')
+  await expect(page.getByRole('row', { name: /part 2 / }).getByRole('cell').nth(2)).toHaveText('–')
   await page.getByRole('button', { name: 'Visits from AI' }).click()
   await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits' })
-  await page.getByRole('combobox', { name: 'Visits' }).selectOption({ label: 'No visits from AI' })
-  await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits', visited: 'no' })
-  api.aiReads.visits = { state: 'absent', missing: 0, sessions: 0, pages: 0 }
+  await page.getByRole('combobox', { name: 'Visits' }).selectOption({ label: 'None found, not certain' })
+  await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits', visited: 'unsure' })
+  const lacks = { missing: 0, sampled: 0, held_back: 0, rolled_up: 0 }
+  api.aiReads.visits = { state: 'absent', complete: false, ...lacks, sessions: 0, pages: 0 }
   for (const row of api.aiReads.rows) row.visits = null
   await page.goto('/sites/s1/crawlers?list=ai')
   await expect(page.getByText('no figures for visits from AI tools on these dates')).toBeVisible()
@@ -275,6 +276,23 @@ test('visits from AI tools are beside each page, and say so when they aren’t k
   await page.goto('/sites/s1/crawlers?list=ai')
   await expect(page.getByRole('link', { name: 'Connect Google Analytics' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Visits from AI' })).toHaveCount(0)
+})
+
+test('visits are still shown on dates with no log', async ({ page, api }) => {
+  api.crawled!.chart = { now: null, before: null, points: api.crawled!.chart!.points.map((p) => ({ ...p, now: null })) }
+  api.aiReads.steps = null
+  for (const row of api.aiReads.rows) Object.assign(row, { step: 'unknown', reads: null, asks: null, crawlers: [], of: 0, last: null, status: null })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/crawlers?list=ai')
+  await expect(page.getByText('No log came in on these dates, so what AI crawlers read isn’t known.')).toBeVisible()
+  const cells = page.getByRole('row', { name: /part 1 / }).getByRole('cell')
+  await expect(cells.nth(1)).toHaveText('–')
+  await expect(cells.nth(2)).toHaveText('21')
+  api.aiReads.rows = []
+  api.aiReads.total = 0
+  Object.assign(api.aiReads.visits, { state: 'absent' })
+  await page.reload()
+  await expect(page.getByText('Nothing came in on these dates')).toBeVisible()
 })
 
 test('an address that was never there is shown with the closest page, which opens', async ({ page, api }) => {

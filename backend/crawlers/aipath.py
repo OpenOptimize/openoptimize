@@ -24,7 +24,7 @@ from .figures import NAMED, Asked, Period, _own_pages, _page_rows, _within, _wor
 from .models import CrawlerLog
 
 AI = ("ai", "ai-answers", "ai-training")
-READ, ASKED, NEVER = "read", "asked", "never"
+READ, ASKED, NEVER, UNKNOWN = "read", "asked", "never", "unknown"
 
 
 @dataclass
@@ -43,9 +43,13 @@ class Row:
     by: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     # Visits that came from an AI tool. None when they aren't known, which is not the same as none.
     visits: int | None = None
+    # Whether a log came in on the dates at all. Without one, nobody knows who asked.
+    logged: bool = True
 
     @property
     def step(self) -> str:
+        if not self.logged:
+            return UNKNOWN
         return READ if self.reads else ASKED if self.asks else NEVER
 
     @property
@@ -67,16 +71,18 @@ def given(status: int) -> bool:
     return 200 <= status < 300 or status == 304
 
 
-def rows(log: CrawlerLog, asked: Asked, period: Period) -> list[Row]:
-    """Every page of the site."""
+def rows(log: CrawlerLog, asked: Asked, period: Period, *, logged: bool = True) -> list[Row]:
+    """Every page of the site. `logged` is whether anything came in on the dates."""
     if asked.crawler and kind_of(asked.crawler) not in AI:
         raise query.Refused("That isn't an AI crawler.")
     asked = replace(asked, kind=asked.kind if asked.kind in AI else "ai", files=True)
     own = _own_pages(log)
     found = {
-        id_: Row(id_, address, " ".join((title or h1).split()))
+        id_: Row(id_, address, " ".join((title or h1).split()), logged=logged)
         for id_, address, title, h1 in own.values_list("id", "address", "title", "h1")
     }
+    if not logged:
+        return list(found.values())
     # By every address the page is known by. One that only sends crawlers on to it doesn't give it.
     urls = PageUrl.objects.in_workspace(log.workspace_id).filter(page__in=own.values("id"))
     page_at = dict(urls.values_list("key", "page_id"))
@@ -107,39 +113,60 @@ class Visits:
     state: str
     # Days with no figures, or without those of one of the site's properties.
     missing: int = 0
+    # Days Google worked out from a sample, held small figures back on, or put its smallest rows together on.
+    sampled: int = 0
+    held_back: int = 0
+    rolled_up: int = 0
     # To the site's pages, and how many of those had any.
     sessions: int = 0
     pages: int = 0
 
+    @property
+    def complete(self) -> bool:
+        """Whether a page none were found for had none."""
+        return self.state == "held" and not (self.missing or self.sampled or self.held_back or self.rolled_up)
+
 
 def add_visits(log: CrawlerLog, period: Period, found: list[Row]) -> Visits:
-    """Put each page's visits from AI tools in its row. Its days are the property's own, and the log's are
-    in UTC."""
+    """Put each page's visits from AI tools in its row. Where the figures aren't whole, a page none were
+    found for isn't known to have had none. The days are the property's own, and the log's are in UTC."""
     workspace, site_id = log.workspace, log.site_id
     if not of_site(workspace, site_id):
         return Visits("none")
     cover = visits.coverage(workspace, site_id, Split.SOURCE, [period])
     if not cover["held"]:
         return Visits("absent")
-    came = visits.table(
-        workspace, site_id, visits.Asked([period], cut="ai"), visits.Listed("pages"), None, 0
-    )["rows"]
-    at = {row["name"]: row["now"]["sessions"] for row in came}
-    rows = {row.id: row for row in found}
-    for row in found:
-        row.visits = 0
+    at = visits.from_ai(workspace, site_id, period)
+    came: dict[UUID, int] = defaultdict(int)
     urls = PageUrl.objects.in_workspace(workspace).filter(
         key__in=list(at), page__in=_own_pages(log).values("id")
     )
     for key, page_id in urls.values_list("key", "page_id"):
-        if row := rows.get(page_id):
-            row.visits += at[key]
-    return Visits(
+        came[page_id] += at[key]
+    said = Visits(
         "held",
-        len(cover["gaps"]) + cover["short"],
-        sum(row.visits for row in found),
-        sum(1 for row in found if row.visits),
+        missing=len(cover["gaps"]) + cover["short"],
+        sampled=cover["sampled"],
+        held_back=cover["held_back"],
+        rolled_up=cover["rolled_up"],
+        sessions=sum(came.values()),
+        pages=sum(1 for n in came.values() if n),
     )
+    for row in found:
+        row.visits = came.get(row.id) or (0 if said.complete else None)
+    return said
+
+
+def listed(
+    log: CrawlerLog, asked: Asked, period: Period, *, logged: bool
+) -> tuple[list[Row], Visits, dict[str, int] | None]:
+    """Every page with what either the log or Google Analytics has of it, and how many are at each step.
+    Each can have days the other lacks, and with neither there is nothing to list."""
+    found = rows(log, asked, period, logged=logged)
+    came = add_visits(log, period, found)
+    if not logged and came.state != "held":
+        return [], came, None
+    return found, came, steps(found) if logged else None
 
 
 def steps(found: list[Row]) -> dict[str, int]:
@@ -149,16 +176,23 @@ def steps(found: list[Row]) -> dict[str, int]:
     return counts
 
 
+def had(row: Row, came: Visits) -> str:
+    """`yes`, `no`, `unsure`, or empty when nothing is known."""
+    if row.visits is None:
+        return "unsure" if came.state == "held" else ""
+    return "yes" if row.visits else "no"
+
+
 def chosen(
-    found: list[Row], *, step: str, search: str, sort: str, down: bool, visited: bool | None = None
+    found: list[Row], *, step: str, search: str, sort: str, down: bool, visited: str = "", came: Visits
 ) -> list[Row]:
+    """`visited` is `yes`, `no`, or `unsure` for those none were found for in figures that aren't whole."""
     words = [word.casefold() for word in _words(search)]
     kept = [
         row
         for row in found
         if (not step or row.step == step)
-        # Neither, when visits aren't known.
-        and (visited is None or (row.visits is not None and bool(row.visits) == visited))
+        and (not visited or visited == had(row, came))
         and all(word in row.address.casefold() or word in row.title.casefold() for word in words)
     ]
     # Twice, as those alike go by address whichever way the rest does.

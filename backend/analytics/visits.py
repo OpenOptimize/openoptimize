@@ -215,6 +215,14 @@ def _by_tool(workspace, site_id, rows: QuerySet) -> QuerySet:
     )
 
 
+def from_ai(workspace, site_id, period: Period) -> dict[str, int]:
+    """Visits from AI tools to each address, and nothing else of them: what another list needs to put them
+    beside its own pages."""
+    rows = _rows(workspace, site_id, Kind.SOURCE, period, Asked([period], cut="ai"))
+    summed = rows.order_by().values_list("place__key").annotate(n=Sum("sessions"))
+    return dict(summed)
+
+
 def _sums(kind: Kind) -> dict[str, Any]:
     if kind == Kind.EVENT:
         return {"key_events": Sum("key_events")}

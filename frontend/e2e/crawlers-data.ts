@@ -41,9 +41,9 @@ export function fill(api: MockApi) {
   }
   api.missedPages = { total: 2, all: 120, page: 1, page_size: 50, rows: [{ page: 'page-7', at: 'a7', address: own(7).address, title: own(7).title, last: '2026-09-02T10:00:00Z' }, { page: 'page-8', at: 'a8', address: own(8).address, title: own(8).title, last: null }] }
   api.aiReads = {
-    total: 3, steps: { read: 80, asked: 3, never: 37 }, visits: { state: 'held', missing: 2, sessions: 34, pages: 6 }, page: 1, page_size: 50, rows: [
+    total: 3, steps: { read: 80, asked: 3, never: 37 }, visits: { state: 'held', complete: false, missing: 2, sampled: 0, held_back: 0, rolled_up: 0, sessions: 34, pages: 6 }, page: 1, page_size: 50, rows: [
       { page: 'page-1', address: own(1).address, title: own(1).title, step: 'read', reads: 12, asks: 14, crawlers: [GPT], of: 3, last: '2026-11-30T09:05:00Z', status: 200, visits: 21 },
-      { page: 'page-2', address: own(2).address, title: own(2).title, step: 'asked', reads: 0, asks: 4, crawlers: [GPT], of: 1, last: '2026-11-29T09:05:00Z', status: 403, visits: 0 },
+      { page: 'page-2', address: own(2).address, title: own(2).title, step: 'asked', reads: 0, asks: 4, crawlers: [GPT], of: 1, last: '2026-11-29T09:05:00Z', status: 403, visits: null },
       { page: 'page-9', address: own(9).address, title: own(9).title, step: 'never', reads: 0, asks: 0, crawlers: [], of: 0, last: null, status: null, visits: 3 },
     ],
   }

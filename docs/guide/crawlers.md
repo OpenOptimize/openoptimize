@@ -230,12 +230,15 @@ models.
 With [Google Analytics](google-analytics.md) connected, each page also has its
 **Visits from AI**: those that followed a link in ChatGPT, Perplexity, Gemini, Claude,
 Copilot or another AI tool. Put the list in that order, or show only pages with
-visits or without.
+visits, or without.
 
 - A page that is read and has no visits may not be used in answers, or may be used
   without a link. Neither can be seen from here.
-- The real number is higher, as many visits arrive with no source. A dash means the
-  number isn't known.
+- The real number is higher, as many visits arrive with no source.
+- A dash means the number isn't known. While days are missing from Google's figures, or
+  Google left small numbers out, a page with no visits found has a dash and not 0. Choose
+  **None found, not certain** to list those.
+- On dates with no log, the visits are still here, and what crawlers read has a dash.
 - The visits are from any AI tool, whichever crawlers you choose.
 - Google Analytics counts days in its property's time zone, and this screen in UTC, so
   a visit near midnight can be on the day beside.

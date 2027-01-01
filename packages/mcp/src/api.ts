@@ -300,9 +300,9 @@ export type CrawledRow = {
   in_sitemap?: boolean
   requests?: number
   previous?: number | null
-  step?: 'read' | 'asked' | 'never'
-  reads?: number
-  asks?: number
+  step?: 'read' | 'asked' | 'never' | 'unknown'
+  reads?: number | null
+  asks?: number | null
   crawlers?: CrawlerName[]
   crawler_count?: number
   last: string | null
@@ -316,6 +316,7 @@ export type CrawlerRows = Dated & {
   rows: CrawledRow[]
   all_pages?: number
   steps?: { read: number; asked: number; never: number } | null
+  visits_state?: 'none' | 'absent' | 'partial' | 'whole'
 }
 
 export type CrawledPage = Dated & {

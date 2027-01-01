@@ -217,13 +217,18 @@
           "visited": {
             "anyOf": [
               {
-                "type": "boolean"
+                "enum": [
+                  "yes",
+                  "no",
+                  "unsure"
+                ],
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
             "title": "Visited"
           }
         },
@@ -3960,9 +3965,16 @@
             "type": "string"
           },
           "asks": {
-            "description": "Times one asked.",
-            "title": "Asks",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Times one asked. Null without a log.",
+            "title": "Asks"
           },
           "crawler_count": {
             "title": "Crawler Count",
@@ -3989,9 +4001,16 @@
             "title": "Last"
           },
           "reads": {
-            "description": "Times an AI crawler was given it.",
-            "title": "Reads",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Times an AI crawler was given it. Null without a log.",
+            "title": "Reads"
           },
           "status": {
             "anyOf": [
@@ -4005,10 +4024,12 @@
             "title": "Status"
           },
           "step": {
+            "description": "`unknown` when no log came in on these dates.",
             "enum": [
               "read",
               "asked",
-              "never"
+              "never",
+              "unknown"
             ],
             "title": "Step",
             "type": "string"
@@ -4026,7 +4047,7 @@
                 "type": "null"
               }
             ],
-            "description": "Visits from AI tools, as Google Analytics has them. Null when they aren't known.",
+            "description": "Visits from AI tools, as Google Analytics has them. Null when they aren't known, or when none were found and `visits_state` is `partial`.",
             "title": "Visits"
           }
         },
@@ -4210,6 +4231,17 @@
           "total_rows": {
             "title": "Total Rows",
             "type": "integer"
+          },
+          "visits_state": {
+            "description": "`none` without Google Analytics, `absent` when it has nothing for these dates, `partial` when some of its figures are missing or Google left some out, or `whole`.",
+            "enum": [
+              "none",
+              "absent",
+              "partial",
+              "whole"
+            ],
+            "title": "Visits State",
+            "type": "string"
           }
         },
         "required": [
@@ -4219,6 +4251,7 @@
           "missing",
           "notes",
           "steps",
+          "visits_state",
           "total_rows",
           "rows"
         ],
@@ -7732,20 +7765,25 @@
             }
           },
           {
-            "description": "Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
             "in": "query",
             "name": "visited",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "boolean"
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unsure"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+              "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
               "title": "Visited"
             }
           },

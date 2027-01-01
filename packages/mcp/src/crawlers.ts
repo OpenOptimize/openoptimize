@@ -63,12 +63,12 @@ export function formatCrawlers(found: Crawlers): string {
   return lines.join('\n')
 }
 
-const STEPS = { read: 'read', asked: 'asked for, not given', never: 'not asked for' } as const
+const STEPS = { read: 'read', asked: 'asked for, not given', never: 'not asked for', unknown: 'not known whether it was asked for' } as const
 
 function line(row: CrawledRow): string {
   const said = [
     row.step && STEPS[row.step],
-    row.reads !== undefined && `given ${count(row.reads)} of ${count(row.asks ?? 0)} times`,
+    typeof row.reads === 'number' && `given ${count(row.reads)} of ${count(row.asks ?? 0)} times`,
     typeof row.visits === 'number' && `${count(row.visits)} visits from AI tools`,
     row.requests !== undefined && `${count(row.requests)} requests${was(row.previous ?? null)}`,
     row.status && `last answer ${row.status}`,
@@ -146,7 +146,7 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
         q: z.string().optional().describe('Words the address has to have, each of them. For ai and not-visited, or the title'),
         status: z.string().regex(/^([1-5]|[1-9]\d\d|errors)$/).optional().describe('For pages only. A code (404), its first digit (5), or errors for 400 and up'),
         step: z.enum(['read', 'asked', 'never']).optional().describe('For ai only. `asked` is asked for and never given'),
-        visited: z.boolean().optional().describe('For ai only, and with Google Analytics. true for pages someone came to from an AI tool, false for those nobody did'),
+        visited: z.enum(['yes', 'no', 'unsure']).optional().describe('For ai only, and with Google Analytics. yes for pages someone came to from an AI tool, no for those known to have had none, unsure for those none were found for in figures that aren’t whole'),
         sort: z.enum(['requests', 'reads', 'visits', 'last', 'crawlers', 'address']).optional().describe('Not for not-visited. For ai: reads, visits, last or address. For the others: requests, last, crawlers or address'),
         descending: z.boolean().optional().describe('Not for not-visited. Default true, but addresses come in order'),
         limit: z.number().int().min(1).max(1000).optional().describe('Rows to return, up to 1,000 (default 50)'),

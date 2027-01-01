@@ -528,7 +528,7 @@ GET /api/v1/sites/{id}/crawlers?start=2026-11-01&end=2026-11-30&kind=ai&compare=
 | `sort`, `descending` | `requests`, `last`, `crawlers` or `address`. For `ai`: `reads`, `visits`, `last` or `address` | The lists but `not-visited` |
 | `status` | `404`, `4` for all that start with it, or `errors` | `pages` |
 | `step` | `read`, `asked` or `never` | `ai` |
-| `visited` | `true` for pages with visits from AI tools, `false` for those without. Needs Google Analytics | `ai` |
+| `visited` | `yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for in figures that aren't whole. Needs Google Analytics | `ai` |
 
 **Read `notes` first.** They say in words what is left out. `missing` lists the days nothing came in for: what
 crawlers did then isn't known, so figures for such days are null and not 0. A field that isn't for that address gets a

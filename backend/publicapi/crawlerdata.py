@@ -103,9 +103,10 @@ class AiIn(PartIn, CheckedIn):
         description="`read` is a page an AI crawler was given, `asked` one that was asked for and never "
         "given, `never` one none asked for.",
     )
-    visited: bool | None = Field(
+    visited: Literal["yes", "no", "unsure"] | None = Field(
         default=None,
-        description="Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+        description="`yes` for pages with visits from AI tools, `no` for those known to have had none, "
+        "`unsure` for those none were found for while Google Analytics' figures aren't whole.",
     )
     sort: Literal["reads", "visits", "last", "address"] = "reads"
 
@@ -260,15 +261,18 @@ class PagesNotVisitedOut(DatedOut):
 class PageReadByAiRow(Schema):
     address: str
     title: str
-    step: Literal["read", "asked", "never"]
-    reads: int = Field(description="Times an AI crawler was given it.")
-    asks: int = Field(description="Times one asked.")
+    step: Literal["read", "asked", "never", "unknown"] = Field(
+        description="`unknown` when no log came in on these dates."
+    )
+    reads: int | None = Field(description="Times an AI crawler was given it. Null without a log.")
+    asks: int | None = Field(description="Times one asked. Null without a log.")
     crawlers: list[CrawlerName] = Field(description="Those that asked most.")
     crawler_count: int
     last: datetime | None
     status: int | None
     visits: int | None = Field(
-        description="Visits from AI tools, as Google Analytics has them. Null when they aren't known."
+        description="Visits from AI tools, as Google Analytics has them. Null when they aren't known, or "
+        "when none were found and `visits_state` is `partial`."
     )
 
 
@@ -281,6 +285,10 @@ class PagesReadByAiSteps(Schema):
 class PagesReadByAiOut(DatedOut):
     steps: PagesReadByAiSteps | None = Field(
         description="Every page of the site by step, whatever is searched for. Null when nothing came in."
+    )
+    visits_state: Literal["none", "absent", "partial", "whole"] = Field(
+        description="`none` without Google Analytics, `absent` when it has nothing for these dates, "
+        "`partial` when some of its figures are missing or Google left some out, or `whole`."
     )
     total_rows: int
     rows: list[PageReadByAiRow]
@@ -617,23 +625,23 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
     _only_known(request, given)
     with _answering():
         stand = _stand(*_held(request, site_id), given)
-        found, notes = [], ["Being given a page doesn't show that it was used in an answer."]
-        if stand.anything:
-            found = aipath.rows(stand.log, stand.asked, stand.periods[0])
-            notes += _of_visits(aipath.add_visits(stand.log, stand.periods[0], found))
+        found, came, steps = aipath.listed(stand.log, stand.asked, stand.periods[0], logged=stand.anything)
+        notes = ["Being given a page doesn't show that it was used in an answer.", *_of_visits(came)]
         order = {"sort": given.sort, "down": given.down}
-        rows = aipath.chosen(found, step=given.step or "", search=given.q, visited=given.visited, **order)
+        which = {"step": given.step or "", "search": given.q, "visited": given.visited or "", "came": came}
+        rows = aipath.chosen(found, **which, **order)
         return {
             **stand.dated(*notes, *_elsewhere(stand, MAYBE, files=True, kind=stand.asked.kind or "ai")),
-            "steps": aipath.steps(found) if stand.anything else None,
+            "steps": steps,
+            "visits_state": ("whole" if came.complete else "partial") if came.state == "held" else came.state,
             "total_rows": len(rows),
             "rows": [
                 {
                     "address": row.address,
                     "title": row.title,
                     "step": row.step,
-                    "reads": row.reads,
-                    "asks": row.asks,
+                    "reads": row.reads if row.logged else None,
+                    "asks": row.asks if row.logged else None,
                     "crawlers": [_named(c) for c in row.crawlers],
                     "crawler_count": len(row.by),
                     "last": row.last,
@@ -653,11 +661,27 @@ def _of_visits(visits: aipath.Visits) -> list[str]:
         return [
             "Visits from AI tools aren't known, as Google Analytics has no figures for them on these dates."
         ]
-    days = "1 day is" if visits.missing == 1 else f"{visits.missing} days are"
+    lacks = [
+        f"{'1 day' if n == 1 else f'{n} days'} {why}"
+        for n, why in (
+            (visits.missing, "missing, in whole or in part"),
+            (visits.sampled, "worked out by Google from a sample"),
+            (visits.held_back, "with small figures held back by Google"),
+            (visits.rolled_up, "with the smallest rows put together by Google"),
+        )
+        if n
+    ]
     return [
         "Visits from AI tools are at least this many: those that came with no source aren't in them. They "
         "are from any AI tool, whichever crawlers are asked for.",
-        *([f"{days} missing from the visits, in whole or in part."] if visits.missing else []),
+        *(
+            [
+                f"The visits aren't whole: {'; '.join(lacks)}. A page none were found for has null, as "
+                "it may have had some."
+            ]
+            if lacks
+            else []
+        ),
     ]
 
 

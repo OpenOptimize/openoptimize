@@ -430,8 +430,8 @@ def _costs() -> dict[str, float]:
 class AiIn(AskedIn):
     q: str = ""
     step: Literal["", "read", "asked", "never"] = ""
-    # Whether anyone came to it from an AI tool.
-    visited: Literal["", "yes", "no"] = ""
+    # Whether anyone came to it from an AI tool. `unsure` when none were found in figures that aren't whole.
+    visited: Literal["", "yes", "no", "unsure"] = ""
     sort: Literal["reads", "visits", "last", "address"] = "reads"
     direction: Literal["", "asc", "desc"] = ""
 
@@ -444,23 +444,30 @@ class AiPageOut(Schema):
     page: UUID
     address: str
     title: str
-    # `read` once an AI crawler was given it, `asked` when none that asked was, or `never`.
-    step: Literal["read", "asked", "never"]
-    reads: int
-    asks: int
+    # `read` once an AI crawler was given it, `asked` when none that asked was, or `never`. `unknown`, and
+    # None for the two after it, when no log came in on the dates.
+    step: Literal["read", "asked", "never", "unknown"]
+    reads: int | None
+    asks: int | None
     crawlers: list[NamedOut]
     of: int
     # When it was last asked for, and the answer.
     last: datetime | None
     status: int | None
-    # From AI tools, as Google Analytics has them. None when they aren't known.
+    # From AI tools, as Google Analytics has them. None when they aren't known, or when none were found in
+    # figures that aren't whole.
     visits: int | None
 
 
 class AiVisitsOut(Schema):
     # `none` without a Google Analytics property, or `absent` when it has nothing for the dates.
     state: Literal["none", "absent", "held"]
+    # Whether a page none were found for had none. The days after it are why not.
+    complete: bool
     missing: int
+    sampled: int
+    held_back: int
+    rolled_up: int
     # To every page of the site, whatever is searched for, and how many of them had any.
     sessions: int
     pages: int
@@ -477,7 +484,7 @@ class AiPagesOut(Schema):
     total: int
     # Every page of the site, whatever is searched for. None when nothing came in on the dates.
     steps: StepsOut | None
-    visits: AiVisitsOut | None
+    visits: AiVisitsOut
     page: int
     page_size: int
 
@@ -487,7 +494,7 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int =
     """Each page of the site, and whether an AI crawler was given it."""
     try:
         with query.answering():
-            found, visits, rows = _ai(request, site_id, given)
+            steps, visits, rows = _ai(request, site_id, given)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     page = min(max(page, 1), max(1, -(-len(rows) // PAGE_SIZE)))
@@ -498,8 +505,8 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int =
                 "address": row.address,
                 "title": row.title,
                 "step": row.step,
-                "reads": row.reads,
-                "asks": row.asks,
+                "reads": row.reads if row.logged else None,
+                "asks": row.asks if row.logged else None,
                 "crawlers": [_named(c) for c in row.crawlers],
                 "of": len(row.by),
                 "last": row.last,
@@ -509,8 +516,8 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int =
             for row in rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
         ],
         "total": len(rows),
-        "visits": visits and asdict(visits),
-        "steps": None if found is None else aipath.steps(found),
+        "visits": {**asdict(visits), "complete": visits.complete},
+        "steps": steps,
         "page": page,
         "page_size": PAGE_SIZE,
     }
@@ -518,17 +525,14 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int =
 
 def _ai(
     request: HttpRequest, site_id: UUID, given: AiIn
-) -> tuple[list[aipath.Row] | None, aipath.Visits | None, list[aipath.Row]]:
-    """Every page, the visits they had, and those asked for in their order."""
+) -> tuple[dict[str, int] | None, aipath.Visits, list[aipath.Row]]:
+    """How many pages are at each step, the visits they had, and those asked for in their order."""
     asked = given.asked()
     log, chosen, anything = _needed(request, site_id, given)
-    if not anything:
-        return None, None, []
-    found = aipath.rows(log, asked, chosen.periods[0])
-    visits = aipath.add_visits(log, chosen.periods[0], found)
-    visited = {"yes": True, "no": False}.get(given.visited)
+    found, visits, steps = aipath.listed(log, asked, chosen.periods[0], logged=anything)
     order = {"sort": given.sort, "down": given.down}
-    return found, visits, aipath.chosen(found, step=given.step, search=given.q, visited=visited, **order)
+    which = {"step": given.step, "search": given.q, "visited": given.visited, "came": visits}
+    return steps, visits, aipath.chosen(found, **which, **order)
 
 
 @router.get("/sites/{site_id}/crawlers/ai.csv", response={200: None})
@@ -536,18 +540,26 @@ def export_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
     """The same list, whole. Times are in UTC."""
     try:
         with query.answering():
-            _found, visits, rows = _ai(request, site_id, given)
+            _steps, visits, rows = _ai(request, site_id, given)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     head = ["Title", "Address", "Step", "Times read", "Times asked for", "Crawlers"]
     # Without Google Analytics there is nothing to say of visits, so no column of blanks.
-    more = visits is not None and visits.state != "none"
+    more = visits.state != "none"
+    whole = "Whole" if visits.complete else "Incomplete" if visits.state == "held" else "Not known"
     return _csv(
         "pages-read-by-ai",
-        [*head, "Last request", "Last status code", *(["Visits from AI tools"] if more else [])],
+        [
+            *head,
+            "Last request",
+            "Last status code",
+            *(["Visits from AI tools", "Google Analytics figures"] if more else []),
+        ],
         (
-            [r.title, r.address, r.step, r.reads, r.asks, len(r.by), _time(r.last), r.status]
-            + ([r.visits] if more else [])
+            [r.title, r.address, r.step]
+            + ([r.reads, r.asks, len(r.by)] if r.logged else [None, None, None])
+            + [_time(r.last), r.status]
+            + ([r.visits, whole] if more else [])
             for r in rows
         ),
     )
