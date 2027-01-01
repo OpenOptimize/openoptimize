@@ -27,6 +27,9 @@ const ofSite = (l: SiteLink): Row => ({
 
 const mailed = ({ to, every, next_on, trouble }: LinkEmail) => trouble || `Emailed every ${every} to ${plural(to.length, 'person', 'people')}. Next on ${dayName(next_on, true)}.`
 
+/** What a column is, where there is no heading above it. */
+const Name = ({ children }: { children: string }) => <span className="@min-[1060px]:hidden">{children} </span>
+
 export function SharedLinks() {
   const [tab, setTab] = useState<(typeof tabs)[number]>('All')
   const manages = useCan()('manage')
@@ -54,29 +57,27 @@ export function SharedLinks() {
         <div className="seg">{tabs.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
       </Head>
       {(error || failed) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? failed}</Notice></div>}
-      {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
-      <div tabIndex={0} role="region" aria-label="Shared links" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[1100px]">
-          <div className="flex h-9 items-center gap-3 px-3 text-[12.5px] text-muted-foreground">
-            <span className="min-w-[160px] flex-1">Shared</span><span className="w-[48px] flex-none">Kind</span><span className="w-[128px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[82px] flex-none">Made by</span><span className="w-[74px] flex-none">Last opened</span><span className="w-[64px] flex-none">Created</span><span className="w-[58px] flex-none">State</span><span className="w-[232px] flex-none" />
-          </div>
-          {rows.map((l) => (
-            <div key={l.id} className="flex h-12 items-center gap-3 rounded-[10px] px-3 hover:bg-muted">
-              <Link to={l.to} title={l.what} className={`min-w-[160px] flex-1 truncate font-medium hover:underline ${l.ended ? 'text-muted-foreground' : ''}`}>{l.what}</Link>
-              <span className="w-[48px] flex-none text-muted-foreground">{l.kind}</span>
-              <span className="flex w-[128px] flex-none items-center gap-2"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
-              <span className="w-[130px] flex-none truncate text-muted-foreground" title={l.hint}>{l.access}{!l.ended && l.site?.email && l.site.email.to.length > 0 && <Mail role="img" aria-label={mailed(l.site.email)} className={`ml-1.5 inline size-3.5 ${l.site.email.trouble ? 'text-(--over)' : 'text-muted-foreground'}`}><title>{mailed(l.site.email)}</title></Mail>}</span>
-              <span className="w-[82px] flex-none truncate text-muted-foreground" title={l.by}>{l.by || 'Someone who left'}</span>
-              <span className="w-[74px] flex-none text-muted-foreground">{l.used ? ago(l.used) : 'Not yet'}</span>
-              <span className="w-[64px] flex-none text-muted-foreground">{ago(l.created)}</span>
-              <span className="w-[58px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span></span>
-              <span className="flex w-[232px] flex-none items-center justify-end gap-1.5">
-                {l.site && (l.site.shows || l.site.report_id) && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
-                {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}
-              </span>
-            </div>
-          ))}
+      {/* One line each where there is room, and a few lines each where there isn't. */}
+      <div tabIndex={0} role="region" aria-label="Shared links" className="@container min-h-0 flex-1 overflow-y-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-sm:px-1">
+        <div className="hidden h-9 items-center gap-3 px-3 text-[12.5px] text-muted-foreground @min-[1060px]:flex">
+          <span className="min-w-[160px] flex-1">Shared</span><span className="w-[48px] flex-none">Kind</span><span className="w-[128px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[82px] flex-none">Made by</span><span className="w-[74px] flex-none">Last opened</span><span className="w-[64px] flex-none">Created</span><span className="w-[58px] flex-none">State</span><span className="w-[232px] flex-none" />
         </div>
+        {rows.map((l) => (
+          <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] px-3 py-3 hover:bg-muted @min-[1060px]:h-12 @min-[1060px]:flex-nowrap @min-[1060px]:py-0">
+            <Link to={l.to} title={l.what} className={`min-w-0 flex-1 basis-full truncate font-medium hover:underline @min-[1060px]:min-w-[160px] @min-[1060px]:basis-0 ${l.ended ? 'text-muted-foreground' : ''}`}>{l.what}</Link>
+            <span className="flex-none text-muted-foreground @min-[1060px]:w-[48px]">{l.kind}</span>
+            <span className="flex min-w-0 items-center gap-2 @min-[1060px]:w-[128px] @min-[1060px]:flex-none"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
+            <span className="flex-none truncate text-muted-foreground @min-[1060px]:w-[130px]" title={l.hint}>{l.access}{!l.ended && l.site?.email && l.site.email.to.length > 0 && <Mail role="img" aria-label={mailed(l.site.email)} className={`ml-1.5 inline size-3.5 ${l.site.email.trouble ? 'text-(--over)' : 'text-muted-foreground'}`}><title>{mailed(l.site.email)}</title></Mail>}</span>
+            <span className="min-w-0 truncate text-muted-foreground @min-[1060px]:w-[82px] @min-[1060px]:flex-none" title={l.by}><Name>Made by</Name>{l.by || 'Someone who left'}</span>
+            <span className="flex-none text-muted-foreground @min-[1060px]:w-[74px]"><Name>Last opened:</Name>{l.used ? ago(l.used) : 'Not yet'}</span>
+            <span className="flex-none text-muted-foreground @min-[1060px]:w-[64px]"><Name>Created</Name>{ago(l.created)}</span>
+            <span className="flex-none @min-[1060px]:w-[58px]"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span></span>
+            <span className="flex basis-full items-center gap-1.5 max-sm:*:h-10 @min-[1060px]:w-[232px] @min-[1060px]:flex-none @min-[1060px]:basis-auto @min-[1060px]:justify-end">
+              {l.site && (l.site.shows || l.site.report_id) && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
+              {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}
+            </span>
+          </div>
+        ))}
         {!loading && !error && rows.length === 0 && (
           <p className="px-6 py-16 text-center text-muted-foreground">{links.length === 0 ? 'No links yet. Choose Share in a brief, or on a site’s Overview.' : 'No links here.'}</p>
         )}
