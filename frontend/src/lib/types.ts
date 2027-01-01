@@ -673,6 +673,55 @@ export type Performance = {
     rare_left_out: boolean
   } | null
 }
+/** What people call a site. `suggested` is from its name and address, and used only once added. */
+export type BrandWords = { words: string[]; never: string[]; suggested: string[] }
+export type BrandPreview = { first: string | null; last: string | null; total: number; clicks: number; rows: { query: string; clicks: number; impressions: number; misspelled: boolean }[] }
+type PerformanceTotals = NonNullable<Performance['chart']>
+/** One way of telling branded searches apart (decision 0162). Without `branded`, `why` says why. */
+export type BrandSplit = {
+  by: 'words' | 'google'
+  branded: PerformanceTotals | null
+  other: PerformanceTotals | null
+  /** What is on neither side, or null when nobody can say. */
+  neither: { clicks: number; impressions: number } | null
+  since: string | null
+  missing: number
+  why: string
+}
+export type HiddenAmount = { clicks: number; impressions: number; hidden_clicks: number; hidden_impressions: number }
+/** Searches Google counts and doesn't name (decision 0163). Without `now`, `why` says why. */
+export type HiddenSearches = {
+  now: HiddenAmount | null
+  /** Only when every day of both periods is measured. */
+  before: HiddenAmount | null
+  points: { start: string; end: string; now: HiddenAmount | null }[]
+  pages: (HiddenAmount & { address: string })[]
+  pages_total: number
+  days: number
+  days_asked: number
+  days_missing: number
+  days_cut: number
+  pages_days: number
+  counted: 'property' | 'page'
+  pages_why: string
+  why: string
+}
+/** `filters` is as the address writes them. */
+export type GroupKind = 'page' | 'query'
+export type SiteGroup = { id: string; kind: GroupKind; name: string; priority: boolean; can_change: boolean }
+export type SiteGroupDetail = SiteGroup & { /** As `filters` writes them. */ rules: string; added: string[]; removed: string[] }
+export type SiteGroups = { groups: SiteGroup[]; tags: { id: string; name: string }[] }
+/** Without figures for who may not see them. `clicks` is over the newest 28 days. */
+export type GroupPreview = { total: number; rows: { name: string; title: string; clicks: number | null }[] }
+export type GroupSuggestion = { name: string; rules: string; count: number; examples: string[] }
+export type GroupFigures = {
+  /** `problem` says why nothing can be said of one, and the others still show. */
+  rows: { id: string; count: number | null; now: Numbers | null; before: Numbers | null; problem: string }[]
+  search: SiteSearch | null
+  missing: number
+  missing_before: number
+}
+export type SavedFilter = { id: string; name: string; filters: string; shared: boolean; mine: boolean; can_change: boolean }
 export type PerformanceRow = {
   name: string
   /** A country in two letters. */

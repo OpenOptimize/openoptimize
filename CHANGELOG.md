@@ -34,6 +34,20 @@ A brief keeps the builder version it was built with until you rebuild it.
   says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you
   reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
   the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
+- **Groups, branded and hidden searches in the API and MCP.** Read a site's groups and how each did, compare branded searches with the rest, and see how much
+  Google hides. Questions to Search Console can name a group and join conditions with "or" (decision 0166).
+- **Get groups suggested.** **Groups** suggests page groups from a site's folders and keyword groups from searches that share words and pages. Look at what
+  each finds before you save it (decision 0165).
+- **Follow parts of a site as groups.** A site has a new screen, **Groups**. Group pages by folder, by brief tag or by any rule on their URLs, and searches
+  by their words, or choose them by hand. New pages and searches join by themselves. Each group has its figures, its trend and what in it is rising and
+  falling. Any group, or every group marked as a priority, is also a filter on Pages, Opportunities and Search Console (decision 0164).
+- **See how much Google hides.** Search Console has a **Hidden** list: the share of clicks and impressions from searches Google counts but doesn't name,
+  over time and by page. Days that aren't fully imported are left out and never counted as hidden (decision 0163).
+- **Tell branded searches from the rest.** Search Console has a **Branded** list. Add the names people use for a site, see which searches they find
+  before you save, and compare your split with Google's own. Misspellings of longer names count too. **Branded** and **Not branded** are filters on Search
+  Console, Pages and Opportunities (decision 0162).
+- **Save filters and use them again.** Save the filters in use under a name, keep them to yourself or share them with the workspace. A pasted list can now
+  have thousands of lines and still be linked to. Shared filters are in the workspace's export (decision 0161).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each

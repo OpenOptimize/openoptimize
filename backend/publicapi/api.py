@@ -79,6 +79,7 @@ from .links import router as links_router
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
 from .searchdata import router as search_router
 from .shapes import attempt_out, bearer_properties, full, publication_out, summary
+from .sitegroups import router as groups_router
 
 MAX_PAGE_SIZE = 200
 BLOCK_TYPES = Literal["h1", "h2", "h3", "p", "li", "quote", "other", "image"]
@@ -120,6 +121,7 @@ v1 = NinjaAPI(
 v1.add_router("", search_router)
 v1.add_router("", links_router)
 v1.add_router("", indexing_router)
+v1.add_router("", groups_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,

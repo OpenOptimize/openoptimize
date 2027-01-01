@@ -133,6 +133,7 @@ def routes() -> list[tuple[str, str]]:
 BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
 PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
+FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
     ("PUT", "/api/v1/briefs/{brief_id}/links/skipped"): {"address": "https://example.com/", "skipped": True},
@@ -196,6 +197,14 @@ BODIES = {
     ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
     ("POST", "/api/sites/{site_id}/scores/cost"): {},
     ("POST", "/api/sites/{site_id}/opportunities/dismiss"): {"pages": ["0" * 32]},
+    ("PUT", "/api/sites/{site_id}/brand-words"): {"words": ["a brand"]},
+    ("POST", "/api/sites/{site_id}/brand-words/preview"): {"words": ["a brand"]},
+    ("POST", "/api/sites/{site_id}/groups"): {"kind": "page", "name": "A group", "rules": FILTERS},
+    ("POST", "/api/sites/{site_id}/groups/preview"): {"kind": "page", "rules": FILTERS},
+    ("PATCH", "/api/sites/{site_id}/groups/{group_id}"): {"name": "changed"},
+    ("POST", "/api/sites/{site_id}/saved-filters"): {"name": "A filter", "filters": FILTERS},
+    ("PATCH", "/api/sites/{site_id}/saved-filters/{filter_id}"): {"filters": FILTERS},
+    ("POST", "/api/sites/{site_id}/kept-filters"): {"filters": FILTERS},
     ("POST", "/api/sites/{site_id}/ideas/dismiss"): {"ideas": ["an idea"]},
     ("POST", "/api/sites/{site_id}/ideas/cost"): {"ideas": ["an idea"]},
     ("POST", "/api/sites/{site_id}/ideas/briefs"): {"ideas": ["an idea"], "agreed": 1},
@@ -385,6 +394,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         tag_id=tag.id,
         site_id=site.id,
         saved_id=saved.id,
+        by="words",
     ) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
@@ -779,6 +789,10 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/web-vitals"),
         ("GET", "/api/v1/sites/{site_id}/web-vitals/pages"),
         ("GET", "/api/v1/sites/{site_id}/web-vitals/page"),
+        ("GET", "/api/v1/sites/{site_id}/groups"),
+        ("GET", "/api/v1/sites/{site_id}/groups/figures"),
+        ("GET", "/api/v1/sites/{site_id}/branded"),
+        ("GET", "/api/v1/sites/{site_id}/hidden-searches"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),
