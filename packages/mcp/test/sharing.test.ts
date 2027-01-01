@@ -67,7 +67,7 @@ describe('reports and links', () => {
   it('lists reports, and says when there are none', async () => {
     const row = { id: 'r1', title: 'November', fixed: false, kept_at: null, updated: '2026-12-02T01:00:00Z' }
     const { url, text } = await ask([row], 'list_site_reports', { site_id: 's1' })
-    expect(url).toBe(`${BASE}/api/v1/sites/s1/reports`)
+    expect(url).toBe(`${BASE}/api/v1/sites/s1/site-reports`)
     expect(text).toBe('- November [r1]: follows the dates')
     expect((await ask([], 'list_site_reports', { site_id: 's1' })).text).toContain('no reports')
   })
