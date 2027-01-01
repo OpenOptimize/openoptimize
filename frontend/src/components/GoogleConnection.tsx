@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Link2, Plus, Unlink } from 'lucide-react'
+import { ApisOff, CheckAgain, unlisted } from '@/components/ApisOff'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GUIDE } from '@/components/Shell'
@@ -37,7 +38,7 @@ const PRODUCTS: Record<GoogleProduct, { title: string; short: string; what: stri
     title: 'Google Analytics', short: 'Analytics', guide: ANALYTICS_GUIDE,
     what: 'What people do once they reach your sites: visits, engagement, key events and revenue.',
     reads: 'Google asks you to choose an account and let OpenOptimize read its Google Analytics data and see its email address. It can’t change anything.',
-    off: 'Google Analytics needs two APIs turned on for this install’s keys, and one is off, so properties can’t be listed. The guide says which.',
+    off: 'Google Analytics needs two APIs turned on in this install’s Google project, and one is off. The guide says which.',
     list: async () => {
       const { properties, problems } = await api.get<WorkspaceAnalytics>('/analytics/properties')
       return { problems, properties: properties.map((p) => ({ ...p, key: p.number, note: [p.in_account, p.number].filter(Boolean).join(' · '), create: null })) }
@@ -250,6 +251,7 @@ const PROBLEMS: Record<string, string> = {
 
 /** Each property the connected accounts can read, and the sites that take their figures from it. */
 function Properties({ product, accounts, data, error, loading, reload }: { product: GoogleProduct; accounts: GoogleAccount[] } & Pick<ReturnType<typeof useLoad<Listing | null>>, 'data' | 'error' | 'loading' | 'reload'>) {
+  const home = useRef<HTMLDivElement>(null)
   // Never a list from before the accounts changed.
   if (!data) {
     if (loading) return <p className="mt-4 text-muted-foreground">Asking Google for its properties…</p>
@@ -259,14 +261,15 @@ function Properties({ product, accounts, data, error, loading, reload }: { produ
   const problems = [...new Set(data.problems.map((p) => p.problem))].filter((p) => p !== 'reconnect' && !accounts.some((a) => a.problem === p))
   const creates = data.properties.some((p) => p.create)
   return (
-    <div className="mt-4 grid gap-3">
+    <div ref={home} tabIndex={-1} className="mt-4 grid gap-3 outline-none">
+      {error && <Notice tone="over">{error.message}</Notice>}
       {problems.map((p) => (
         <Notice key={p} tone="over">
-          {p === 'api-off' ? PRODUCTS[product].off : PROBLEMS[p] ?? PROBLEMS.unreachable}
-          {p === 'unreachable' && <> <button type="button" className={link} disabled={loading} onClick={() => void reload()}>Try again</button></>}
+          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PRODUCTS[product].off} again={reload} home={home} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
+          {p === 'unreachable' && <> <CheckAgain label="Try again" again={reload} home={home} /></>}
         </Notice>
       ))}
-      {data.properties.length === 0 && data.problems.length === 0 && (
+      {data.properties.length === 0 && unlisted(data.problems).length === 0 && (
         <div className="box px-4 py-5 text-muted-foreground max-sm:px-3.5">{accounts.length > 1 ? 'The connected accounts have' : 'The connected account has'} no {PRODUCTS[product].short} properties.</div>
       )}
       {data.properties.length > 0 && (
@@ -287,7 +290,7 @@ function Properties({ product, accounts, data, error, loading, reload }: { produ
                     {name}
                     {p.note && <span className="block text-[12.5px] font-normal text-muted-foreground">{p.note}</span>}
                     {/* Unless it only couldn't be asked just now. */}
-                    {!p.readable && p.sites.length > 0 && data.problems.every((x) => x.problem === 'reconnect') && <span className="block text-[12.5px] font-normal text-(--over-fg)">Not updating</span>}
+                    {!p.readable && p.sites.length > 0 && unlisted(data.problems).every((x) => x.problem === 'reconnect') && <span className="block text-[12.5px] font-normal text-(--over-fg)">Not updating</span>}
                   </th>
                   <td className="px-2 py-2.5 wrap-anywhere max-sm:min-w-0 max-sm:flex-1 max-sm:p-0">
                     {p.sites.length > 0 ? p.sites.map((s) => s.name).join(', ') : <span className="text-muted-foreground">No site</span>}
