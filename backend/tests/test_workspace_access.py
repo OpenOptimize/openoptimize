@@ -272,7 +272,9 @@ def _ids(place) -> dict:
             workspace=a, site=site, kind="page", name="Theirs", rules=filters
         ).id,
         "filter_id": saved.id,
-        "kept_filter_id": KeptFilter.objects.create(workspace=a, site=site, digest="0", conditions=filters).id,
+        "kept_filter_id": KeptFilter.objects.create(
+            workspace=a, site=site, digest="0", conditions=filters
+        ).id,
         "key_id": bing_key.id,
         "bing_site_id": bing_site.id,
         "alert_id": alert.id,
