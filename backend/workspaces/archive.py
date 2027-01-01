@@ -63,7 +63,17 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
-from changes.models import Note, NotePage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     AppearanceDay,
@@ -109,6 +119,15 @@ from googleindex.models import (
     SitemapPage,
     SiteShare,
 )
+from portfolio.models import (
+    CountedDay,
+    GroupedSite,
+    OverviewLayout,
+    SiteChoice,
+    SiteCount,
+    SiteMove,
+)
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import FollowedSearch, SavedReport, SearchCount
@@ -222,9 +241,24 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
+    SiteChoice: "site-choices.json",
+    OverviewLayout: "overview-layouts.json",
+    SiteMove: "site-moves.json",
+    GroupOfSites: "site-groups.json",
+    GroupedSite: "grouped-sites.json",
+    CrawlerLog: "crawler-logs.json",
+    LogDay: "crawler-log-days.json",
+    CrawledAddress: "crawled-addresses.json",
+    CrawlerRequest: "crawler-requests.json",
+    CrawlerDay: "crawler-days.json",
+    CrawlerPageDay: "crawler-page-days.json",
     LinkCheck: "link-checks.json",
     Note: "notes.json",
     NotePage: "note-pages.json",
+    SeoTest: "seo-tests.json",
+    SeoTestPage: "seo-test-pages.json",
+    PageVersion: "page-versions.json",
+    Move: "page-moves.json",
     SiteCheck: "alert-checks.json",
     OwnAlert: "own-alerts.json",
     Alert: "alerts.json",
@@ -254,9 +288,13 @@ LEFT_OUT: dict[type[models.Model], str] = {
     WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
     ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
+    LogBatch: "Crawler requests on their way to being counted, for a minute or so.",
+    LogUpload: "How reading a log file went. What was in it is in the crawler files.",
     SiteShare: "How the day's checks of a property are shared out. It is worked out again each time.",
     SitemapCheck: "When Search Console was last asked for a site's sitemaps. It is asked again each day.",
     VitalsCheck: "How the last round of Core Web Vitals went. It goes round again each day.",
+    SiteCount: "Added up from the Search Console figures, which are here day by day.",
+    CountedDay: "Added up from the Search Console figures, which are here day by day.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",
@@ -699,6 +737,21 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             saved.add(_row(row), _named(SavedFilter))
         saved.close()
 
+        # How people arranged All sites and Overview (decisions 0220, 0221 and 0226).
+        for model, own in (
+            (SiteChoice, {"site__workspace": workspace}),
+            (OverviewLayout, {}),
+            (SiteMove, {"old__workspace": workspace, "new__workspace": workspace}),
+            (GroupOfSites, {}),
+            (GroupedSite, {"site__workspace": workspace, "group__workspace": workspace}),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            for row in (
+                model.objects.in_workspace(workspace).filter(**own).order_by("id").iterator(chunk_size=500)
+            ):
+                listed.add(_row(row), _named(model))
+            listed.close()
+
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)
         for row in (
@@ -718,7 +771,14 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             built.add(_row(row), _named(KeywordBrief))
         built.close()
         # What people wrote on the site's charts.
-        for model, order in ((Note, ("site_id", "start", "id")), (NotePage, ("note_id", "key"))):
+        for model, order in (
+            (Note, ("site_id", "start", "id")),
+            (NotePage, ("note_id", "key")),
+            (SeoTest, ("site_id", "changed", "id")),
+            (SeoTestPage, ("test_id", "key")),
+            (PageVersion, ("page_id", "found")),
+            (Move, ("old_key", "new_key", "id")),
+        ):
             said = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             rows = model.objects.in_workspace(workspace).order_by(*order)
             for row in rows.iterator(chunk_size=500):
@@ -822,6 +882,24 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.iterator(chunk_size=2000):
                 # Which grant Google said it to is no use anywhere else.
                 listed.add(_row(row, ("grant", "blind")), _named(model, *fixed))
+            listed.close()
+
+        # What crawlers asked the workspace's sites for (decision 0185), without any secret.
+        for model, ties in (
+            (CrawlerLog, ()),
+            (LogDay, ("log",)),
+            (CrawledAddress, ("log",)),
+            (CrawlerRequest, ("log", "address")),
+            (CrawlerDay, ("log",)),
+            (CrawlerPageDay, ("log", "address")),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            own = {f"{tie}__workspace": workspace for tie in ties}
+            # One whose site was deleted is being cleared out.
+            own |= {"log__site__workspace": workspace} if ties else {"site__workspace": workspace}
+            rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
+            for row in rows.iterator(chunk_size=2000):
+                listed.add(_row(row), _named(model, "crawler"))
             listed.close()
 
         # What Bing Webmaster Tools said (decision 0180): rows name their page and query by
@@ -935,6 +1013,10 @@ dismissed-ideas.json   Ideas taken off Opportunities.
 saved-reports.json     Reports saved under a name, with their settings.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
+page-versions.json What each page said from one read to the next, kept when it changed.
+page-moves.json     Which addresses moved to another page, when, and whether that was undone.
+seo-tests.json     Changes whose effect on clicks is measured. seo-test-pages.json has the
+                   addresses each is of.
 search-*.json      What was imported from Search Console. Figures name their address and
                    search by number: search-addresses.json and search-queries.json say
                    what each is. search-days.json lists the days of web search held whole,

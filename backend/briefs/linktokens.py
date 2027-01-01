@@ -30,6 +30,8 @@ GOOGLE_PURPOSE = b"openoptimize google tokens"
 BING_PURPOSE = b"openoptimize bing api keys"
 # The application passwords of connected websites (decision 0068), for the same reason.
 PUBLISH_PURPOSE = b"openoptimize publishing passwords"
+# The secrets sites send their crawler requests with (decision 0185), likewise.
+CRAWLER_PURPOSE = b"openoptimize crawler log secrets"
 # The Slack addresses alerts go to (decision 0214): anyone who has one can post there.
 SLACK_PURPOSE = b"openoptimize slack addresses"
 

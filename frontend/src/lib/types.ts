@@ -581,6 +581,9 @@ export type SitePageRow = {
   now: Numbers | null
   before: Numbers | null
   queries: number | null
+  /** Google Analytics' figures, when they are asked for. Null when it has none for these dates. */
+  visits?: Visits | null
+  visits_before?: Visits | null
 }
 export type ScoringRun = { state: 'queued' | 'running' | 'done' | 'stopped' | 'failed'; total: number; done: number; failed: number; error: string }
 /** What scoring pages could cost at most, before anything is spent. */
@@ -598,7 +601,12 @@ export type SitePageList = {
   scoring: ScoringRun | null
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
+  /** Whether the site has a Google Analytics property. */
+  analytics?: boolean
+  visits?: VisitsAbout | null
 }
+/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is in days. */
+export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; compared: boolean }
 export type Reason = 'losing' | 'close'
 /** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
 export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
@@ -623,6 +631,121 @@ export type OpportunityList = {
 }
 /** A site in one line. Null for someone who may not see figures, and without any. */
 export type SiteSummary = { pages: number; scored: number; search: SiteSearch | null; now: Numbers | null; before: Numbers | null; opportunities: number | null }
+/** What choosing dates needs to know. */
+export type DateSearch = Pick<SiteSearch, 'range' | 'compare' | 'spans' | 'first' | 'last' | 'empty' | 'period' | 'before'>
+/** How one site did beside the others, over the dates they share (decision 0220). */
+export type SiteFigures = {
+  id: string
+  state: 'importing' | 'waiting' | 'counting' | 'ready'
+  importing: boolean
+  days_done: number
+  days_total: number
+  problem: string
+  first: string | null
+  last: string | null
+  now: Numbers | null
+  /** Null too when the two can't be compared fairly, and `unfair` says why. */
+  before: Numbers | null
+  unfair: '' | 'stopped' | 'started' | 'gaps' | 'none'
+  partial: boolean
+  /** At each point, oldest first. Null is unknown. */
+  clicks: (number | null)[]
+  clicks_before: (number | null)[]
+}
+/** How one person wants a site on their own screen. */
+export type SiteChoice = { site_id: string; pinned: boolean; hidden: boolean }
+/** Some of the workspace's sites. One not shared is seen only by its owner. */
+export type GroupOfSites = { id: string; name: string; shared: boolean; can_change: boolean; mine: boolean; sites: string[] }
+/** A site not in a group's total: part of others (`by`), or without the figures for it. */
+export type LeftSite = { site_id: string; why: 'inside' | 'overlaps' | 'waiting' | 'stopped' | 'started' | 'gaps' | 'none'; by: string[] }
+/** One site that took over from another (decision 0224). */
+export type SiteMove = { id: string; old: string; new: string; moved_on: string }
+export type MovedState = 'elsewhere' | 'broken' | 'missing' | 'home' | 'unseen' | 'across' | 'waiting'
+export type MovedPage = {
+  /** Its old addresses, most clicks first, and how many more there are. */
+  old: string[]
+  more: number
+  to: string | null
+  by: 'redirect' | 'person' | 'address' | ''
+  state: MovedState
+  before: number
+  now_old: number | null
+  now_new: number | null
+}
+export type MovePoint = DayRange & { old: number | null; new: number | null; total: number | null; part: boolean }
+export type MoveReport = {
+  move: SiteMove
+  /** The newest days since the move, and the same weekdays just before it. */
+  now: DayRange | null
+  before: DayRange | null
+  clicks_before: number | null
+  clicks_old: number | null
+  clicks_new: number | null
+  partial: boolean
+  last_year: number | null
+  points: MovePoint[]
+  counts: Partial<Record<MovedState, number>>
+  clicks: Partial<Record<MovedState, number>>
+  pages: MovedPage[]
+  page: number
+  size: number
+  total: number
+  unread: number
+  waiting: string[]
+  shared: boolean
+  /** Whether figures of those waiting are only being added up. */
+  counting: boolean
+  /** Other sites that moved to the same new one, so its clicks include theirs. */
+  also: string[]
+  split: string[]
+}
+export type AllSites = {
+  dates: (Omit<DateSearch, 'empty'> & { step: number }) | null
+  sites: SiteFigures[]
+  choices: SiteChoice[]
+  groups: GroupOfSites[]
+  /** Of the group asked for. */
+  total: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; partial: boolean; counted: string[]; left: LeftSite[] } | null
+  moves: SiteMove[]
+  counting: boolean
+}
+/** What one site has of a search or page seen across several. */
+export type OfSite = { site_id: string; now: Numbers; before: Numbers | null }
+/** Searches or pages of several sites together (decision 0225). */
+export type AcrossSites = {
+  dates: AllSites['dates']
+  groups: GroupOfSites[]
+  /** Those whose clicks changed, the most first, each with its sites. */
+  moved: { name: string; now: number; before: number; sites: OfSite[] }[]
+  /** Searches two or more of the sites compete for in a country. */
+  shared: { name: string; country: string; short: string; clicks: number; impressions: number; sites: OfSite[] }[]
+  page: number
+  size: number
+  total: number
+  counted: string[]
+  left: LeftSite[]
+  even: boolean
+  top: number
+  partial: boolean
+  counting: boolean
+}
+/** A site that lost clicks over its own last 28 days (decision 0222). */
+export type SiteFall = {
+  site_id: string
+  period: DayRange
+  against: DayRange
+  now: Numbers
+  before: Numbers
+  lost: number
+  /** Those beyond what it lost at this time last year, which is a share in percent. */
+  beyond: number
+  last_year: number | null
+  cause: 'shown' | 'clicked' | 'both'
+  /** Its last day with figures. After it, it wasn't shown at all. */
+  last: string
+  page: { address: string; clicks: number } | null
+}
+export type Attention = { problems: { said: string; sites: string[] }[]; falls: SiteFall[]; seasonal: string[] }
 /** A search the site is shown for that none of its pages is about (decision 0115). */
 export type Idea = {
   keyword: string
@@ -668,7 +791,7 @@ export type Performance = {
     /** Days Google may still change, which are in none of the figures. */
     changing: (Numbers & { day: string })[]
     counted: string
-    /** Google gives this split apart, and it isn't in. */
+    /** Nothing is known for these dates, or for this split, so `now` is not a real 0. */
     absent: boolean
     /** A filter needs queries by name, and Google names only some. */
     rare_left_out: boolean
@@ -754,6 +877,135 @@ export type PageLinkIn = { page: string; address: string; title: string; words: 
 export type PageLinkOut = { page: string | null; address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }
 export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: number; listed: number }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+// --- crawlers (decisions 0185 to 0187) --------------------------------------------------------
+
+export type CrawlerKind = 'search' | 'ai-answers' | 'ai-training' | 'seo' | 'preview' | 'other'
+export type CrawlerCheck = 'verified' | 'failed' | 'none'
+export type ByKind = Record<CrawlerKind, number>
+/** `now` is null when nothing came in on any of its days, which is not the same as no requests. */
+export type CrawlerPoint = DayRange & { now: ByKind | null; part: boolean }
+/** As a SiteSearch has them, so one date picker serves both. */
+export type CrawlerDates = { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; newest: string; empty: string[]; period: DayRange; before: DayRange | null }
+export type CrawlerNamed = { id: string; name: string; kind: CrawlerKind }
+export type CrawlerRow = CrawlerNamed & { maker: string; about: string; now: number; before: number | null; errors: number; pages: number; last: string | null; checks: Record<CrawlerCheck, number> }
+export type CrawlerStatus = { status: number; now: number; before: number | null; pages: number }
+export type Crawled = {
+  /** `none` before anything is set up, and `waiting` until something from a crawler comes. */
+  state: 'none' | 'waiting' | 'ready'
+  dates: CrawlerDates | null
+  /** `now` is null when nothing came in on any of the days, which is not the same as no requests. */
+  chart: { now: ByKind | null; before: ByKind | null; points: CrawlerPoint[] } | null
+  crawlers: CrawlerRow[]
+  statuses: CrawlerStatus[]
+  known: CrawlerNamed[]
+  /** Nearly every check fails, so the log probably has the address of something in front of the site. */
+  suspect: boolean
+  elsewhere: number
+  lost: number
+  /** A log file is still being read or counted. */
+  counting: boolean
+  kept_at: string | null
+}
+export type CrawledAddress = { at: string; address: string; page: string | null; title: string; now: number; before: number | null; crawlers: CrawlerNamed[]; of: number; last: string; status: number }
+export type CrawledAddresses = { rows: CrawledAddress[]; total: number; page: number; page_size: number }
+export type MissedPage = { page: string; at: string; address: string; title: string; last: string | null }
+export type MissedPages = { rows: MissedPage[]; total: number; all: number; page: number; page_size: number }
+export type AiStep = 'read' | 'asked' | 'never'
+/** A page of the site, and whether an AI crawler was given it. `last` and `status` are of its last request. */
+export type AiRead = { page: string; address: string; title: string; step: AiStep | 'unknown'; reads: number | null; asks: number | null; crawlers: CrawlerNamed[]; of: number; last: string | null; status: number | null; visits: number | null }
+/** `steps` and `visits` are of every page of the site, whatever is searched for. A state of `none` is a site without Google Analytics, and `complete` means a page with none found had none. */
+export type AiReads = { rows: AiRead[]; total: number; steps: Record<AiStep, number> | null; visits: { state: 'none' | 'absent' | 'held'; complete: boolean; missing: number; unfinished: number; sampled: number; held_back: number; rolled_up: number; sessions: number; pages: number }; page: number; page_size: number }
+/** An address the site never had, with the page whose address is nearest. */
+export type UnknownAddress = Omit<CrawledAddress, 'page' | 'title'> & { closest: { page: string; address: string; title: string } | null }
+export type UnknownAddresses = { rows: UnknownAddress[]; total: number; page: number; page_size: number }
+export type CrawlerHistory = {
+  dates: CrawlerDates
+  points: CrawlerPoint[]
+  crawlers: (CrawlerNamed & { requests: number; last: string; status: number })[]
+  requests: number
+  last: string | null
+  failed: number
+  latest: { at: string; crawler: string; check: CrawlerCheck; status: number }[]
+}
+export type OneCrawled = { address: string; row: SitePageRow | null; search: SiteSearch | null; cost: number; cost_paid: number; history: CrawlerHistory | null }
+export type LogCounts = { lines: number; kept: number; people: number; inner: number; outside: number; dates: number; unreadable: number }
+export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
+/** `address` is the whole of it, and `public` whether something outside this network could get there. */
+export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
+// --- the Analytics screen (decision 0143) ---
+export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_events' | 'revenue'
+/** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */
+export type Visits = Record<VisitMeasure | 'time', number | null>
+export type VisitPoint = DayRange & { now: Visits | null; before: Visits | null; before_start: string | null; before_end: string | null; part: boolean }
+/** One Google may still change. Missing when it isn't in, though a later one is. */
+export type VisitDay = Visits & { day: string; missing: boolean }
+export type VisitList = 'channels' | 'sources' | 'ai' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
+/** `ai` with no value is every AI tool at once. */
+export type VisitCut = 'channel' | 'source' | 'ai' | 'country' | 'device' | 'event'
+export type VisitScreen = {
+  search: SiteSearch
+  lists: VisitList[]
+  measures: VisitMeasure[]
+  /** What revenue is in, in three letters. */
+  currency: string
+  /** Why some of it is unknown. */
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** What the totals leave out: in days, and in visits for `nowhere`. */
+  left_out: { short: number; sampled: number; held_back: number; rolled_up: number; nowhere: number } | null
+  chart: { now: Visits; before: Visits | null; points: VisitPoint[]; changing: VisitDay[]; absent: boolean } | null
+}
+export type VisitRow = {
+  /** As Google writes it, and in two letters for a country. */
+  name: string
+  now: Visits
+  before: Visits | null
+  address: string
+  /** Null when it isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type VisitTable = {
+  by: VisitList
+  rows: VisitRow[]
+  total: number
+  page: number
+  page_size: number
+  /** Sessions, or key events for a list of those, over every row. */
+  whole: number
+  absent: boolean
+  /** Google won't split these figures that way. */
+  refused: boolean
+  /** Days the totals have and this list doesn't. */
+  missing: number
+  held_back: number
+  rolled_up: number
+  cost: number
+  cost_paid: number
+}
+export type PageVisits = {
+  period: DayRange
+  before_period: DayRange | null
+  now: Visits
+  before: Visits | null
+  points: VisitPoint[]
+  measures: VisitMeasure[]
+  currency: string
+  absent: boolean
+  channels: VisitRow[]
+  sources: VisitRow[]
+  events: VisitRow[]
+  /** The lists that are short of some days of these dates, or have none of them. */
+  lacks: { by: VisitList; absent: boolean; missing: number }[]
+}
+/** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
+export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
+  connected: boolean
+  now: Visits | null
+  changing: VisitDay[]
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** Days of the period with no figures. */
+  missing: number
+}
 export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
 export type Linkers = { state: 'no_site' | 'no_words' | 'not_listed' | 'ready'; matches: Linker[]; read: number; listed: number }
 
@@ -1172,7 +1424,7 @@ export type AlertLimit = { name: string; title: string; value: number; usual: nu
 export type AlertCheck = { name: string; title: string; about: string; source: string; on: boolean; limits: AlertLimit[]; unsure: string; day: string | null }
 
 /** What kind of change is marked on a chart (decision 0170). */
-export type MarkKind = 'note' | 'send'
+export type MarkKind = 'note' | 'send' | 'update' | 'page' | 'test' | 'move'
 export type NamedPage = { id: string | null; title: string; address: string }
 export type Mark = {
   kind: MarkKind
@@ -1190,4 +1442,107 @@ export type Mark = {
   score: number | null
 }
 export type MarkList = { marks: Mark[] }
+/** A change to some pages whose effect on clicks is measured (decision 0173). */
+export type SeoTest = {
+  id: string
+  name: string
+  changed: string
+  weeks: number
+  /** The last day of figures it waits for, and whether there are any for it. */
+  ready: string
+  over: boolean
+  pages: NamedPage[]
+  by: string
+  brief: string | null
+  revision: number | null
+  score: number | null
+  score_before: number | null
+}
+/** An old address that is one page with a new one, or that someone took apart from it. */
+export type Move = { id: string; old: string; page: NamedPage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
+export type MoveList = { rows: Move[]; total: number; page: number; page_size: number }
+export type Joined = { joined: number; problems: { old: string; new: string; why: string }[]; /** Joined, but the site doesn't cover the old address, so it adds no figures. */ outside: number }
+export type SeoTestList = { rows: SeoTest[]; total: number; page: number; page_size: number }
+export type SeoTestPages = { page: NamedPage; now: Numbers; before: Numbers }[]
+export type SeoTestResult = {
+  state: 'early' | 'missing' | 'gone' | 'few' | 'short' | 'alone' | 'up' | 'down' | 'none'
+  before: DayRange
+  after: DayRange
+  /** Parts of what clicks would have been: 0.1 is a tenth more. */
+  low: number | null
+  high: number | null
+  similar_change: number | null
+  weeks: number
+  now: Numbers | null
+  was: Numbers | null
+  pages: SeoTestPages
+  similar: SeoTestPages
+  /** Tested pages left out, with too few weeks of figures before the change. */
+  young: { id: string; title: string; address: string }[]
+  /** Days Google gave no more rows, so its smallest pages may be missing. */
+  cut_short: number
+  unread: number
+  updates: string[]
+  changes: { day: string; page: NamedPage }[]
+}
+export type SeoTestOffer = { site: string; send: string; day: string; page: NamedPage }
+export type PageChangePart = 'blocked' | 'status' | 'redirect' | 'address' | 'title' | 'description' | 'headings' | 'text' | 'links' | 'canonical' | 'robots'
+/** One time a page was different from the read before (decision 0172). */
+export type PageChange = {
+  id: string
+  page: NamedPage
+  /** When it was first read like this, and when it was last read as before. */
+  found: string
+  since: string | null
+  changed: PageChangePart[]
+  status: number | null
+  redirect: string
+  blocked: boolean
+  words: number | null
+  words_before: number | null
+}
+export type PageChangeList = { rows: PageChange[]; total: number; page: number; page_size: number; recorded: number }
+/** What a page said. Null is what isn't known. */
+export type PageSaid = {
+  address: string
+  blocked: boolean
+  status: number | null
+  redirect: string
+  title: string | null
+  description: string | null
+  headings: [number, string][] | null
+  words: number | null
+  text: string | null
+  links: [string, string][] | null
+  canonical: string | null
+  robots: string | null
+}
+export type PageChangeDetail = PageChange & { was: PageSaid; now: PageSaid }
+export type Rereading = { on: boolean; pages: number; paid: number; ready: boolean; reading: boolean; last: string | null; next: string | null }
+/** One of Google's search updates, and what the site's clicks did around it (decision 0171). */
+export type SearchUpdate = {
+  id: string
+  name: string
+  link: string
+  announced: string | null
+  start: string | null
+  end: string | null
+  source: 'web' | 'discover'
+  state: 'announced' | 'running' | 'early' | 'missing' | 'few' | 'short' | 'none' | 'up' | 'down'
+  ready: string | null
+  before: DayRange | null
+  after: DayRange | null
+  clicks_before: number | null
+  clicks_after: number | null
+  /** As a part of the clicks before: -0.1 is a tenth fewer. */
+  change: number | null
+  ordinary: { low: number; high: number; count: number } | null
+  also: string[]
+}
+/** `on` is false when the install doesn't read Google's list. */
+export type SearchUpdates = { updates: SearchUpdate[]; read: string | null; failed: boolean; on: boolean }
 export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }
+
+/** A box of a site's Overview, as one person arranged it (decision 0226). No boxes: they haven't. */
+export type OverviewBox = { name: string; shown: boolean }
+export type OverviewLayout = { boxes: OverviewBox[] }

@@ -18,6 +18,7 @@ from pydantic import ConfigDict, Field, model_validator
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from crawlers.models import LogDay
 from filters import tree
 from filters.sql import Compiler
 from googledata import figures, kinds, properties, query
@@ -54,6 +55,7 @@ class SiteRow(Schema):
     home: str = Field(description="The address of its home page.")
     is_default: bool
     search_console: bool = Field(description="Whether it has a Search Console property to ask about.")
+    crawlers: bool = Field(description="Whether anything from a crawler has come in, to ask about.")
 
 
 class PropertyRow(Schema):
@@ -320,6 +322,7 @@ def _site(request: HttpRequest, site_id: UUID) -> tuple[Workspace, Site]:
 def list_sites(request: HttpRequest):
     workspace = _workspace(request, Action.SEE_ALL)
     linked = set(SiteProperty.objects.in_workspace(workspace).values_list("site_id", flat=True))
+    crawled = set(LogDay.objects.in_workspace(workspace).values_list("log__site_id", flat=True).distinct())
     return [
         {
             "id": s.id,
@@ -327,6 +330,7 @@ def list_sites(request: HttpRequest):
             "home": s.home,
             "is_default": s.is_default,
             "search_console": s.id in linked,
+            "crawlers": s.id in crawled,
         }
         for s in Site.objects.in_workspace(workspace).order_by("name", "id")
     ]

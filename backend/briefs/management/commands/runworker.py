@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
-from django.db import close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection
 from django.utils import timezone
 
 from briefs import jobs
@@ -29,7 +29,13 @@ def work(kinds: tuple[str, ...] | None, once: bool, skip: tuple[str, ...] = ()) 
         # Housekeeping, such as deleting expired exports, is the main thread's alone.
         if kinds is None and (tidied is None or timezone.now() - tidied > jobs.HOUSEKEEPING_EVERY):
             for task in jobs.HOUSEKEEPING:
-                task()
+                try:
+                    task()
+                except OperationalError:
+                    raise  # Most likely no database, so nothing else would work either.
+                except Exception:
+                    # A chore that fails can't be let stop the work people are waiting for.
+                    log.exception("Housekeeping failed at %s", getattr(task, "__qualname__", task))
             tidied = timezone.now()
         if jobs.run_next(kinds, skip):
             continue
@@ -120,6 +126,19 @@ class Command(BaseCommand):
             default=int(os.environ.get("WORKER_VITALS_THREADS", "1")),
             help="Threads that only read Core Web Vitals, which waits on Google's limit for hours",
         )
+        parser.add_argument(
+            "--count-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_COUNT_THREADS", "1")),
+            help="Threads that only add up each site's days for All sites",
+        )
+
+        parser.add_argument(
+            "--crawler-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_CRAWLER_THREADS", "1")),
+            help="Threads that run only the counting of crawler requests, so nothing waits behind it",
+        )
 
         parser.add_argument(
             "--alert-threads",
@@ -150,9 +169,11 @@ class Command(BaseCommand):
                 ("scores", jobs.SCORE_KINDS, options["score_threads"]),
                 ("inspections", jobs.INSPECT_KINDS, options["inspect_threads"]),
                 ("vitals", jobs.VITALS_KINDS, options["vitals_threads"]),
+                ("counts", jobs.COUNT_KINDS, options["count_threads"]),
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),
+                ("crawlers", jobs.CRAWLER_KINDS, options["crawler_threads"]),
                 ("alerts", jobs.ALERT_KINDS, options["alert_threads"]),
                 ("webhooks", jobs.HOOK_KINDS, options["webhook_threads"]),
             ):

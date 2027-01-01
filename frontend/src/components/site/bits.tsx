@@ -51,8 +51,12 @@ export const Uneven = createContext(false)
 export function Change({ now, before, of }: { now: Numbers; before: Numbers; of: Measure }) {
   const change = moved(now, before, of)
   const uneven = useContext(Uneven)
-  if (!change) return null
-  if (uneven && (of === 'clicks' || of === 'impressions')) return <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {change.was}</span>
+  return change && <Moved change={{ ...change, better: uneven && (of === 'clicks' || of === 'impressions') ? null : change.better }} />
+}
+
+/** `better` is null when a gain can't be told from a loss. */
+export function Moved({ change }: { change: { by: string; better: boolean | null; was: string } }) {
+  if (change.better === null) return <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {change.was}</span>
   return (
     <span title={`Was ${change.was}`} className={`whitespace-nowrap text-[12.5px] font-medium tabular-nums ${change.better ? 'text-good' : 'text-over'}`}>
       <span aria-hidden>{change.better ? '↑' : '↓'}</span>

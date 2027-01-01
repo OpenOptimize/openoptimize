@@ -2,6 +2,7 @@
 // rest of what a site can be told keeps its defaults, and is changed under Edit.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { AddSeveral } from '@/components/AddSeveral'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -70,6 +71,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   const [link, setLink] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [many, setMany] = useState(false)
 
   // The property asked about last: an answer about one since left is dropped.
   const latest = useRef('')
@@ -144,6 +146,8 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
   const problem = listed.error?.message ?? ((listed.data?.problems ?? []).length > 0 ? 'Some Search Console properties can’t be listed just now.' : '')
 
+  const unused = properties.filter((p) => p.sites.length === 0)
+  if (many) return <AddSeveral properties={unused} markets={markets} onClose={onClose} onAdded={onAdded} />
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
@@ -166,6 +170,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
                   </label>
                 ))}
               </div>
+              {unused.length > 1 && <button type="button" className="mt-2 font-medium underline underline-offset-2 max-sm:min-h-10" disabled={busy} onClick={() => setMany(true)}>Add several at once</button>}
             </fieldset>
           )}
           {asking && <p className="text-muted-foreground" aria-live="polite">Reading what Google knows about it…</p>}

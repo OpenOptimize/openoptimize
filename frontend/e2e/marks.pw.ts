@@ -103,6 +103,7 @@ test('a note is written from the day being read', async ({ page: p, api }) => {
 test('a press on the chart starts a note for that day', async ({ page: p, api }) => {
   fillOpportunities(api)
   fill(api)
+  api.overviewLayout = { boxes: [{ name: 'each-figure', shown: true }] }
   await p.goto('/sites/s1/overview')
   const chart = p.getByRole('region', { name: 'Clicks', exact: true }).getByRole('img')
   await expect(chart.locator('[data-mark]')).toHaveCount(2)

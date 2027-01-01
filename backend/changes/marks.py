@@ -7,7 +7,7 @@ on every chart and in the Changes list. Nothing here is stored a second time.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from uuid import UUID
 
@@ -26,6 +26,10 @@ class Asked:
     # Either end can be left open.
     first: date | None = None
     last: date | None = None
+    # For one of its pages alone, and what is about the whole site.
+    page: UUID | None = None
+    # No more than this many, the newest. Only a source in `COUNTS` goes by it: the others give all.
+    newest: int | None = None
 
     def covers(self, start: date, end: date | None) -> bool:
         """Whether any of these days was asked for. One with no end is still going on."""
@@ -44,6 +48,8 @@ class Mark:
     title: str
     # What it is about: these addresses, by key, or with None the whole site.
     pages: dict[str, str] | None = None
+    # About more pages than it names. The title says how many.
+    many: bool = False
     # The moment, for what has one.
     at: datetime | None = None
     by: str = ""
@@ -52,19 +58,84 @@ class Mark:
 
 
 SOURCES: dict[str, Callable[[Asked], list[Mark]]] = {}
+# Sources that gave only the page's own marks when asked for a page. It may have no address by now.
+OWN = ("page",)
+# How many marks a source has, for one that can give the newest few without reading the rest. It gives
+# them in the order of `_order`, and for one page only what `_about` keeps.
+COUNTS: dict[str, Callable[[Asked], int]] = {}
+# What a source adds to its marks once it is known which are wanted.
+DETAILS: dict[str, Callable[[Workspace, list[Mark]], None]] = {}
 
 
-def find(asked: Asked, kinds: Iterable[str] | None = None, page_id: UUID | None = None) -> list[Mark]:
+def _order(mark: Mark) -> tuple:
+    # Never by which source answered first.
+    return mark.start, mark.at.timestamp() if mark.at else 0.0, mark.kind, mark.id
+
+
+def page_keys(asked: Asked) -> set[str]:
+    """The addresses of the page asked for."""
+    urls = PageUrl.objects.in_workspace(asked.workspace).filter(page_id=asked.page)
+    return set(urls.values_list("key", flat=True))
+
+
+def _about(asked: Asked, found: list[Mark]) -> list[Mark]:
+    if asked.page is None:
+        return found
+    keys = page_keys(asked)
+    return [mark for mark in found if mark.pages is None or mark.kind in OWN or keys & mark.pages.keys()]
+
+
+def _detailed(workspace: Workspace, found: list[Mark]) -> list[Mark]:
+    for kind, add in DETAILS.items():
+        if some := [mark for mark in found if mark.kind == kind]:
+            add(workspace, some)
+    return found
+
+
+def find(asked: Asked, kinds: Iterable[str] | None = None) -> list[Mark]:
     """The newest first. For one page: what is about it, and what is about the whole site."""
     wanted = SOURCES if kinds is None else [kind for kind in SOURCES if kind in set(kinds)]
     found = [mark for kind in wanted for mark in SOURCES[kind](asked)]
-    if page_id is not None:
-        urls = PageUrl.objects.in_workspace(asked.workspace).filter(page_id=page_id)
-        keys = set(urls.values_list("key", flat=True))
-        found = [mark for mark in found if mark.pages is None or keys & mark.pages.keys()]
-    # The order never depends on which source answered first.
-    found.sort(key=lambda m: (m.start, m.at.timestamp() if m.at else 0.0, m.kind, m.id), reverse=True)
-    return found
+    found = _about(asked, found)
+    found.sort(key=_order, reverse=True)
+    return _detailed(asked.workspace, found)
+
+
+@dataclass
+class Part:
+    marks: list[Mark]
+    # How many there are of each kind counted.
+    counts: dict[str, int]
+    total: int
+    page: int
+
+
+def part(
+    asked: Asked,
+    page: int,
+    size: int,
+    *,
+    kinds: Iterable[str] | None = None,
+    count: Iterable[str] = (),
+    within: bool = False,
+) -> Part:
+    """One page of what `find` gives, without reading the rest of a long history. `count` is for kinds to
+    count as well. `within` gives the last page for one after it."""
+    wanted = [kind for kind in SOURCES if kinds is None or kind in set(kinds)]
+    counted = [kind for kind in SOURCES if kind in wanted or kind in set(count)]
+    whole = {kind: _about(asked, SOURCES[kind](asked)) for kind in counted if kind not in COUNTS}
+    counts = {kind: len(whole[kind]) if kind in whole else COUNTS[kind](asked) for kind in counted}
+    total = sum(counts[kind] for kind in wanted)
+    if within:
+        page = min(max(page, 1), max(1, -(-total // size)))
+    first = (page - 1) * size
+    if first >= total:
+        return Part([], counts, total, page)
+    # Whatever is on this page is among the newest this many of its own kind.
+    top = replace(asked, newest=first + size)
+    found = [mark for kind in wanted for mark in (whole[kind] if kind in whole else SOURCES[kind](top))]
+    found.sort(key=_order, reverse=True)
+    return Part(_detailed(asked.workspace, found[first : first + size]), counts, total, page)
 
 
 def name_of(page: Page) -> str:
@@ -117,7 +188,7 @@ def shown(workspace: Workspace, found: list[Mark], *, sends_whole: bool = True) 
                 "start": mark.start,
                 "end": mark.end,
                 "title": mark.title,
-                "whole_site": mark.pages is None,
+                "whole_site": mark.pages is None and not mark.many,
                 "pages": sorted(pages.values(), key=lambda p: (p["title"] or p["address"], p["address"])),
                 "at": mark.at,
                 "by": mark.by if whole else "",

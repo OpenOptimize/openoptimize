@@ -32,7 +32,10 @@ from briefs.models import Brief, Draft, DraftVersion, Folder, ShareLink, Tag, Up
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
+from filters.models import SiteGroup
 from googledata.models import Property
+from portfolio.models import SiteGroup as GroupOfSites
+from portfolio.models import SiteMove
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from reports.models import FollowedSearch, SavedReport
@@ -132,7 +135,10 @@ def routes() -> list[tuple[str, str]]:
 
 
 BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
-PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
+# A site's own secret opens these, and nothing else does (decision 0185). tests/test_crawler_logs.py has
+# what one site's secret can't do to another.
+SITE_SECRET = {("POST", "/api/crawler-logs/{log_id}")}
+PRIVATE = [route for route in routes() if route not in OPEN | SITE_SECRET and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
 FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
@@ -163,6 +169,16 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/done"): {"done": True},
     ("POST", "/api/sites/{site_id}/notes"): {"text": "mine", "start": "2026-11-10"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "mine", "start": "2026-11-10"},
+    ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
+    ("POST", "/api/sites/{site_id}/moves"): {
+        "moves": [{"old": "https://example.com/a", "new": "https://example.com/b"}]
+    },
+    ("POST", "/api/sites/{site_id}/seo-tests"): {
+        "name": "x",
+        "weeks": 4,
+        "changed": "2026-11-10",
+        "pages": ["00000000-0000-4000-8000-000000000000"],
+    },
     ("PUT", "/api/shared/{token}/draft/links-skipped"): {"address": "https://example.com/", "skipped": True},
     ("PUT", "/api/shared/{token}/done"): {"done": True},
     ("PUT", "/api/v1/briefs/{brief_id}/done"): {"done": True},
@@ -223,6 +239,12 @@ BODIES = {
         "parts": 1,
     },
     ("PUT", "/api/sites/{site_id}/analytics"): {"properties": [], "seen": []},
+    ("PUT", "/api/overview-layout"): {"boxes": [{"name": "queries", "shown": True}]},
+    ("POST", "/api/site-groups"): {"name": "A group", "shared": False, "sites": []},
+    ("PUT", "/api/site-groups/{group_id}"): {"name": "Mine now", "shared": True, "sites": []},
+    ("POST", "/api/site-moves"): {"old": NOBODY, "new": NOBODY, "moved_on": "2026-01-01"},
+    ("PUT", "/api/site-moves/{move_id}"): {"moved_on": "2026-01-01"},
+    ("PUT", "/api/all-sites/{site_id}/choice"): {"pinned": True, "hidden": False},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
@@ -263,8 +285,11 @@ BODIES = {
 }
 
 
-# And in its address.
+# Parts of an address that aren't IDs, where one that isn't on the list is refused before anything else.
+CHOICES = {"what": "script"}
+# What a route needs after its address, for the same reason as BODIES.
 QUERIES = {
+    ("GET", "/api/sites/{site_id}/visits/beside"): "?start=2026-11-10&end=2026-11-10",
     ("GET", "/api/v1/sites/{site_id}/page-links"): "?address=https://theirs.example/",
     ("GET", "/api/v1/sites/{site_id}/page-linkers"): "?address=https://theirs.example/",
     ("GET", "/api/v1/sites/{site_id}/indexing/page"): "?address=https://theirs.example/",
@@ -273,6 +298,7 @@ QUERIES = {
 
 
 def fill(path: str, **ids: str) -> str:
+    ids = {**CHOICES, **ids}
     return re.sub(r"\{(\w+)\}", lambda m: str(ids.get(m.group(1), NOBODY)), path)
 
 
@@ -334,6 +360,14 @@ def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, meth
     assert response.status_code in (200, 201, 404)
 
 
+@pytest.mark.parametrize(("method", "path"), sorted(SITE_SECRET))
+def test_a_session_or_an_access_token_doesnt_stand_in_for_a_sites_secret(owner, method, path):
+    assert send(owner, method.lower(), fill(path)).status_code == 401
+    _, secret = ApiToken.issue(Workspace.objects.get(), "test", User.objects.get(email="sam@example.com"))
+    response = Client().generic(method, fill(path), headers={"Authorization": f"Bearer {secret}"})
+    assert response.status_code == 401
+
+
 @pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET"])
 def test_every_route_that_changes_something_needs_the_csrf_token(owner, method, path):
     blocked = getattr(owner, method.lower())(fill(path), data="{}", content_type="application/json")
@@ -390,6 +424,10 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     )
     own = OwnAlert.objects.create(workspace=other, site=site, name="Theirs", rule={"metric": "clicks"})
     place = Destination.objects.create(workspace=other, site=site, kind="webhook", webhook=hook, by=stranger)
+    group = SiteGroup.objects.create(workspace=other, site=site, kind="page", name="Theirs")
+    # Routes name both kinds of group `group_id`, so one id is a group of each.
+    GroupOfSites.objects.create(id=group.id, workspace=other, name="Theirs", owner=stranger, shared=True)
+    move = SiteMove.objects.create(workspace=other, old=site, new=site, moved_on="2026-01-02")
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     saved = SavedReport.objects.create(workspace=other, site=site, report="close-to-the-top", name="Theirs")
     version = DraftVersion.objects.create(
@@ -424,6 +462,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         name="search.clicks-fell",
         saved_id=saved.id,
         by="words",
+        group_id=group.id,
+        move_id=move.id,
     ) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
@@ -809,10 +849,23 @@ def test_route_walk_covers_public_and_automation_apis():
         ("POST", "/api/v1/briefs/{brief_id}/publications/{connection_id}/send"),
         ("GET", "/api/v1/publications/{publication_id}"),
         ("GET", "/api/v1/sites"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/ai"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/not-found"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/not-visited"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/page"),
+        ("GET", "/api/v1/sites/{site_id}/crawlers/pages"),
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
         ("GET", "/api/v1/sites/{site_id}/reports"),
         ("POST", "/api/v1/sites/{site_id}/reports/{key}"),
+        ("GET", "/api/v1/sites/{site_id}/changes"),
+        ("GET", "/api/v1/sites/{site_id}/page-changes"),
+        ("GET", "/api/v1/sites/{site_id}/page-changes/{change_id}"),
+        ("GET", "/api/v1/sites/{site_id}/search-updates"),
+        ("GET", "/api/v1/sites/{site_id}/seo-tests"),
+        ("GET", "/api/v1/sites/{site_id}/seo-tests/{test_id}"),
+        ("GET", "/api/v1/sites/{site_id}/moves"),
         ("GET", "/api/v1/sites/{site_id}/internal-links"),
         ("GET", "/api/v1/sites/{site_id}/page-links"),
         ("GET", "/api/v1/sites/{site_id}/page-linkers"),
@@ -830,6 +883,12 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/bing"),
         ("GET", "/api/v1/alerts"),
         ("GET", "/api/v1/alerts/{alert_id}"),
+        ("GET", "/api/v1/site-groups"),
+        ("GET", "/api/v1/all-sites"),
+        ("GET", "/api/v1/all-sites/attention"),
+        ("GET", "/api/v1/all-sites/across"),
+        ("GET", "/api/v1/site-moves"),
+        ("GET", "/api/v1/site-moves/{move_id}"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

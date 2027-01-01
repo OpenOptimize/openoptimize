@@ -34,10 +34,17 @@ from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from alerts import api as alerts_api
 from analytics import api as analytics_api
+from analytics import visits_api
 from bing import api as bing_api
 from bing import screen_api as bing_screen_api
 from changes import api as changes_api
+from changes import moves_api
+from changes import pages_api as page_changes_api
+from changes import tests_api as seo_tests_api
+from changes import updates_api as search_updates_api
 from config.middleware import addon_origin_allowed
+from crawlers import api as crawlers_api
+from crawlers import figures_api as crawler_figures_api
 from engine import BUILDER_VERSION, ai_check, draftdoc, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, added_address, page_key, web_url
@@ -50,6 +57,8 @@ from googledata import adding_api, ideas_api, opportunities_api, overview_api, p
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
 from googleindex import api as google_index_api
+from portfolio import api as portfolio_api
+from portfolio import layout_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from reports import api as reports_api
@@ -2670,6 +2679,7 @@ api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
 api.add_router("", analytics_api.router)
+api.add_router("", visits_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
 api.add_router("", links_api.router)
@@ -2688,5 +2698,14 @@ api.add_router("", following_api.router)
 api.add_router("", bing_api.router)
 api.add_router("", bing_screen_api.router)
 api.add_router("", alerts_api.router)
+api.add_router("", portfolio_api.router)
+api.add_router("", layout_api.router)
 api.add_router("", changes_api.router)
+api.add_router("", page_changes_api.router)
+api.add_router("", seo_tests_api.router)
+api.add_router("", moves_api.router)
+api.add_router("", search_updates_api.router)
 api.add_router("/publishing", publishing_api.router)
+api.add_router("", crawlers_api.router)
+api.add_router("", crawler_figures_api.router)
+api.add_router("/crawler-logs", crawlers_api.sending)

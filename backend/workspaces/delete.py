@@ -44,7 +44,17 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from changes.models import Note, NotePage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     SOURCE_FIGURES,
@@ -72,6 +82,15 @@ from googleindex.models import (
     SitemapPage,
     SiteShare,
 )
+from portfolio.models import (
+    CountedDay,
+    GroupedSite,
+    OverviewLayout,
+    SiteChoice,
+    SiteCount,
+    SiteMove,
+)
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import FollowedSearch, SavedReport, SearchCount
@@ -123,9 +142,15 @@ LOCK_ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    # Not what it holds, as with the figures below.
+    CrawlerLog,
     LinkCheck,
     Note,
     NotePage,
+    Move,
+    PageVersion,
+    SeoTest,
+    SeoTestPage,
     PublishConnection,
     # Only a job that holds the workspace writes the rest of what Google said of its pages.
     SiteShare,
@@ -194,8 +219,23 @@ ORDER = (
     SearchGap,
     SearchQuery,
     SearchAddress,
+    CountedDay,
+    SiteCount,
+    SiteChoice,
+    OverviewLayout,
+    SiteMove,
+    GroupedSite,
+    GroupOfSites,
     SiteProperty,
     Property,
+    CrawlerRequest,
+    CrawlerPageDay,
+    CrawlerDay,
+    CrawledAddress,
+    LogBatch,
+    LogUpload,
+    LogDay,
+    CrawlerLog,
     SiteShare,
     IndexDay,
     SitemapPage,
@@ -219,6 +259,10 @@ ORDER = (
     BingKey,
     NotePage,
     Note,
+    Move,
+    PageVersion,
+    SeoTestPage,
+    SeoTest,
     Alert,
     SiteCheck,
     OwnAlert,

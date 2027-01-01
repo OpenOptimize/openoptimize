@@ -19,8 +19,12 @@ import { Report } from './screens/Report'
 import { Reports } from './screens/Reports'
 import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
+import { Crawlers } from '@/screens/Crawlers'
 import { SearchConsole } from './screens/SearchConsole'
+import { Analytics } from './screens/Analytics'
 import { Bing } from './screens/Bing'
+import { AcrossSitesScreen } from '@/screens/AcrossSites'
+import { SiteMoveScreen } from '@/screens/SiteMove'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -58,6 +62,8 @@ const router = createBrowserRouter([
       { path: 'how-scores-work', element: <HowScoresWork /> },
       { path: 'sites', element: <AllSites /> },
       { path: 'alerts', element: <AllAlerts /> },
+      { path: 'across', element: <AcrossSitesScreen /> },
+      { path: 'moves/:id', element: <SiteMoveScreen /> },
       { path: 'sites/:id', element: <Navigate to="overview" replace /> },
       { path: 'sites/:id/overview', element: <Overview /> },
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
@@ -68,6 +74,8 @@ const router = createBrowserRouter([
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/alerts', element: <Alerts /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/crawlers', element: <Crawlers /> },
+      { path: 'sites/:id/analytics', element: <Analytics /> },
       { path: 'sites/:id/bing', element: <Bing /> },
       { path: 'sites/:id/indexing', element: <Indexing /> },
       { path: 'sites/:id/web-vitals', element: <WebVitals /> },

@@ -99,6 +99,13 @@ who is looking. A site with no icon shows letters of its name.
 To ask Google nothing, set `OPENOPTIMIZE_SITE_ICONS=0` in `.env` and restart.
 Every site then shows its letters.
 
+### Google's search updates
+
+This needs no key either. Your server reads Google's public list of its
+[search updates](changes.md#googles-search-updates) every six hours and sends
+nothing about your sites. To turn it off, set `OPENOPTIMIZE_SEARCH_UPDATES=0` in
+`.env` and restart.
+
 ## Create the first account
 
 The first visit asks you to set up the install:
@@ -275,6 +282,14 @@ Earlier versions of each draft are kept in the database until its brief is delet
 Text written through share links can take up to 250 MB of one brief's history. After
 that, saving still works, but fewer of the links' own versions are kept. To change it,
 set `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` in `.env` and restart.
+
+## Room for crawlers' requests
+
+Each request from a [crawler](crawlers.md) is kept for 90 days, and daily totals for
+good. A log file added by hand can be up to 2,000 MB. To change either, set
+`OPENOPTIMIZE_CRAWLER_REQUEST_DAYS` or `OPENOPTIMIZE_CRAWLER_FILE_MAX_MB` in `.env`
+and restart. A proxy of your own in front of the app may have a lower limit on
+uploads.
 
 ## Scoring several sites at once
 

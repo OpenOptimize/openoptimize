@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -64,7 +64,17 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from changes.models import Note, NotePage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import connections
 from googledata.models import (
@@ -111,6 +121,15 @@ from googleindex.models import (
     SitemapPage,
     SiteShare,
 )
+from portfolio.models import (
+    CountedDay,
+    GroupedSite,
+    OverviewLayout,
+    SiteChoice,
+    SiteCount,
+    SiteMove,
+)
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import FollowedSearch, SavedReport, SearchCount
@@ -245,6 +264,24 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         text=f"{tag} note",
     )
     NotePage.objects.create(workspace=workspace, note=note, key=f"{tag}.example.com/", address=page.address)
+    PageVersion.objects.create(
+        workspace=workspace, page=page, site=site, found=when, seen=when, title=f"{tag} title"
+    )
+    Move.objects.create(
+        workspace=workspace,
+        old=f"https://{tag}.example.com/old",
+        old_key=f"{tag}.example.com/old",
+        new=page.address,
+        new_key=f"{tag}.example.com/",
+        was=page,
+        how="person",
+    )
+    test = SeoTest.objects.create(
+        workspace=workspace, site=site, name=f"{tag} test", changed="2026-12-01", weeks=2
+    )
+    SeoTestPage.objects.create(
+        workspace=workspace, test=test, key=f"{tag}.example.com/", address=page.address
+    )
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
     SearchCount.objects.create(
         workspace=workspace,
@@ -505,6 +542,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SiteProperty.objects.create(workspace=workspace, site=site, property=prop)
     of_property = {"workspace": workspace, "property": prop}
     SearchDay.objects.create(**of_property, day=when.date(), imported=when)
+    SiteCount.objects.create(workspace=workspace, site=site, shape=f"{tag}-shape", counted=when)
+    CountedDay.objects.create(workspace=workspace, site=site, property=prop, day=when.date(), clicks=3)
+    SiteChoice.objects.create(workspace=workspace, site=site, user=author, pinned=True)
+    OverviewLayout.objects.create(
+        workspace=workspace, user=author, boxes=[{"name": "queries", "shown": True}]
+    )
+    SiteMove.objects.create(workspace=workspace, old=site, new=site, moved_on=when.date())
+    group = GroupOfSites.objects.create(workspace=workspace, name=f"{tag} sites", owner=author)
+    GroupedSite.objects.create(workspace=workspace, group=group, site=site)
     address = SearchAddress.objects.create(
         **of_property, digest=f"{tag}-address", address=f"https://{tag}.example/searched"
     )
@@ -585,6 +631,21 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     BrandQueryDay.objects.create(**split, query=query, brand="branded")
     HourTotal.objects.create(**split, hour=when)
     HourPage.objects.create(**split, address=address, hour=when)
+    # Looked at for today, so the worker that makes the export has nothing to add after it.
+    log = CrawlerLog(workspace=workspace, site=site, looked=timezone.now().astimezone(UTC).date())
+    log.give(f"oo_log_{tag}-sentinel")
+    log.save()
+    mine = {"workspace": workspace, "log": log}
+    upload_row = LogUpload.objects.create(**mine, name=f"{tag}.log", touched=when)
+    LogBatch.objects.create(**mine, upload=upload_row, rows=[], received=when)
+    LogDay.objects.create(**mine, day=when.date(), added=when)
+    asked = CrawledAddress.objects.create(
+        **mine, digest=uuid.uuid4(), host=f"{tag}.example.com", path="/a", page=True
+    )
+    seen = {**mine, "crawler": "googlebot", "status": 200}
+    CrawlerRequest.objects.create(**seen, address=asked, at=when, digest=uuid.uuid4())
+    CrawlerDay.objects.create(**seen, day=when.date(), requests=1, last_at=when, page=True)
+    CrawlerPageDay.objects.create(**seen, day=when.date(), requests=1, last_at=when, address=asked)
     visited = AnalyticsProperty.objects.create(
         workspace=workspace, number="123456789", name=f"{tag} visits", status="done", blind=["a grant"]
     )
@@ -634,6 +695,9 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             *google,
             app_password,
             connection_row.password_sealed,
+            f"oo_log_{tag}-sentinel",
+            log.token_hash,
+            log.token_sealed,
             *bing_key,
         ],
     }

@@ -23,6 +23,9 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from analytics import visits
+from analytics.properties import of_site
+from analytics.shapes import FiguresOut, Measure
 from filters import kept, tree
 from filters.pages import keep
 from sites import api as sites_api
@@ -54,6 +57,7 @@ Sort = Literal[
     "ctr",
     "position",
     "queries",
+    *sitepages.VISITS,
 ]
 # A spreadsheet runs a cell that starts with one of these.
 _RUN = ("=", "+", "-", "@", "\t", "\r")
@@ -70,6 +74,8 @@ class AskedIn(Schema):
     direction: Literal["asc", "desc"] | None = None
     # Whether titles are shown. By title is by address without them.
     titles: bool = True
+    # Whether to give Google Analytics' figures too, for a site with a property.
+    visits: bool = False
 
 
 class NumbersOut(Schema):
@@ -111,6 +117,10 @@ class RowOut(Schema):
     now: NumbersOut | None
     before: NumbersOut | None
     queries: int | None
+    # Google Analytics' figures for visits that began on it, when they are asked for. None when it has
+    # none for these dates, which is never 0.
+    visits: FiguresOut | None = None
+    visits_before: FiguresOut | None = None
 
 
 class MissingOut(Schema):
@@ -142,6 +152,18 @@ class SearchOut(Schema):
     partial: bool
 
 
+class VisitsAboutOut(Schema):
+    """What the rows' Google Analytics figures are, and lack."""
+
+    measures: list[Measure]
+    currency: str
+    revenue_unknown: Literal["", "hidden", "currencies"]
+    # Days of the period it has no figures for.
+    missing: int
+    # Whether it has every day of both periods, so that they can be compared.
+    compared: bool
+
+
 class RunOut(Schema):
     """The site's last scoring run."""
 
@@ -169,6 +191,10 @@ class PagesOut(Schema):
     scoring: RunOut | None
     # None for someone who may not see the figures.
     search: SearchOut | None
+    # Whether there is a Google Analytics property to ask about, for whoever may see its figures.
+    analytics: bool
+    # None without one, or when it isn't asked for.
+    visits: VisitsAboutOut | None
 
 
 class PointOut(Schema):
@@ -222,16 +248,23 @@ def asked_of(workspace: Workspace, site_id: UUID, span: str, compare: str) -> As
     return Asked(workspace, stand, sitepages.dates(stand.first, stand.last, span, compare))
 
 
-def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.Row], list[sitepages.Row]]:
-    """Those that match, in order, and all of them."""
+def _rows(
+    asked: Asked, site_id: UUID, given: AskedIn
+) -> tuple[list[sitepages.Row], list[sitepages.Row], visits.ByPage | None]:
+    """Those that match, in order, all of them, and what Google Analytics has when it is asked for."""
     everything = sitepages.everything(
         asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
     )
     rows = narrowed(asked, site_id, everything, given.q, given.filters)
     sort = given.sort or ("clicks" if asked.periods else "title")
+    beside = None
+    if asked.periods and (given.visits or sort in sitepages.VISITS):
+        beside = visits.by_page(asked.workspace, site_id, asked.periods)
+    for row in rows if beside else ():
+        row.visits = beside.at(row.id)
     # Best first: the most clicks, the highest position, A to Z.
     down = (given.direction or ("asc" if sort in FIRST_UP else "desc")) == "desc"
-    return sitepages.ordered(rows, sitepages.shown_as(sort, given.titles), down), everything
+    return sitepages.ordered(rows, sitepages.shown_as(sort, given.titles), down), everything, beside
 
 
 def narrowed(
@@ -267,6 +300,8 @@ def _row(row: sitepages.Row, paid: set[str]) -> dict:
         "now": row.found,
         "before": row.found["previous"] if row.found else None,
         "queries": row.queries if row.found else None,
+        "visits": row.visits["now"] if row.visits else None,
+        "visits_before": row.visits["before"] if row.visits else None,
     }
 
 
@@ -323,7 +358,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
     try:
         with query.answering():
             asked = _asked(request, site_id, given.range, given.compare)
-            rows, everything = _rows(asked, site_id, given)
+            rows, everything, beside = _rows(asked, site_id, given)
             search = _search(asked, site_id)
             # With the rows, so a run that has ended never comes beside a score from before it did.
             run = last_run(asked.workspace, site_id)
@@ -346,6 +381,16 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
         "cost_paid": budget.estimate_import(),
         "scoring": run,
         "search": search,
+        "analytics": asked.stand is not None and bool(of_site(asked.workspace, site_id)),
+        "visits": {
+            "measures": [m for m in visits.measures("", beside.pay) if m in sitepages.VISITS],
+            "currency": beside.pay.currency,
+            "revenue_unknown": beside.pay.why,
+            "missing": beside.missing,
+            "compared": beside.compared,
+        }
+        if beside
+        else None,
     }
 
 
@@ -355,7 +400,7 @@ def export_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
     try:
         with query.answering():
             asked = _asked(request, site_id, given.range, given.compare)
-            rows, _everything = _rows(asked, site_id, given)
+            rows, _everything, _beside = _rows(asked, site_id, given)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     out = io.StringIO()

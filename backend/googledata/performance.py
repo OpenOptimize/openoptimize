@@ -50,6 +50,8 @@ class Asked:
     narrow: query.Narrow = field(default_factory=query.Narrow)
     # They end on the newest final day, so the days after it can follow on.
     to_the_last: bool = True
+    # Days that would have been compared with, had anything been known of them.
+    unknown: frozenset[date] = frozenset()
 
     @property
     def even(self) -> bool:
@@ -170,8 +172,8 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         "counted": said["counted"],
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
-        "missing": sorted(_missing(said)),
-        "partial": of["partial"] or bool(said["days"]["cut_short"]),
+        "missing": sorted(_missing(said) | asked.unknown),
+        "partial": of["partial"] or bool(asked.unknown) or bool(said["days"]["cut_short"]),
         "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
         # None of it is in yet: Google gives this split apart from the rest.
         "absent": absent(asked, said),
@@ -196,6 +198,23 @@ def absent(asked: Asked, said: dict) -> bool:
     and another has is known in part."""
     shown = sitepages.days_in(asked.periods[:1])
     return bool(_missing(said) & shown) and not said["known"] & shown
+
+
+def _dark(workspace, site_id, asked: Asked) -> set[date]:
+    """The days missing from dates nothing at all is known of, and none when anything is."""
+    try:
+        said = query.ask(workspace, site_id, asked.question(limit=1))
+    except query.NotGiven:
+        return sitepages.days_in(asked.periods)
+    return _missing(said) if absent(asked, said) else set()
+
+
+def fairly(workspace, site_id, asked: Asked) -> Asked:
+    """Without the dates compared with when nothing is known of them: nothing rose or fell from that."""
+    if len(asked.periods) == 1:
+        return asked
+    dark = _dark(workspace, site_id, replace(asked, periods=asked.periods[1:]))
+    return replace(asked, periods=asked.periods[:1], unknown=frozenset(dark)) if dark else asked
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:

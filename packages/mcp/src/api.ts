@@ -274,6 +274,86 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
+/** Filters for a list. One with several values is sent once for each. */
+type Asked = Record<string, string | number | string[] | undefined>
+
+export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean; crawlers?: boolean }
+
+/** What every answer about crawlers starts with. */
+export type Dated = {
+  start: string
+  end: string
+  compared_with: { start: string; end: string } | null
+  missing: string[]
+  notes: string[]
+}
+
+type CrawlerName = { id: string; name: string; kind: string }
+type ByKind = Record<string, number> | null
+type CrawlerPoint = { start: string; end: string; requests: ByKind; part: boolean }
+
+export type Crawlers = {
+  state: 'none' | 'waiting' | 'ready'
+  first: string | null
+  newest: string | null
+  figures:
+    | (Dated & {
+        requests: ByKind
+        previous: ByKind
+        over_time: CrawlerPoint[]
+        crawlers: (CrawlerName & {
+          maker: string
+          about: string
+          requests: number
+          previous: number | null
+          errors: number
+          pages: number
+          last: string | null
+          checks: { verified: number; failed: number; unknown: number }
+        })[]
+        statuses: { status: number; requests: number; previous: number | null; pages: number }[]
+        known: CrawlerName[]
+      })
+    | null
+}
+
+export type CrawlerList = 'pages' | 'ai' | 'not-visited' | 'not-found'
+
+/** A row of any of the lists. Each has only some of these. */
+export type CrawledRow = {
+  address: string
+  title?: string
+  in_sitemap?: boolean
+  requests?: number
+  previous?: number | null
+  step?: 'read' | 'asked' | 'never' | 'unknown'
+  reads?: number | null
+  asks?: number | null
+  crawlers?: CrawlerName[]
+  crawler_count?: number
+  last: string | null
+  status?: number | null
+  visits?: number | null
+  closest?: { address: string; title: string } | null
+}
+
+export type CrawlerRows = Dated & {
+  total_rows: number
+  rows: CrawledRow[]
+  all_pages?: number
+  steps?: { read: number; asked: number; never: number } | null
+  visits_state?: 'none' | 'absent' | 'partial' | 'whole'
+}
+
+export type CrawledPage = Dated & {
+  address: string
+  requests: number | null
+  failed: number | null
+  last_ever: string | null
+  over_time: CrawlerPoint[]
+  crawlers: (CrawlerName & { requests: number; last: string; status: number })[]
+  latest: { at: string; crawler: string; check: 'verified' | 'failed' | 'unknown'; status: number }[]
+}
 export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
 export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
 export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
@@ -308,7 +388,58 @@ export type AlertDetail = AlertSummary & {
 }
 export type AlertQuestion = { site?: string; status?: AlertSummary['status']; severity?: AlertSummary['severity']; check?: string; limit?: number; offset?: number }
 
-export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
+
+/** Sites side by side (decision 0227). `notes` says what the figures leave out, in words. */
+export type SiteRef = { id: string; name: string }
+export type GroupOfSites = SiteRef & { shared: boolean; sites: SiteRef[] }
+type Days = { start: string | null; end: string | null; compared_with: { start: string; end: string } | null }
+export type LeftOut = SiteRef & { why: string; said: string }
+export type AllSites = Days & {
+  sites: (SiteRef & { home: string; first: string | null; last: string | null; figures: SearchFigures | null; partial: boolean; why: string })[]
+  total: { figures: SearchFigures | null; partial: boolean; counted: SiteRef[]; left_out: LeftOut[] } | null
+  notes: string[]
+}
+export type SitesAttention = {
+  stopped: { why: string; sites: SiteRef[] }[]
+  falls: (SiteRef & {
+    start: string
+    end: string
+    compared_with: { start: string; end: string }
+    clicks_lost: number
+    beyond_the_season: number
+    lost_last_year_percent: number | null
+    cause: 'shown' | 'clicked' | 'both'
+    page: { address: string; clicks: number } | null
+  })[]
+  seasonal: SiteRef[]
+  notes: string[]
+}
+type SitePart = SiteRef & { figures: SearchFigures }
+export type AcrossSites = Days & {
+  changed: { name: string; clicks: number; previous: number; change: number; sites: SitePart[] }[]
+  competing: { query: string; country: string; clicks: number; impressions: number; sites: SitePart[] }[]
+  total_rows: number
+  page: number
+  page_size: number
+  counted: SiteRef[]
+  left_out: LeftOut[]
+  notes: string[]
+}
+export type SiteMove = { id: string; old: SiteRef; new: SiteRef; moved_on: string }
+export type SiteMoveReport = SiteMove & {
+  now: { start: string; end: string } | null
+  before: { start: string; end: string } | null
+  clicks_before: number | null
+  clicks_old: number | null
+  clicks_new: number | null
+  change_last_year_percent: number | null
+  pages_by_state: Record<string, number>
+  pages: { old: string[]; new: string | null; matched_by: string; state: string; clicks_before: number; clicks_old_now: number | null; clicks_new_now: number | null }[]
+  total_rows: number
+  page: number
+  page_size: number
+  notes: string[]
+}
 
 type ReportSetting = {
   name: string
@@ -370,6 +501,72 @@ export type ReportAnswer = {
   notes: string[]
   chart: ReportChart | null
 }
+
+export type SitePage = { address: string; title: string }
+/** A page of a list, with what to know before using it. */
+export type Listed<T> = { items: T[]; total: number; page: number; page_size: number; notes: string[] }
+export type SiteChange = {
+  kind: 'note' | 'send' | 'update' | 'page' | 'test' | 'move'
+  id: string
+  start: string
+  end: string | null
+  title: string
+  whole_site: boolean
+  pages: SitePage[]
+  by: string
+  brief: string | null
+  score: number | null
+}
+/** What a page said. Null is what wasn't learned. */
+export type PageSaid = {
+  address: string
+  blocked: boolean
+  status: number | null
+  redirect: string
+  title: string | null
+  description: string | null
+  headings: [number, string][] | null
+  words: number | null
+  text: string | null
+  links: [string, string][] | null
+  canonical: string | null
+  robots: string | null
+}
+export type PageChange = { id: string; page: SitePage; found: string; since: string | null; changed: Exclude<keyof PageSaid, 'words'>[]; words: number | null; words_before: number | null }
+export type SiteUpdate = {
+  id: string
+  name: string
+  link: string
+  announced: string | null
+  start: string | null
+  end: string | null
+  source: string
+  state: 'announced' | 'running' | 'early' | 'missing' | 'few' | 'short' | 'up' | 'down' | 'none'
+  ready: string | null
+  clicks_before: number | null
+  clicks_after: number | null
+  change: number | null
+  ordinary: { low: number; high: number; count: number } | null
+  also: string[]
+}
+export type SeoTest = { id: string; name: string; changed: string; weeks: number; ready: string; over: boolean; pages: SitePage[]; by: string; brief: string | null; score: number | null; score_before: number | null }
+type Weeks = { start: string; end: string }
+type Numbers = { clicks: number; impressions: number; ctr: number | null; position: number | null }
+type Beside = { page: SitePage; now: Numbers; before: Numbers }
+export type SeoTestResult = {
+  state: 'early' | 'missing' | 'few' | 'short' | 'alone' | 'gone' | 'up' | 'down' | 'none'
+  before: Weeks
+  after: Weeks
+  low: number | null
+  high: number | null
+  similar_change: number | null
+  pages: Beside[]
+  similar: Beside[]
+  updates: string[]
+  changes: { day: string; page: SitePage }[]
+  notes: string[]
+}
+export type MovedPage = { id: string; old: string; page: SitePage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
 
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
 export type SearchSources = {
@@ -627,6 +824,11 @@ function detailOf(body: unknown): string {
     .join('; ')
 }
 
+function searchOf(asked: Record<string, unknown>): string {
+  const given = Object.entries(asked).filter(([, value]) => value !== undefined)
+  return given.length ? `?${new URLSearchParams(given.map(([key, value]) => [key, String(value)]))}` : ''
+}
+
 export class OpenOptimizeApi {
   readonly #baseUrl: string
   readonly #token: string
@@ -712,6 +914,30 @@ export class OpenOptimizeApi {
     return this.#request('GET', '/sites')
   }
 
+  groupsOfSites(): Promise<GroupOfSites[]> {
+    return this.#request('GET', '/site-groups')
+  }
+
+  allSites(asked: Asked): Promise<AllSites> {
+    return this.#request('GET', `/all-sites${asking(asked)}`)
+  }
+
+  sitesAttention(asked: Asked): Promise<SitesAttention> {
+    return this.#request('GET', `/all-sites/attention${asking(asked)}`)
+  }
+
+  acrossSites(asked: Asked): Promise<AcrossSites> {
+    return this.#request('GET', `/all-sites/across${asking(asked)}`)
+  }
+
+  siteMoves(): Promise<SiteMove[]> {
+    return this.#request('GET', '/site-moves')
+  }
+
+  siteMove(id: string, asked: Asked): Promise<SiteMoveReport> {
+    return this.#request('GET', `/site-moves/${encodeURIComponent(id)}${asking(asked)}`)
+  }
+
   searchConsoleData(siteId: string): Promise<SearchSources> {
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/search-console`)
   }
@@ -726,6 +952,52 @@ export class OpenOptimizeApi {
 
   runReport(siteId: string, report: string, question: ReportQuestion): Promise<ReportAnswer> {
     return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/reports/${encodeURIComponent(report)}`, question)
+  }
+
+  siteChanges(siteId: string, asked: Asked): Promise<Listed<SiteChange>> {
+    return this.#ofSite(siteId, 'changes', asked)
+  }
+
+  pageChanges(siteId: string, asked: Asked): Promise<Listed<PageChange>> {
+    return this.#ofSite(siteId, 'page-changes', asked)
+  }
+
+  pageChange(siteId: string, id: string): Promise<PageChange & { was: PageSaid; now: PageSaid }> {
+    return this.#ofSite(siteId, `page-changes/${encodeURIComponent(id)}`)
+  }
+
+  searchUpdates(siteId: string): Promise<{ items: SiteUpdate[]; read: string | null; notes: string[] }> {
+    return this.#ofSite(siteId, 'search-updates')
+  }
+
+  seoTests(siteId: string, asked: Asked): Promise<Listed<SeoTest>> {
+    return this.#ofSite(siteId, 'seo-tests', asked)
+  }
+
+  seoTest(siteId: string, id: string): Promise<SeoTestResult> {
+    return this.#ofSite(siteId, `seo-tests/${encodeURIComponent(id)}`)
+  }
+
+  moves(siteId: string, asked: Asked): Promise<Listed<MovedPage>> {
+    return this.#ofSite(siteId, 'moves', asked)
+  }
+
+  #ofSite<T>(siteId: string, what: string, asked: Asked = {}): Promise<T> {
+    const query = new URLSearchParams()
+    for (const [name, value] of Object.entries(asked)) for (const one of Array.isArray(value) ? value : [value]) if (one !== undefined) query.append(name, String(one))
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/${what}${query.size ? `?${query}` : ''}`)
+  }
+
+  crawlers(siteId: string, asked: Record<string, unknown>): Promise<Crawlers> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers${searchOf(asked)}`)
+  }
+
+  crawledPages(siteId: string, list: CrawlerList, asked: Record<string, unknown>): Promise<CrawlerRows> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers/${list}${searchOf(asked)}`)
+  }
+
+  crawledPage(siteId: string, asked: Record<string, unknown>): Promise<CrawledPage> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/crawlers/page${searchOf(asked)}`)
   }
 
   linksReport(siteId: string, show?: string, page?: number): Promise<LinksReport> {
@@ -829,4 +1101,10 @@ export class OpenOptimizeApi {
     }
     return parsed as T
   }
+}
+
+/** Only what was asked, as an empty one would be another question. */
+function asking(asked: Asked): string {
+  const said = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [[name, String(value)]]))
+  return said.length ? `?${new URLSearchParams(said)}` : ''
 }

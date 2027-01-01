@@ -164,6 +164,10 @@ def left_out(workspace, site_id, periods: list[Period]) -> dict:
 # --- the list -----------------------------------------------------------------------------
 
 
+# What the list can be put in order of from Google Analytics.
+VISITS = ("sessions", "key_events", "revenue")
+
+
 @dataclass
 class Row:
     id: UUID
@@ -186,6 +190,8 @@ class Row:
     # Why it is worth working on, and the clicks that could bring (docs/decisions/0114).
     why: tuple[str, ...] = ()
     potential: int | None = None
+    # Google Analytics' figures on the same dates, as `analytics.visits.ByPage` gives them.
+    visits: dict | None = None
 
     @property
     def keyword_position(self) -> float | None:
@@ -216,6 +222,9 @@ class Row:
             return "none" if self.score is None else "old" if self.score_old else "current"
         if name == "step":
             return "continue" if self.brief else "optimise"
+        if name in VISITS:
+            now = self.visits and self.visits["now"]
+            return now[name] if now else None
         if self.found is None:
             return None
         if name == "queries":
@@ -407,7 +416,24 @@ class Point:
 def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: bool = False) -> list[Point]:
     """The figures over time, each beside the one it is compared with: by day, or by week when there
     are too many days to draw and `daily` isn't asked for."""
-    by_day = {row["day"]: row for row in query.summed(rows, [(date.min, date.max)], "day")}
+
+    def answer(sums: dict, period: Period) -> dict:
+        said = query.answers(sums, [period])
+        return {k: said[k] for k in query.METRICS}
+
+    by_day = {row.pop("day"): row for row in query.summed(rows, [(date.min, date.max)], "day")}
+    return from_days(by_day, answer, periods, held, daily=daily)
+
+
+def from_days(
+    by_day: dict[date, dict],
+    answer: Callable[[dict, Period], dict],
+    periods: list[Period],
+    held: set[date],
+    *,
+    daily: bool = False,
+) -> list[Point]:
+    """`points` for figures that come by the day: `answer` says what the sums of some of them come to."""
 
     def of(start: date, end: date) -> tuple[dict | None, int]:
         days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
@@ -417,10 +443,9 @@ def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: boo
         sums: dict = defaultdict(lambda: None)
         for d in have:
             for name, value in by_day.get(d, {}).items():
-                if name != "day" and value is not None:
+                if value is not None:
                     sums[name] = (sums[name] or 0) + value
-        said = query.answers(sums, [(start, end)])
-        return {k: said[k] for k in query.METRICS}, len(have)
+        return answer(sums, (start, end)), len(have)
 
     return over_time(periods, of, daily=daily)
 

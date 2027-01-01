@@ -15,6 +15,8 @@ The number in the menu is how many are open, leaving out good news.
 - **Pages that stopped appearing**: a page shown every week is no longer shown.
 - **Pages rising fast**: a page has far more clicks than in the weeks before.
 - **Searches that left the top** and **Searches new in the top**: your site's average position for a search left or reached the top 10.
+- **What crawlers do**, on a site that sends its server's log: one stopped coming, more get errors, or an AI crawler is turned away. See
+  [Crawlers](crawlers.md).
 - **Figures stopped coming in**: your Google sign-in ended, or imports aren't bringing anything new.
 
 Changes that could be chance are left out. So are dips that came at the same time last year, when your figures go back that far. Days missing from your

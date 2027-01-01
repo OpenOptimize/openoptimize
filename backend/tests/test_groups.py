@@ -476,6 +476,20 @@ def test_nothing_is_compared_when_a_day_before_is_missing(filled):
     assert (said["missing"], said["missing_before"], said["rows"][0]["before"]) == (0, 1, None)
 
 
+def test_no_dates_are_named_to_compare_with_when_nothing_is_known_of_them(filled):
+    client, site = filled
+    make(client, site, "page", "All", rules=rule("address", "contains", "/au/"))
+    asked = {"kind": "page", "range": "7", "compare": "previous"}
+    assert ask(client, "get", site, "/figures", asked)["search"]["before"]
+    for day in SearchDay.objects.filter(day__gt=NEWEST - DAY * 14, day__lte=NEWEST - DAY * 7):
+        own = {"workspace_id": day.workspace_id, "property_id": day.property_id, "imported": day.imported}
+        SearchPart.objects.create(**own, source="web", kind="total", day=day.day)
+        day.delete()
+    said = ask(client, "get", site, "/figures", asked)
+    assert (said["search"]["before"], said["rows"][0]["before"]) == (None, None)
+    assert said["missing_before"] and said["rows"][0]["now"]["clicks"] > 0
+
+
 def test_searches_added_by_hand_are_found_whatever_their_capitals(filled):
     client, site = filled
     hold(

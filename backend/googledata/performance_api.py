@@ -198,6 +198,8 @@ def _asked(
         device,
         to_the_last=dates.periods[0][1] == dates.last,
     )
+    # First, as what is asked of a change means nothing without them.
+    asked = performance.fairly(workspace, site_id, asked)
     rows = _filters(workspace, site_id, given, asked, by).rows
     return replace(asked, narrow=Compiler(workspace, site_id).counted(rows))
 
@@ -260,9 +262,12 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
             if asked.country and asked.country not in countries:
                 # Still named, though it has nothing on these dates.
                 countries.append(asked.country)
-            missing = [] if chart["absent"] else chart["missing"]
+            # A split that isn't in says so itself. The days are not at fault.
+            splits = asked.country or asked.device or asked.narrow.needs
+            missing = [] if chart["absent"] and splits else chart["missing"]
             search = {
                 **search,
+                "before": search["before"] if chart["previous"] else None,
                 "importing": performance.filling(workspace, site_id),
                 "missing": {"days": len(missing), "first": missing[0], "last": missing[-1]}
                 if missing
