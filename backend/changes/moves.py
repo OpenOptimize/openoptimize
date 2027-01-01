@@ -128,12 +128,14 @@ def redirected(page: Page, other: UUID | None, new: str, new_key: str, now: date
         return
     if same(old_key, new_key):
         return
-    old = page.address
+    if live(page.workspace_id).filter(old_key=old_key, now=page.id).exists():
+        # A redirect turned around: the move there was between the two now leads the other way.
+        return
     _record(
         page.workspace_id,
-        (old, old_key),
+        (page.address, old_key),
         (new, new_key),
-        was_id=_emptied(page) if other else None,
+        was_id=page.id if other else None,
         keys=_urls(page.workspace_id, page.id),
         lists=_lists(page.workspace_id, page.id),
         how=Move.How.REDIRECT,
@@ -172,105 +174,57 @@ def _tree(page: Page) -> Tree:
     return Tree(up, moves)
 
 
-@dataclass
-class Homes:
-    """Which page each address of a tree had to itself. `Move.was` is the old address's, until a redirect
-    is turned around: the page with the addresses stays and takes the other's, so `was` is the new
-    address's, and the page is the one the last old address on the way had."""
-
-    of: dict[str, Page]
-    # The old address the page itself belongs to, when that isn't its own.
-    itself: str | None
-
-
-def _homes(page: Page, tree: Tree) -> Homes:
-    ids = {move.was_id for move in tree.moves.values() if move.was_id}
-    pages = Page.objects.in_workspace(page.workspace_id).in_bulk(ids)
-    urls = PageUrl.objects.in_workspace(page.workspace_id).filter(page_id__in=ids)
-    held = set(urls.values_list("page_id", flat=True))
-    of, turned = {}, []
-    for key, move in tree.moves.items():
-        was = pages.get(move.was_id) if move.was_id else None
-        if was is None:
-            continue
-        if was.id == page.id:
-            turned.append(key)
-        elif was.id not in held:
-            own = key_of(was.address)
-            if own == move.new_key:
-                turned.append(key)
-            if own in (key, move.new_key):
-                of[own] = was
-    itself = next((key for key in turned if key not in of), None)
-    if itself is not None:
-        of[itself] = page
-    return Homes(of, itself)
+def _row(workspace_id: UUID, key: str, was: Page | None = None) -> Page | None:
+    """The page that had this address to itself, and has none since it was joined to another."""
+    urls = PageUrl.objects.in_workspace(workspace_id)
+    if was is not None and key_of(was.address) == key and not urls.filter(page_id=was.id).exists():
+        return was
+    there = [f"{scheme}://{key}"[:ADDRESS_MAX] for scheme in ("https", "http")]
+    alone = Page.objects.in_workspace(workspace_id).filter(address__in=there, urls=None)
+    return alone.order_by("first_seen", "id").first()
 
 
-def _root_home(page: Page, tree: Tree, homes: Homes) -> Page | None:
-    """The page that had the address this one is at now."""
-    if homes.itself is None:
-        return page
-    key = key_of(page.address)
-    seen = set()
-    while key is not None and key not in homes.of and key not in seen:
+def back_to(workspace_id: UUID, page_id: UUID, new: str, new_key: str, make: bool) -> UUID | None:
+    """A page goes back to an address it has already, as a redirect was turned around. The page that had
+    that address, which takes everything in its place, so that no page is ever another's. None when it is
+    the same page at both, or when that page is gone and isn't to be made again yet."""
+    page = Page.objects.in_workspace(workspace_id).filter(id=page_id).first()
+    if page is None:
+        return None
+    root, tree = key_of(page.address), _tree(page)
+    key, seen = new_key, set()
+    while key and key != root and key not in seen:
         seen.add(key)
-        # One that only took a new address is the same page at both.
-        key = next(
-            (
-                old
-                for old, move in tree.moves.items()
-                if move.new_key == key and move.was_id is None and dict(move.keys).get(old)
-            ),
-            None,
-        )
-    return homes.of.get(key) if key else None
-
-
-def _put_right(page: Page, tree: Tree, homes: Homes) -> None:
-    """The page no longer stands in for another: it is the one of its old address again."""
-    if homes.itself is None:
-        return
-    for key, move in tree.moves.items():
-        home = homes.of.get(key)
-        if home is not None and move.was_id != home.id:
-            move.was = home
-            move.save(update_fields=["was"])
-    _rename(page, tree.moves[homes.itself].old)
-
-
-def _rename(page: Page, address: str) -> None:
-    if page.address != address:
-        page.address, page.etag, page.last_modified = address, "", ""
-        page.save(update_fields=["address", "etag", "last_modified"])
-
-
-def _emptied(page: Page) -> UUID | None:
-    """The page that had the address of one about to give all its addresses away."""
-    tree = _tree(page)
-    homes = _homes(page, tree)
-    home = _root_home(page, tree, homes)
-    _put_right(page, tree, homes)
-    return home and home.id
+        move = tree.moves.get(key)
+        if row := _row(workspace_id, key, move and move.was):
+            return row.id
+        # An alias is the page it came with, and so is the address of a page that only took a new one.
+        if move is not None and (move.was_id or not dict(move.keys).get(key)):
+            if not make:
+                return None
+            at = timezone.now()
+            return Page.objects.create(workspace_id=workspace_id, address=new, first_seen=at, last_seen=at).id
+        key = tree.up.get(key)
+    return None
 
 
 def _turn(page: Page, root: str, new_root: str, now: datetime) -> None:
-    """The page goes back to an address it had, as the site turned a redirect around. So are the moves
-    between the two."""
+    """The addresses go back to one of them, as the site turned a redirect around. So the moves between the
+    two lead the other way."""
     tree = _tree(page)
     path = [new_root]
     while path[-1] != root and tree.up.get(path[-1]) not in (None, *path):
         path.append(tree.up[path[-1]])
     all_keys = dict(_urls(page.workspace_id, page.id))
     kept = {key: all_keys.keys() - tree.branch(key) for key in path}
-    homes = _homes(page, tree)
+    passed_on = back_to(page.workspace_id, page.id, "", new_root, make=False)
     # It is at the new address from now on, so the sites that listed that one list it again.
     first = tree.moves.get(new_root)
     if first is not None and first.lists:
         for site in Site.objects.in_workspace(page.workspace_id).filter(id__in=first.lists):
             if _covers(site, first.old):
                 SitePage.objects.in_workspace(page.workspace_id).get_or_create(
-                    workspace_id=page.workspace_id, site=site, page_id=page.id
+                    workspace_id=page.workspace_id, site=site, page_id=passed_on or page.id
                 )
     for key in path:
         move = tree.moves.get(key)
@@ -280,11 +234,11 @@ def _turn(page: Page, root: str, new_root: str, now: datetime) -> None:
         if other is not None:
             move.split = [*other.split, *move.split]
             other.delete()
-        if move.was_id == page.id:
-            move.was = None
-        elif key not in homes.of and (move.was_id or dict(move.keys).get(key) == ""):
-            # The old address had no page to itself, so only what this page was is known.
-            move.was = page
+        above = tree.moves.get(move.new_key)
+        if move.new_key == root:
+            move.was = page if passed_on else None
+        else:
+            move.was = _row(page.workspace_id, move.new_key, above and above.was)
         move.old, move.old_key, move.new, move.new_key = move.new, move.new_key, move.old, key
         move.keys = [[k, all_keys[k]] for k in sorted(kept[key])]
         move.lists = _lists(page.workspace_id, page.id)
@@ -359,28 +313,21 @@ def join(
         urls.create(workspace=workspace, page_id=to, key=old_key, host=host, path=path, kind=Kind.FORMER)
     else:
         page = Page.objects.in_workspace(workspace).get(id=was)
-        tree = _tree(page)
-        homes = _homes(page, tree)
-        if homes.itself in tree.branch(old_key) and key_of(page.address) != old_key:
-            # After a redirect was turned around this page is that address's, so each has its own first.
-            page = _cut(page, tree, homes, tree.moves[old_key])
-            was = page.id
         whole = key_of(page.address) == old_key
         here = _urls(workspace, was)
         keys, lists = here, _lists(workspace, was)
         if not whole:
             # An address the page only used to have leaves with its branch. If it moved here, it is a page of
             # its own when this is undone, and that move is over.
+            tree = _tree(page)
             came, branch = tree.moves.get(old_key), tree.branch(old_key)
             keys = [[key, kind] for key, kind in here if key in branch]
-        home = _emptied(page) if whole else None
         urls.filter(page_id=was, key__in=[key for key, _ in keys]).update(page_id=to, kind=Kind.FORMER)
         if whole:
             _relist(workspace, was, to)
-            was = home
         elif came:
             # Not the page it was only an alias of.
-            own = homes.of.get(old_key)
+            own = _row(workspace.pk, old_key, came.was)
             was, lists = own and own.id, came.lists
             keys = [[key, dict(came.keys).get(key, kind)] for key, kind in keys]
     said = {"how": how, "day": day, "author": author}
@@ -389,25 +336,14 @@ def join(
     return move
 
 
-def _cut(page: Page, tree: Tree, homes: Homes, move: Move) -> Page:
-    """Give the old address, and all that belongs to it, a page of their own: the one it had, if any."""
+def _cut(page: Page, move: Move, taken: set[str], back: Page | None) -> None:
+    """Give these addresses a page of their own: `back`, or a new one."""
     workspace_id, urls = page.workspace_id, PageUrl.objects.in_workspace(page.workspace_id)
     here, stood = dict(_urls(workspace_id, page.id)), dict(move.keys)
-    taken = tree.branch(move.old_key) & here.keys()
     lists = move.lists if move.lists is not None else _lists(workspace_id, page.id)
-    at = timezone.now()
-
-    def made(address: str) -> Page:
-        return Page.objects.create(workspace_id=workspace_id, address=address, first_seen=at, last_seen=at)
-
-    back = homes.of.get(move.old_key) or made(move.old)
-    if homes.itself in taken:
-        # What stays goes to the page that had its address, as this one was another's.
-        stays = _root_home(page, tree, homes) or made(page.address)
-        _rename(stays, page.address)
-        urls.filter(key__in=here.keys() - taken).update(page_id=stays.id)
-        _relist(page.workspace, page.id, stays.id)
-        _put_right(page, tree, homes)
+    if back is None:
+        at = timezone.now()
+        back = Page.objects.create(workspace_id=workspace_id, address=move.old, first_seen=at, last_seen=at)
     for key in taken:
         stands = stood.get(key) or here[key]
         # Only one address can be the page's own.
@@ -415,7 +351,6 @@ def _cut(page: Page, tree: Tree, homes: Homes, move: Move) -> Page:
         urls.filter(key=key).update(page_id=back.id, kind=Kind.CURRENT if key == move.old_key else stands)
     for site in Site.objects.in_workspace(workspace_id).filter(id__in=lists):
         _list(site, back.id)
-    return back
 
 
 def part(workspace: Workspace, move: Move) -> None:
@@ -426,24 +361,24 @@ def part(workspace: Workspace, move: Move) -> None:
         raise Refused("They aren’t one page any more")
     page = Page.objects.in_workspace(workspace).get(id=now)
     here = dict(_urls(workspace, now))
-    tree = _tree(page)
-    homes = _homes(page, tree)
     stood = dict(move.keys)
-    taken = tree.branch(move.old_key) & here.keys()
+    taken = _tree(page).branch(move.old_key) & here.keys()
     left = here.keys() - taken
     urls = PageUrl.objects.in_workspace(workspace)
-    was = move.was
-    if move.old_key in homes.of:
-        _cut(page, tree, homes, move)
-    elif stood.get(move.old_key) == "" and taken == {move.old_key}:
-        # No page had it before.
-        urls.filter(key=move.old_key).delete()
-    elif was is not None and was.id != now and was.id == holder(workspace, key_of(was.address) or ""):
+    was, home = move.was, _row(workspace.pk, move.old_key, move.was)
+    if (
+        was is not None
+        and was.id not in (now, home and home.id)
+        and was.id == holder(workspace, key_of(was.address) or "")
+    ):
         # It was an alias of that page, and is again.
         urls.filter(key__in=taken - {move.old_key}).update(page_id=was.id)
         urls.filter(key=move.old_key).update(page_id=was.id, kind=stood.get(move.old_key) or Kind.FORMER)
+    elif home is None and stood.get(move.old_key) == "" and taken == {move.old_key}:
+        # No page had it before.
+        urls.filter(key=move.old_key).delete()
     else:
-        _cut(page, tree, homes, move)
+        _cut(page, move, taken, home)
     # Links to what was taken back were counted for the page that stays, and no one removed them.
     stays = urls.filter(key__in=left).values("page_id")
     SitePage.objects.in_workspace(workspace).filter(page_id__in=stays).update(linked_on=None)

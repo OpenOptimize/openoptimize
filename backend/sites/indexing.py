@@ -81,6 +81,10 @@ READ: list[Callable[[Site], None]] = []
 # if one does, the new address and its key, and now. Also when the page goes back to an address it had,
 # whatever sent it there. In the transaction that writes it, the pages held.
 MOVED: list[Callable[[Page, object | None, str, str, datetime], None]] = []
+# The page that had an address to itself before it was joined to the page that has it now, for a page that
+# goes back to that address: the workspace, the page, the address, its key, and whether to make one that is
+# gone.
+BACK: list[Callable[[object, object, str, str, bool], object | None]] = []
 # Whether someone said the page at one key isn't the one another key, or this other page, is.
 APART: list[Callable[[object, str, str, object | None], bool]] = []
 
@@ -540,6 +544,9 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
                     .values_list("page_id", flat=True)
                     .first()
                 )
+        back = target is not None and other == out.page_id and own is not None and own[0] != target[1]
+        if back:
+            other = next((i for of in BACK if (i := of(workspace_id, other, *target[:2], False))), other)
         # Every page this write may touch or list is locked here, in id order.
         ids = sorted({out.page_id, *(i for i in (other, replacement) if i)})
         pages = {
@@ -615,11 +622,14 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         else:
             mark = ""
             etag, last_modified = out.etag, out.last_modified
+            if back and other == page.id:
+                other = next((i for of in BACK if (i := of(workspace_id, other, *target[:2], True))), other)
             held = pages.get(other) if target is not None and other is not None else None
             apart = (
                 target is not None
                 and own is not None
                 and other != page.id
+                and not back
                 and any(said(workspace_id, own[0], target[1], other) for said in APART)
             )
             if apart or (held is not None and other != page.id and not _allowed(rules, held.address)):
@@ -629,12 +639,21 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             elif target is not None and other is not None and other != page.id:
                 # Another page already has the address this one leads to: this one's addresses
                 # become that page's aliases, and this page is kept, marked.
+                for told in MOVED if back else ():
+                    told(page, page.id, target[0], target[1], now)
                 for told in MOVED if moved else ():
                     told(page, other, target[0], target[1], now)
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
                 PageUrl.objects.in_workspace(workspace_id).filter(page_id=page.id).update(
                     page_id=other, kind=kind
                 )
+                if back:
+                    PageUrl.objects.in_workspace(workspace_id).filter(key=target[1]).update(
+                        kind=PageUrl.Kind.CURRENT
+                    )
+                    Page.objects.in_workspace(workspace_id).filter(id=other).exclude(
+                        address=target[0]
+                    ).update(address=target[0], etag="", last_modified="")
                 mark = Mark.REDIRECTED if moved else Mark.CANONICAL
                 new_other = other
                 listed_here = False

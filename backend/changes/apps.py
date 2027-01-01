@@ -29,6 +29,7 @@ class ChangesConfig(AppConfig):
             (indexing.READ, rereading.begin),
             (indexing.MOVED, moves.redirected),
             (indexing.APART, moves.kept_apart),
+            (indexing.BACK, moves.back_to),
         ):
             if hook not in told:
                 told.append(hook)

@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import itertools
+import random
 from datetime import timedelta
 from uuid import UUID
 
@@ -45,6 +46,25 @@ from .test_site_pages import find, make_site
 pytestmark = pytest.mark.django_db(transaction=True)
 AT = "https://example.com/au/"
 DAY = timedelta(days=1)
+
+# Random walks for each seed.
+ROUNDS = 25
+# Walks that once gave a page another's address, or left what it said before with no page.
+KNOWN = [
+    [
+        "redirect hotels > flights",
+        "redirect flights > hotels",
+        "canonical hotels > cars",
+        "undo flights > hotels",
+    ],
+    ["canonical cars > flights", "join cars > hotels", "canonical hotels > flights", "undo cars > hotels"],
+    [
+        "redirect hotels > flights",
+        "redirect flights > hotels",
+        "redirect hotels > hotels/",
+        "undo flights > hotels",
+    ],
+]
 
 
 def moves(client, site, **query) -> list[dict]:
@@ -348,6 +368,64 @@ def test_every_page_is_itself_again_when_all_is_undone(fixture_site, monkeypatch
 
     walk(())
     assert seen > 50
+
+
+@pytest.mark.no_lock_order_check
+@pytest.mark.parametrize("seed", range(3))
+def test_no_page_ever_has_what_was_anothers(fixture_site, monkeypatch, seed):  # noqa: F811
+    """Joins, undos, redirects and canonicals in any order, to a slash and to an address nobody had too."""
+    client, made, _, _ = fixture_site
+    read(client, made)
+    site = Site.objects.get(id=made["id"])
+    workspace, was = site.workspace, pages_of()
+    monkeypatch.setattr(indexing.jobs, "leased", lambda job: transaction.atomic())
+    rules = finding.Rules(list(SiteScope.objects.filter(site=site)), [], [], {})
+    job, chance = Job(workspace=workspace), random.Random(seed)
+    names = [*was, "hotels/", "flights/"]
+
+    def check(steps: list[str]) -> None:
+        for page in Page.objects.filter(urls__isnull=False).distinct():
+            kinds = dict(PageUrl.objects.filter(page=page).values_list("key", "kind"))
+            own = page.address.removeprefix("https://")
+            assert [key for key, kind in kinds.items() if kind == "current"] == [own], steps
+            name = own.rsplit("au/", 1)[1]
+            if name not in was or str(page.id) == was[name]:
+                continue
+            # Only a page that took an address nobody had leaves its old one to a new page. What it said
+            # before is at the new address, or where that went since.
+            assert str(page.id) not in was.values(), steps
+            kept = Page.objects.get(id=was[name])
+            there = kept.address.removeprefix(AT)
+            assert there not in was, (steps, name, there)
+            # A canonical is no move, so nothing leads on from a page that only one gave away.
+            alias = not Page.objects.filter(address=kept.address, urls__isnull=False).exists()
+            assert kept.urls.exists() or kept.id in leads_of(workspace) or alias, (steps, name, there)
+
+    for known in [KNOWN[seed], *[None] * ROUNDS]:
+        steps: list[str] = []
+        with transaction.atomic():
+            for at in range(len(known) if known else chance.randint(3, 7)):
+                how = chance.choice(["join", "redirect", "canonical", "redirect", "canonical", "undo"])
+                old, new = chance.sample(names, 2)
+                if known:
+                    how, old, _, new = known[at].split()
+                steps.append(f"{how} {old} > {new}")
+                if how == "undo":
+                    if going := list(live_of(workspace).order_by("old_key", "new_key")):
+                        said = [m for m in going if known and (m.old, m.new) == (AT + old, AT + new)]
+                        part(workspace, Move.objects.get(id=chance.choice(said or going).id))
+                elif how == "join":
+                    with contextlib.suppress(Refused):
+                        make_one(workspace, site, AT + old, AT + new, day=None, author=None)
+                elif page := Page.objects.filter(address=AT + old, urls__isnull=False).first():
+                    to = {"final": AT + new} if how == "redirect" else {"canonical": AT + new}
+                    found = indexing.Outcome(page.id, page.address, status=200, text="Words", title=new, **to)
+                    indexing.write_one(job, site.id, found, rules, again=how == "redirect")
+                check(steps)
+            while move := live_of(workspace).order_by("new_key", "old_key").first():
+                part(workspace, Move.objects.get(id=move.id))
+                check([*steps, "undo all"])
+            transaction.set_rollback(True)
 
 
 def test_a_chain_taken_apart_stays_apart_however_it_was_made(fixture_site):  # noqa: F811
