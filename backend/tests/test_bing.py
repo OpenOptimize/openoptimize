@@ -101,6 +101,11 @@ class FakeBing:
             return refused
         if method == "GetUserSites":
             return httpx.Response(200, json={"d": self.sites})
+        # What Bing does with text in quotes: no search is called that, and no address starts so.
+        if any(value.startswith('"') for value in params.values()):
+            if "query" in params:
+                return httpx.Response(200, json={"d": []})
+            return httpx.Response(400, json={"ErrorCode": 7, "Message": "InvalidUrl"})
         return httpx.Response(200, content=json.dumps({"d": self.answers[method]}))
 
 

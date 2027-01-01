@@ -31,6 +31,8 @@ Read from Bing's own documentation on 31 December 2026:
 - **What can't be split:** no method takes a date range, country, device or search type.
 - **AI answers:** nothing in the API. The website's AI report can only be exported by hand.
 - **Not said:** how position is scaled, how many searches or pages a list holds.
+- **Text goes without quotes.** Microsoft's samples quote it. On a real account (January 2027)
+  Bing then refused every address, and found nothing for any search.
 
 ## Decision
 
