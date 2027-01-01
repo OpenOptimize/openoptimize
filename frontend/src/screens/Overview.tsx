@@ -124,7 +124,7 @@ function Figures({ site }: { site: Site }) {
                   </ul>
                 )}
               </Panel>
-              <Panel title="Top queries" to={to('')} loaded={queries} empty="Google hides the queries for this site.">
+              <Panel title="Top queries" to={to('')} loaded={queries} empty="Google anonymizes the queries for this site.">
                 {queries.data && queries.data.rows.length > 0 && (
                   <table className="ev-table mt-0!">
                     <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>

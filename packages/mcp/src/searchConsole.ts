@@ -3,7 +3,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import type { OpenOptimizeApi, SearchAnswer, SearchFigures, SearchQuestion, SearchRow, SearchSources, SiteSummary } from './api.ts'
+import type { BrandSplit, GroupFigures, AnonymizedQueries, OpenOptimizeApi, SearchAnswer, SearchFigures, SearchPeriod, SearchQuestion, SearchRow, SearchSources, SiteGroups, SiteSummary } from './api.ts'
 import { guarded, ok } from './results.ts'
 
 const SOURCES = ['web', 'web-ai', 'multimodal', 'multimodal-ai', 'image', 'video', 'news', 'discover', 'discover-ai', 'google-news'] as const
@@ -28,6 +28,34 @@ const filters = z
   .max(20)
   .optional()
   .describe('All must hold. Any one of `values` is enough, or none of them for a not_ operator. `matches` takes a regular expression. Countries are three letters (aus), devices mobile, desktop or tablet, brand branded or non_branded')
+
+const condition = z.strictObject({
+  on: z.enum(['query', 'query_is', 'query_words', 'branded', 'query_group', 'address', 'page_group', 'tag', 'country', 'device']),
+  operator: z.enum(['contains', 'not_contains', 'starts_with', 'not_starts_with', 'ends_with', 'not_ends_with', 'matches', 'not_matches', 'is', 'is_not', 'in', 'not_in', 'at_least', 'at_most', 'between']),
+  value: z.union([z.string(), z.number()]).optional(),
+  to: z.number().optional(),
+  values: z.array(z.string()).optional(),
+})
+const inner = z.union([condition, z.strictObject({ all: z.array(condition).min(1) }), z.strictObject({ any: z.array(condition).min(1) })])
+const where = z
+  .union([z.array(inner), z.strictObject({ all: z.array(inner) }), z.strictObject({ any: z.array(inner).min(1) })])
+  .optional()
+  .describe(
+    'Conditions joined by and or or, beside `filters`: a list where all must hold, or {"any": [...]}, with one more level inside. ' +
+      'page_group and query_group take a group ID from list_site_groups, or "priority" for every priority. branded takes yes or no, by the site’s own brand words. ' +
+      'query_words takes at_least, at_most or between. Not with property_id',
+  )
+
+// What each report of a site asks by.
+const period = {
+  site_id: site,
+  source,
+  start,
+  end,
+  compare: z.enum(['previous', 'last_year']).optional().describe('Compare with the same number of days just before (previous) or 364 days earlier (last_year)'),
+  country: z.string().regex(/^[A-Za-z]{3}$/, 'Use three letters, such as aus').optional().describe('Three letters, such as aus'),
+  device: z.enum(['mobile', 'desktop', 'tablet']).optional(),
+}
 
 const READS = { readOnlyHint: true, openWorldHint: false } as const
 
@@ -84,6 +112,47 @@ export function formatSources(data: SearchSources): string {
   return lines.join('\n')
 }
 
+type Dated = Pick<GroupFigures, 'source' | 'start' | 'end' | 'compared_with' | 'notes'>
+// The notes first, so they are read before the numbers they are about.
+const dated = (a: Dated) => [`${a.source}, ${a.start} to ${a.end}${a.compared_with ? `, compared with ${a.compared_with.start} to ${a.compared_with.end}` : ''}.`, ...a.notes.map((n) => `Note: ${n}`)]
+const share = (part: number, of: number) => (of > 0 ? percent(part / of) : '-')
+
+export function formatGroups(found: SiteGroups): string {
+  const lines = found.notes.map((n) => `Note: ${n}`)
+  if (found.groups.length === 0) return [...lines, 'No groups. They are made in the app, under Groups.'].join('\n')
+  const by = (n: number, what: string) => (n > 0 ? `, ${count(n)} ${what} by hand` : '')
+  return [...lines, ...found.groups.map((g) => `- ${g.name} [${g.id}]: ${g.kind === 'page' ? 'page' : 'keyword'} group${g.priority ? ', PRIORITY' : ''}, rules ${JSON.stringify(g.rules)}${by(g.added, 'added')}${by(g.removed, 'removed')}`)].join('\n')
+}
+
+export function formatGroupFigures(a: GroupFigures): string {
+  const lines = dated(a)
+  if (a.groups.length === 0) return [...lines, `No ${a.kind === 'page' ? 'page' : 'keyword'} groups. They are made in the app, under Groups.`].join('\n')
+  for (const g of a.groups) {
+    const size = g.count === null ? '' : ` (${count(g.count)} ${a.kind === 'page' ? 'pages' : 'searches'})`
+    lines.push(`- ${g.name} [${g.id}]${g.priority ? ', PRIORITY' : ''}${size}: ${g.figures ? figures(g.figures) : `unknown. ${g.problem}`}`)
+  }
+  return lines.join('\n')
+}
+
+export function formatBrand(a: BrandSplit): string {
+  const lines = [...dated(a), `Told apart by ${a.by === 'words' ? 'the site’s own brand words' : 'Google'}.`]
+  if (!a.branded || !a.other) return [...lines, `No split: ${a.why}`].join('\n')
+  lines.push(`Branded: ${figures(a.branded)}`, `Not branded: ${figures(a.other)}`)
+  if (a.neither) lines.push(`On neither side: ${count(a.neither.clicks)} clicks, ${count(a.neither.impressions)} impressions`)
+  return lines.join('\n')
+}
+
+export function formatAnonymized(a: AnonymizedQueries): string {
+  const lines = dated(a)
+  if (!a.total) return [...lines, `Can’t be measured: ${a.why}`].join('\n')
+  const said = (h: NonNullable<AnonymizedQueries['total']>) =>
+    `${count(h.anonymized_clicks)} of ${count(h.clicks)} clicks anonymized (${share(h.anonymized_clicks, h.clicks)}), ${count(h.anonymized_impressions)} of ${count(h.impressions)} impressions anonymized (${share(h.anonymized_impressions, h.impressions)})`
+  lines.push(`In all, counted by ${a.counted}: ${said(a.total)}`)
+  if (a.previous) lines.push(`Before: ${said(a.previous)}`)
+  if (a.pages.length > 0) lines.push('', `Pages with the most anonymized, ${count(a.pages.length)} of ${count(a.pages_total)}:`, ...a.pages.map((p) => `- ${p.page}: ${said(p)}`))
+  return lines.join('\n')
+}
+
 export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): void {
   const answer = async (id: string, question: SearchQuestion) => {
     const found = await api.querySearchConsole(id, question)
@@ -134,6 +203,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         end,
         compare,
         filters,
+        where,
         limits: z
           .array(z.strictObject({ metric: z.enum(METRICS), at_least: z.number().optional(), at_most: z.number().optional() }))
           .max(10)
@@ -211,5 +281,61 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         limit: limit ?? 25,
       }),
     ),
+  )
+
+  server.registerTool(
+    'list_site_groups',
+    {
+      title: 'List a site’s groups',
+      description: 'The page groups and keyword groups people made for a site, with their IDs and rules, priorities first. Use an ID in the `where` of query_search_console to ask about one group.',
+      inputSchema: z.strictObject({ site_id: site }),
+      annotations: READS,
+    },
+    guarded(async ({ site_id }: { site_id: string }) => {
+      const found = await api.siteGroups(site_id)
+      return ok(formatGroups(found), { ...found })
+    }),
+  )
+
+  server.registerTool(
+    'get_group_figures',
+    {
+      title: 'See how each group did',
+      description: 'Clicks, impressions, CTR and average position of every page group or keyword group of a site. Groups can overlap, so never add them up.',
+      inputSchema: z.strictObject({ ...period, kind: z.enum(['page', 'query']).optional().describe('page groups (default) or keyword groups (query)') }),
+      annotations: READS,
+    },
+    guarded(async ({ site_id, ...asked }: { site_id: string; kind?: string } & SearchPeriod) => {
+      const found = await api.groupFigures(site_id, asked)
+      return ok(formatGroupFigures(found), { ...found })
+    }),
+  )
+
+  server.registerTool(
+    'get_branded_searches',
+    {
+      title: 'Compare branded searches with the rest',
+      description: 'Clicks and impressions of searches for the brand and of all others, told apart by the site’s own brand words or by Google.',
+      inputSchema: z.strictObject({ ...period, by: z.enum(['words', 'google']).optional().describe('The site’s own brand words (default), or Google’s split') }),
+      annotations: READS,
+    },
+    guarded(async ({ site_id, ...asked }: { site_id: string; by?: string } & SearchPeriod) => {
+      const found = await api.brandSplit(site_id, asked)
+      return ok(formatBrand(found), { ...found })
+    }),
+  )
+
+  server.registerTool(
+    'get_anonymized_queries',
+    {
+      title: 'See how much search Google anonymizes',
+      description: 'How many clicks and impressions come from searches Google counts but does not name, in all and for the pages with the most. Use it to say how much a list of searches leaves out.',
+      inputSchema: z.strictObject({ ...period, of: z.enum(['clicks', 'impressions']).optional().describe('What pages are listed by the most anonymized of (default clicks)') }),
+      annotations: READS,
+    },
+    guarded(async ({ site_id, ...asked }: { site_id: string; of?: string } & SearchPeriod) => {
+      const found = await api.anonymizedQueries(site_id, asked)
+      return ok(formatAnonymized(found), { ...found })
+    }),
   )
 }

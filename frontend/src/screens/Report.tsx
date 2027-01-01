@@ -1,0 +1,185 @@
+// One report: its headline, its settings, and the searches or pages behind it. It draws whatever the server
+// says a report has, so a new one needs nothing here. See decision 0150.
+import { useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { ArrowDown, ArrowUp, Search } from 'lucide-react'
+import { Notice } from '@/components/Head'
+import { Blank, Foot, primary, SiteHead, SortBy } from '@/components/site/bits'
+import { Dates } from '@/components/site/Dates'
+import { KeywordDialog } from '@/components/site/Keyword'
+import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
+import { PagePanel } from '@/components/site/PagePanel'
+import { Marked } from '@/components/site/Marks'
+import { QueryPanel } from '@/components/site/QueryPanel'
+import { HowWorked, ReportSettings, SaveReport } from '@/components/site/ReportTools'
+import { SearchStatus } from '@/components/site/SearchStatus'
+import { WithSite } from '@/components/site/WithSite'
+import { api } from '@/lib/api'
+import { useAddress, useNarrow } from '@/lib/page'
+import { changed, figure, firstWay, inAddress } from '@/lib/reports'
+import { useCan } from '@/lib/session'
+import { shortAddress } from '@/lib/sites'
+import type { ReportAnswer, ReportColumn, ReportList, ReportRow, SettingValue, Site, SitePageRow } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+const width = (c: ReportColumn) => (c.kind === 'text' ? 170 : Math.max(88, c.label.length * 7.5 + 40))
+
+export function Report() {
+  const can = useCan()
+  const { key = '' } = useParams()
+  if (!can('manage')) return <div className="card h-full"><Blank title="Only owners and admins can see Reports"><Link to="/briefs" className="btn">Briefs</Link></Blank></div>
+  return <WithSite>{(site) => <One key={`${site.id} ${key}`} site={site} report={key} />}</WithSite>
+}
+
+function One({ site, report }: { site: Site; report: string }) {
+  const [params, change] = useAddress()
+  const get = (key: string) => params.get(key) ?? ''
+  const [text, setText] = useState(get('q'))
+  const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
+  const [choosing, setChoosing] = useState<SitePageRow | null>(null)
+  const changing = useRef(change)
+  changing.current = change
+  const q = get('q')
+  useEffect(() => {
+    if (text.trim() === q) return
+    const timer = window.setTimeout(() => changing.current({ q: text.trim() }), 250)
+    return () => window.clearTimeout(timer)
+  }, [text, q])
+
+  const asked = new URLSearchParams()
+  for (const key of ['range', 'settings', 'q', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
+  const [moving, setMoving] = useState(false)
+  const { data, error, fresh, reload } = useLoad(() => api.get<ReportAnswer>(`/sites/${site.id}/reports/${report}?${asked}`), [asked.toString()], moving ? 10_000 : null)
+  const importing = data?.search?.importing ?? false
+  if (importing !== moving) setMoving(importing)
+  const kept = useLoad(() => (get('saved') ? api.get<ReportList>(`/sites/${site.id}/reports`) : Promise.resolve(null)), [get('saved')])
+  const saved = kept.data?.saved.find((s) => s.id === get('saved')) ?? null
+
+  // Until then, saving could change the one that is open when a new one was meant.
+  const knows = !get('saved') || !kept.loading
+
+  const list = useNarrow(1000)
+  const over = useNarrow(1280)
+  const open = data?.rows.find((r) => r.name === get('open'))
+  const beside = !!open && !over
+  const columns = data?.columns ?? []
+  const sort = data?.sort ?? ''
+  const opener = useRef<HTMLElement | null>(null)
+  const show = (row: ReportRow, from: HTMLElement) => {
+    opener.current = from
+    change({ open: row.name })
+  }
+  const close = () => {
+    change({ open: '' })
+    requestAnimationFrame(() => opener.current?.focus())
+  }
+  const set = (settings: Record<string, SettingValue>) => change({ settings: changed(settings, data!.report.settings), open: '' })
+  const order = (key: string) => {
+    const kind = columns.find((c) => c.key === key)?.kind
+    change({ sort: key, direction: sort === key ? (data!.direction === 'asc' ? 'desc' : 'asc') : firstWay(kind) })
+  }
+  const titled = (row: ReportRow) => (row.on === 'query' ? row.name : row.page ? titleOf(row.page, shortAddress(row.address, site.home)) : shortAddress(row.address, site.home))
+  const main = (row: ReportRow) => {
+    const title = titled(row)
+    const address = row.address && shortAddress(row.address, site.home)
+    return (
+      <>
+        {row.on === 'page' && !row.page ? <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="block truncate font-medium hover:underline">{title}</a>
+          : <button className={`block w-full text-left font-medium hover:underline ${row.on === 'page' && !list ? 'truncate' : 'line-clamp-2 wrap-anywhere'}`} title={title} aria-expanded={row === open} onClick={(e) => show(row, e.currentTarget)}>{title}</button>}
+        {address && address !== title && <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="block truncate text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">{address}</a>}
+      </>
+    )
+  }
+  const step = (row: ReportRow) => row.page && <NextStep row={row.page} title={row.on === 'query' ? `the page for ${row.name}` : titled(row)} onOptimize={() => setOptimizing(row.page)} />
+  const sorter = (key: string, label: string, help = '', right = false) => (
+    <th key={key} scope="col" aria-sort={sort === key ? (data!.direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
+      <button title={help || undefined} className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => order(key)}>
+        {label}{sort === key && (data!.direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
+      </button>
+    </th>
+  )
+  const named = data?.on === 'page' ? 'Page' : 'Search'
+  const why = open?.why ? <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section> : undefined
+  const title = saved?.name ?? data?.report.title ?? 'Report'
+  const connect = data?.search?.state === 'connect' && data.report.needs_search
+
+  return (
+    <div className="card flex h-full flex-col overflow-hidden">
+      <SiteHead site={site} title={title} back={{ to: `/sites/${site.id}/reports`, label: 'Reports' }}>
+        {data?.search?.period && <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}
+      </SiteHead>
+      {!data ? (
+        error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Use the usual settings</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}</Blank>
+          : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
+      ) : connect ? (
+        <Blank title="See what this site’s searches say"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
+      ) : !data.card ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /></div> : (
+        <>
+          <div className="flex min-h-0 flex-1">
+            <div className="@container min-w-0 flex-1 overflow-auto">
+          <div className="sticky left-0 space-y-3 px-6 pb-3 max-sm:px-4">
+            {error && <Notice tone="over">{error.message}</Notice>}
+            <SearchStatus search={data.search} />
+            <div>
+              <p className="flex flex-wrap items-baseline gap-x-2"><b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{figure(data.card.value, data.card.kind)}</b> <span>{data.card.label}</span></p>
+              <p className="text-muted-foreground">{data.card.sentence}</p>
+            </div>
+            <div className="flex min-h-8 flex-wrap items-center gap-2">
+              <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
+                <Search aria-hidden className="size-3.5 flex-none" />
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Find a ${named.toLowerCase()}`} aria-label={`Find a ${named.toLowerCase()}`} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+              </label>
+              <ReportSettings offered={data.report.settings} settings={inAddress(get('settings'), data.report.settings)} set={set} />
+              {list && data.rows.length > 0 && <SortBy value={sort} set={(s) => change({ sort: s, direction: firstWay(columns.find((c) => c.key === s)?.kind) })} options={[...columns.map((c): [string, string] => [c.key, c.label]), ['name', named]]} />}
+              <SaveReport site={site.id} answer={data} fresh={fresh && knows} saved={saved} done={(s) => { change({ saved: s.id, page: get('page') }); void kept.reload() }} gone={() => change({ saved: '', page: get('page') })} />
+              <HowWorked how={data.how} leftOut={data.left_out} />
+            </div>
+          </div>
+            <div className={`${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+              {data.rows.length === 0 ? (
+                q ? <Blank title="Nothing matches"><button className="btn" onClick={() => { setText(''); change({ q: '' }) }}>Clear</button></Blank>
+                  : <Blank title={data.empty}>{data.offer && <button className="btn h-auto! py-2 whitespace-normal!" onClick={() => set(data.offer!.settings)}>{data.offer.label}</button>}</Blank>
+              ) : list ? (
+                <ul className="divide-y">
+                  {data.rows.map((row) => (
+                    <li key={row.name} className="flex items-start gap-3 px-6 py-3 max-sm:px-4">
+                      <div className="min-w-0 flex-1">
+                        {main(row)}
+                        <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">{columns.map((c) => <span key={c.key}>{c.label} <span className="text-foreground">{figure(row.values[c.key], c.kind)}</span></span>)}</span>
+                      </div>
+                      {step(row)}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="px-3 pb-4">
+                  <table className="w-full table-fixed text-left" style={{ minWidth: 240 + (beside ? 0 : 116) + columns.reduce((n, c) => n + width(c), 0) }}>
+                    <colgroup><col />{!beside && <col style={{ width: 116 }} />}{columns.map((c) => <col key={c.key} style={{ width: width(c) }} />)}</colgroup>
+                    <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
+                      <tr>{sorter('name', named)}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map((c) => sorter(c.key, c.label, c.help, c.kind !== 'text'))}</tr>
+                    </thead>
+                    <tbody>
+                      {data.rows.map((row) => (
+                        <tr key={row.name} className={`align-top [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] ${row === open ? 'bg-muted' : 'hover:bg-muted'}`}>
+                          <td className="px-3 py-2.5">{main(row)}</td>
+                          {!beside && <td className="px-3 py-2.5 align-middle">{step(row)}</td>}
+                          {columns.map((c) => <td key={c.key} className={`px-3 py-2.5 ${c.kind === 'text' ? '' : 'text-right tabular-nums'}`}>{figure(row.values[c.key], c.kind)}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            </div>
+            {open?.on === 'query' && data.search && <Marked site={site} days={data.search.period}><QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} about={[]} hiddenAbout={[]} old={!fresh} over={over} why={why} onOptimize={setOptimizing} close={close} /></Marked>}
+            {open?.on === 'page' && open.page && <PagePanel site={site} row={open.page} search={data.search} over={over} why={why} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
+          </div>
+          <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
+        </>
+      )}
+      {choosing && data && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={data.search} close={() => setChoosing(null)} saved={() => void reload()} />}
+      {optimizing && data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={data.cost} paid={data.cost_paid} close={() => setOptimizing(null)} />}
+    </div>
+  )
+}

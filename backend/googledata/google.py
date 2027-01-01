@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
 import httpx
@@ -19,8 +21,17 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 ISSUER = "https://accounts.google.com"
-# Read-only Search Console, and nothing else.
-SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
+SEARCH_CONSOLE, ANALYTICS = "search_console", "analytics"
+# Each product is connected by itself, and asks to read that and nothing else.
+SCOPES = {
+    SEARCH_CONSOLE: "https://www.googleapis.com/auth/webmasters.readonly",
+    ANALYTICS: "https://www.googleapis.com/auth/analytics.readonly",
+}
+# To tell several accounts apart: which one it is, and its email address. Google calls `email`
+# by its full name when it lists what it granted.
+IDENTITY = "openid email"
+EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email"
+SUBJECT_MAX, EMAIL_MAX = 255, 320
 TIMEOUT = 20
 
 
@@ -41,14 +52,25 @@ class KeysRefused(GoogleError):
 
 
 class ScopeMissing(GoogleError):
-    """The person didn't allow Search Console on Google's screen."""
+    """The person didn't allow the product on Google's screen."""
+
+
+@dataclass(frozen=True)
+class Grant:
+    """What Google gave: the refresh token, and which account it is for."""
+
+    token: str = field(repr=False)
+    # Google's own name for the account, which stays when its email address changes.
+    subject: str
+    # Empty when Google gave none.
+    email: str = field(repr=False)
 
 
 def configured() -> bool:
     return bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
 
 
-def authorise_url(state: str, verifier: str, redirect_uri: str) -> str:
+def authorise_url(product: str, state: str, verifier: str, redirect_uri: str) -> str:
     """Google's consent screen. `prompt=consent` because Google sends a refresh token only
     when it asks. Scopes granted before to the same client are not asked to be included."""
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -56,9 +78,9 @@ def authorise_url(state: str, verifier: str, redirect_uri: str) -> str:
         "client_id": settings.GOOGLE_CLIENT_ID,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": SCOPE,
+        "scope": f"{IDENTITY} {SCOPES[product]}",
         "access_type": "offline",
-        "prompt": "consent",
+        "prompt": "select_account consent",
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
@@ -80,7 +102,7 @@ def _post(url: str, data: dict[str, str]) -> tuple[int, dict]:
     return response.status_code, body if isinstance(body, dict) else {}
 
 
-def _token(data: dict[str, str]) -> dict:
+def _token(product: str, data: dict[str, str]) -> dict:
     status, body = _post(
         TOKEN_URL,
         {
@@ -102,31 +124,57 @@ def _token(data: dict[str, str]) -> dict:
     # Google always lists what it granted. A refresh may leave it out, never a new grant.
     if "scope" in body or data["grant_type"] == "authorization_code":
         granted = body.get("scope")
-        if not isinstance(granted, str) or SCOPE not in granted.split():
+        if not isinstance(granted, str) or SCOPES[product] not in granted.split():
             raise ScopeMissing
     return body
 
 
-def trade_code(code: str, verifier: str, redirect_uri: str) -> str:
-    """The refresh token for a code Google has just sent someone back with."""
+def _account(id_token: object) -> tuple[str, str]:
+    """Which account an ID token names, and its email address. Its signature isn't checked, as
+    Google advises for one that came straight from Google: this is its own answer over TLS."""
+    try:
+        middle = id_token.split(".")[1] if isinstance(id_token, str) else ""
+        said = json.loads(base64.urlsafe_b64decode(middle + "=" * (-len(middle) % 4)))
+    except (IndexError, ValueError):
+        raise Unreachable from None
+    if (
+        not isinstance(said, dict)
+        or said.get("aud") != settings.GOOGLE_CLIENT_ID
+        or said.get("iss") not in (ISSUER, ISSUER.removeprefix("https://"))
+    ):
+        raise Unreachable
+    subject, email = _text(said.get("sub"), SUBJECT_MAX), _text(said.get("email"), EMAIL_MAX)
+    if not subject:
+        raise Unreachable
+    return subject, email
+
+
+def _text(value: object, most: int) -> str:
+    return value if isinstance(value, str) and len(value) <= most and "\0" not in value else ""
+
+
+def trade_code(product: str, code: str, verifier: str, redirect_uri: str) -> Grant:
+    """The grant for a code Google has just sent someone back with."""
     body = _token(
+        product,
         {
             "grant_type": "authorization_code",
             "code": code,
             "code_verifier": verifier,
             "redirect_uri": redirect_uri,
-        }
+        },
     )
     token = body.get("refresh_token")
     if not isinstance(token, str) or not token:
         raise Unreachable
-    return token
+    return Grant(token, *_account(body.get("id_token")))
 
 
-def fresh_access(refresh_token: str) -> str:
+def fresh_access(product: str, refresh_token: str) -> str:
     """An access token that works for about an hour. Never stored."""
     try:
-        return _token({"grant_type": "refresh_token", "refresh_token": refresh_token})["access_token"]
+        asked = {"grant_type": "refresh_token", "refresh_token": refresh_token}
+        return _token(product, asked)["access_token"]
     except ScopeMissing:
         raise Withdrawn from None
 

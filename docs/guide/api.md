@@ -83,6 +83,21 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List its SEO tests | `GET /api/v1/sites/{id}/seo-tests` |
 | Read what one found | `GET /api/v1/sites/{id}/seo-tests/{test}` |
 | List pages that moved | `GET /api/v1/sites/{id}/moves` |
+| Read what to fix in a site's internal links | `GET /api/v1/sites/{id}/internal-links?show=broken`, as [below](#read-internal-links) |
+| Read the links to and from one page | `GET /api/v1/sites/{id}/page-links?address=https://example.com/page` |
+| List the pages that should link to it | `GET /api/v1/sites/{id}/page-linkers?address=https://example.com/page` |
+| See how many pages Google has indexed | `GET /api/v1/sites/{id}/indexing` |
+| List the pages by how they stand | `GET /api/v1/sites/{id}/indexing/pages?status=not-indexed&need=dropped` |
+| Read what Google says of one page | `GET /api/v1/sites/{id}/indexing/page?address=https://example.com/page` |
+| List the site's sitemaps | `GET /api/v1/sites/{id}/indexing/sitemaps` |
+| Read the site's Core Web Vitals | `GET /api/v1/sites/{id}/web-vitals` |
+| List the pages by theirs | `GET /api/v1/sites/{id}/web-vitals/pages?device=phone&state=fails` |
+| Read one page's | `GET /api/v1/sites/{id}/web-vitals/page?address=https://example.com/page` |
+| List its page groups and keyword groups | `GET /api/v1/sites/{id}/groups` |
+| See how each group did | `GET /api/v1/sites/{id}/groups/figures`, as [below](#groups-branded-and-anonymized-queries) |
+| Compare branded searches with the rest | `GET /api/v1/sites/{id}/branded` |
+| See how much search Google anonymizes | `GET /api/v1/sites/{id}/anonymized-queries` |
+| Read its [Bing](bing.md) figures | `GET /api/v1/sites/{id}/bing` with `what` as `totals`, `queries`, `pages`, `crawl`, `issues` or `links`, and `limit` and `offset`. `start` and `end` apply to totals, queries, pages and crawl |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -327,7 +342,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 ## Get told when a brief is ready
 
 1. Under **Webhooks**, choose **Add webhook**.
-2. Enter the https address that should receive it, and pick the events:
+2. Enter the https address that should receive it, and pick the events. For alerts only, pick none:
    - **brief.ready**: the brief is built and can be scored against.
    - **brief.failed**: the build or an extra search failed. A brief that was
      being rebuilt keeps what it had and says why in `error`. One whose pages
@@ -376,6 +391,56 @@ post's as it now stands there, and are empty if there is none:
   "...": "..."
 }
 ```
+
+#### Alerts
+
+To send a site's [alerts](alerts.md) to a webhook, choose it under **Where alerts go** in the
+site's Alerts, under **Settings**. It gets `alerts.changed` whatever events are picked here, so
+one used only for alerts can have none. There is no `brief`:
+
+```json
+{
+  "event": "alerts.changed",
+  "alerts": [
+    {
+      "id": "...", "news": "new", "severity": "look", "check": "search.clicks-fell",
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "title": "Clicks fell 40%", "what": "...", "figures": ["..."],
+      "began": "2026-12-08", "found": "2026-12-10", "day": "2026-12-14", "url": "..."
+    }
+  ],
+  "...": "..."
+}
+```
+
+`news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
+`good` (Good news). `began` is `null` unless it is known to have begun before the day it was `found`. A test from that screen has `"test": true` and no alerts.
+
+With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
+
+```json
+{
+  "event": "summary.ready",
+  "sites": [
+    {
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "week": {
+        "start": "2026-12-08", "end": "2026-12-14",
+        "clicks": {"now": 245, "before": 210}, "impressions": {"now": 9100, "before": 8800},
+        "days_missing": {"now": 0, "before": 0},
+        "pages": {"rose": [{"name": "...", "clicks": {"now": 210, "before": 70}}], "fell": []},
+        "searches": {"rose": [], "fell": []}
+      },
+      "note": "", "open_alerts": 1, "alerts": [{"...": "..."}],
+      "posts": [{"what": "Published", "title": "...", "link": "..."}], "posts_total": 1
+    }
+  ],
+  "...": "..."
+}
+```
+
+A figure is `null` when a day of its week is missing, and so are `pages` and `searches`: that isn't 0. With
+no week at all, `week` is `null` and `note` says why. Each list has up to five, and `posts_total` counts every post.
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
 response without reading its body. The address lookup and the HTTP request
@@ -477,6 +542,7 @@ has to be made by an owner or admin.
 | `compare` | `previous` for as many days just before, `last_year` for 364 days earlier, or `{"start", "end"}` |
 | `dimensions` | Any of `page`, `query`, `country`, `device`, `appearance`, `brand`, and one of `day`, `week`, `month`, `hour`. With none, you get the total |
 | `filters` | All must hold. `operator` is `equals` (the default), `contains`, `starts_with` or `matches` (a regular expression), or one of those after `not_` |
+| `where` | Conditions joined with "and" or "or", as [below](#ask-about-a-group-or-join-conditions) |
 | `limits` | Only rows with a figure `at_least` or `at_most` so much |
 | `sort`, `descending` | A figure, a change such as `clicks_change`, or a dimension |
 | `limit`, `offset` | Up to 5,000 rows at a time |
@@ -524,6 +590,124 @@ Everything on the [Changes](changes.md) screen can be read, but not written.
 The tests' results and the updates come from Search Console figures, so they need a token made by someone who is an owner
 or admin now.
 
+### Ask about a group, or join conditions
+
+`where` takes the conditions the app's own filters use, beside `filters`. A list means all must hold.
+`{"any": [...]}` means one is enough, and either can hold one more level:
+
+```json
+{
+  "dimensions": ["query"],
+  "where": {
+    "any": [
+      { "on": "page_group", "operator": "is", "value": "5f0c..." },
+      { "all": [
+        { "on": "branded", "operator": "is", "value": "no" },
+        { "on": "query_words", "operator": "at_least", "value": 4 }
+      ] }
+    ]
+  }
+}
+```
+
+| `on` | What it takes |
+| --- | --- |
+| `page_group`, `query_group` | A group's id, or `priority` for every group marked as one |
+| `tag` | The id of a brief tag, for the pages of those briefs |
+| `branded` | `yes` or `no`, by the site's own brand words. `brand` in `filters` is Google's split |
+| `query`, `address` | Text, with `is`, `in`, `contains`, `starts_with`, `ends_with` or `matches`, or a `not_` version |
+| `query_is` | `question`, `buying`, `comparison` or `near_me` |
+| `query_words` | How many words, with `at_least`, `at_most`, or `between` with `to` |
+| `country`, `device` | As in `filters` |
+
+Use `values` in place of `value` for several. For conditions on clicks and other figures, use
+`limits`. `where` is about the site, so it can't go with `property_id`.
+
+## Groups, branded and anonymized queries
+
+The figures of a site's [groups](groups.md), its branded searches and the searches Google anonymizes are
+the same ones the app shows. The token has to be made by an owner or admin. Anyone's token can list page
+groups, and keyword groups are left out for the rest.
+
+All three take `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`
+in the address, such as `/api/v1/sites/{id}/groups/figures?kind=query&compare=previous`. A field that
+isn't one of them gets a 422 that names it.
+
+| Address | Also takes | Gives |
+| --- | --- | --- |
+| `groups/figures` | `kind`: `page` (the default) or `query` for keyword groups | Each group's figures, and `count`, how many pages or searches are in it on any date |
+| `branded` | `by`: `words` (the default) for the site's own brand words, or `google` | `branded`, `other`, and `neither` for what is on neither side |
+| `anonymized-queries` | `of`: `clicks` (the default) or `impressions`, to order the pages by | `total`, `previous` and the 200 `pages` with the most anonymized |
+
+**Read `notes` before using them.** They say which days are missing, what can't be compared and what
+Google leaves out. What isn't known is null, with why in `why` or `problem`, and is never 0. When there
+aren't enough days to compare with, nothing is put in their place. For what is in a group, or
+a group over time, query with `where` set to it.
+
+## Read internal links
+
+These need a token made by an owner or admin. They are read only.
+
+- `GET /sites/{site_id}/internal-links?show=none&page=1`: what to fix, as the
+  [report](internal-links.md) says it. `show` is `none`, `few`, `broken`,
+  `redirected`, `deep`, `words` or `most`.
+- `GET /sites/{site_id}/page-links?address=…`: what links to a page and what it
+  links to.
+- `GET /sites/{site_id}/page-linkers?address=…`: pages that should link to it.
+
+A value that is null is not known. It never means 0.
+
+## Read indexing and Core Web Vitals
+
+These give what the [Indexing](indexing.md) and [Core Web Vitals](web-vitals.md) screens show. They
+read what Google last said and ask it nothing, so they use none of the day's checks. Someone starts
+the checking, and checks chosen pages at once, in the app. The token has to be made by an owner or
+admin.
+
+| Field | What it takes |
+| --- | --- |
+| `status` | `indexed`, `not-indexed` or `unknown` |
+| `reason` | One of Google's reasons, as given in `reasons` |
+| `need` | `dropped`, `new-out`, `stale`, `sitemap-out`, `clicks-no-sitemap` or `other-address`, as counted in `needs` |
+| `sitemap` | A sitemap's id, for the pages in it |
+| `device` | `phone` (the default) or `desktop` |
+| `state` | `passes`, `fails`, `unsure`, `none` (Google has no figures) or `unknown` (no answer yet) |
+| `q` | Text in the page's address or title |
+| `sort`, `direction` | `clicks` first, unless you choose. Pages with nothing to sort by come last |
+| `limit`, `offset` | 100 rows at a time unless you choose, and up to 5,000 |
+
+- A page is found by its full address. One that isn't among the site's pages gets a 404.
+- **`null` is not known, never 0.** A page Google hasn't answered for is `unknown`: it isn't counted
+  as not indexed, and one without Core Web Vitals isn't slow. `tried` and `error` say whether it was asked and why there was no answer.
+- `notes` says in words what the figures leave out: pages without an answer, checking that is off or
+  stuck, and how long a change can take to show.
+- Dates in a page's `history` are when a change was noticed, which can be later than it happened.
+
+## Read a site's alerts
+
+`GET /api/v1/alerts` lists what has changed on your sites, for a token made by an owner or an admin:
+
+```bash
+curl -H "Authorization: Bearer oo_..." \
+  "https://openoptimize.example.com/api/v1/alerts?site=SITE_ID&severity=look"
+```
+
+| Field | What it takes |
+| --- | --- |
+| `site` | One site's ID. Left out, every site's |
+| `status` | `open` (the default), `resolved`, `dismissed` or `snoozed` |
+| `severity` | `look` (Needs a look), `watch` (Watch) or `good` (Good news) |
+| `check` | One check's, by the `check` name in an alert |
+| `limit`, `offset` | Up to 200 at a time. Left out, 50 |
+
+`GET /api/v1/alerts/{id}` adds the pages or searches behind one, its figure by day and how the check decides.
+
+**Read `notes` before you take an empty list for good news.** It names the checks that are off, and those that can't answer yet and why. A figure of
+`null` isn't known, which isn't 0. For a position, it can also mean it wasn't shown. A field that isn't in the table gets a 422 that names it.
+
+Alerts can only be read here. Resolve them, and choose checks and where they go, [in the app](alerts.md). To be told of new ones, use a
+[webhook](#alerts).
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
@@ -532,6 +716,8 @@ excerpt, featured image and social sharing fields, link a draft to your other pa
 mark a draft done, send one to a connected
 WordPress site, answer questions from your Search Console figures, and say what changed on
 a site and what it did, with a token. It is in
+WordPress site, read alerts, and answer questions from your Search Console figures, internal links,
+indexing and Core Web Vitals, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -556,11 +742,17 @@ The agent can then score a draft written in Markdown against a brief, and
 see which terms are missing. Ask it to "link this draft to our other pages where it helps
 the reader" and it reads the suggestions, picks the ones that make sense and adds them. With a site's Search Console imported, ask it things like:
 
+- "What needs a look on our sites this week, and why?"
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
 - "What changed on our site before clicks fell in November?"
 - "Did the new titles work?"
+- "Which pages have broken links, and which has nothing linking to it?"
+- "Which pages dropped out of Google this month, and why?"
+- "Which of our most visited pages are slow on phones?"
+- "How did each of our priority page groups do, compared with last month?"
+- "Without searches for our brand, are we growing?"
 
 It is told what the figures leave out, so that it can pass that on.
 

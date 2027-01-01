@@ -45,8 +45,8 @@ from googledata import joining
 from googledata import pages as search_pages
 from usage import budget, record
 
-from . import addresses, finding
-from .models import Page, PageLink, PageUrl, Site, SitePage, SiteScope
+from . import addresses, finding, linkgraph
+from .models import LinkCheck, Page, PageLink, PageUrl, Site, SitePage, SiteScope
 
 log = logging.getLogger(__name__)
 
@@ -720,6 +720,10 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         if learned:
             for keep in RECORDERS:
                 keep(site, page, out, now)
+        if counted and page.read_at == now and page.mark in linkgraph.ANSWERED:
+            # This read replaces whatever a link check said of the address, so it can't come back.
+            # Last, as link checks come after pages and links in the lock order (decision 0040).
+            LinkCheck.objects.in_workspace(workspace_id).filter(address=page.address).delete()
         if not counted:
             counts = dict.fromkeys(counts, 0)
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(

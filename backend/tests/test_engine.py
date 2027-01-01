@@ -1189,7 +1189,7 @@ def test_a_describing_word_before_another_describing_word_still_opens_a_name():
     assert "damaged old pipes" in _chosen(bodies, "pipe relining")
 
 
-def test_hidden_parts_of_a_page_are_not_counted_as_visible_words():
+def test_anonymized_parts_of_a_page_are_not_counted_as_visible_words():
     article = " ".join(["Gutter cleaning keeps water away from the walls and stops damp getting in."] * 8)
     hidden = " ".join(["Great service, five stars, would book again."] * 100)
     page = extract(

@@ -154,8 +154,9 @@ function WebhookDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCh
                   {ev.label} <span className="font-mono text-[12px] text-muted-foreground">{ev.value}</span>
                 </label>
               ))}
+              <p className="text-[12.5px] text-muted-foreground">For alerts only, select none. Then choose it in a site’s Alerts, under Settings.</p>
             </fieldset>
-            <button disabled={busy || picked.size === 0} className={`ml-auto ${primary}`}>Add webhook</button>
+            <button disabled={busy} className={`ml-auto ${primary}`}>Add webhook</button>
             {error && <Notice tone="over">{error}</Notice>}
           </form>
         )}
@@ -230,7 +231,7 @@ function WebhookRow({ hook, act }: { hook: Webhook; act: (work: () => Promise<un
           <Chevron className="size-4" />
         </button>
         <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${off ? 'text-muted-foreground' : ''}`}>{hook.url}</span>
-        <span className="w-[200px] truncate font-mono text-[12px] text-muted-foreground" title={hook.events.join(', ')}>{hook.events.join(', ')}</span>
+        <span className="w-[200px] truncate font-mono text-[12px] text-muted-foreground" title={hook.events.join(', ')}>{hook.events.join(', ') || 'Alerts only'}</span>
         <span className="w-[150px]">
           {off ? <span className="tag" data-status="missing">Off</span>
             : hook.last_delivery ? <span className="flex items-center gap-2"><DeliveryTag d={hook.last_delivery} /><span className="text-[12.5px] text-muted-foreground">{ago(hook.last_delivery.created)}</span></span>

@@ -29,13 +29,18 @@ The download is a zip file. It holds:
   `pages.json`), the links on each page (`page-links.json`) and
   what the addresses they name answered (`link-checks.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
-  Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), and pages' content scores
-  (`page-scores.json`) with what they were scored against (`keyword-briefs.json`);
+  Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), saved reports
+  (`saved-reports.json`), saved filters shared with the workspace (`saved-filters.json`), each site's
+  brand words (`brand-words.json`), page groups and keyword groups (`page-and-keyword-groups.json`), and pages' content scores (`page-scores.json`) with
+  what they were scored against (`keyword-briefs.json`);
 - the websites drafts are sent to, each brief's post there and every send
   (`publish-connections.json`, `publications.json`, `publish-attempts.json`);
 - the Search Console figures imported for its sites (the files that start with
   `search-`). Each figure gives its page's address and its search by number, and
   `search-addresses.json` and `search-queries.json` say what each number is;
+- what Google said of each page's indexing, with every change, each day's count
+  and the sitemaps (the files that start with `index-`), and Core Web Vitals
+  (`web-vitals-sites.json`, `web-vitals-pages.json`);
 - the notes people put on its sites' charts and the pages each is about (`notes.json`,
   `note-pages.json`);
 - SEO tests, with the pages each is of (`seo-tests.json`, `seo-test-pages.json`);

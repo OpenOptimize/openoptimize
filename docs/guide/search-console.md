@@ -4,8 +4,9 @@ description: Connect a Google account so OpenOptimize can read your Search Conso
 ---
 
 OpenOptimize can read a Google account's Search Console data. It asks for
-read-only access to Search Console and nothing else: it can't change
-anything there, and can't see your email, files or Google Analytics.
+read-only access to Search Console and the account's email address, and nothing
+else: it can't change anything there, and can't read your email, files or Google
+Analytics.
 
 Connect an account first, then choose which properties each of your sites uses
 and import their figures.
@@ -16,7 +17,7 @@ You need to be an owner or admin. If the screen says the install has no Google
 keys, someone has to [add them](#add-google-keys-to-your-install) first.
 
 1. Open **Settings → Integrations** and find **Google Search Console**.
-2. Press **Connect Google** and choose who can use it: every workspace in the
+2. Press **Connect Search Console** and choose who can use it: every workspace in the
    organization, or this workspace only. Use the second for a client who shares
    their own Google account.
 3. Choose a Google account that can already see your sites in Search Console,
@@ -26,14 +27,28 @@ If Google says it **hasn't verified this app**, that is about the keys your own
 install uses, not about your data. If you or your team made them, choose
 **Advanced**, then go on to the app.
 
-Google doesn't tell OpenOptimize which account you chose, so the screen shows
-who connected and when.
+The screen shows each account's address, who connected it and when. One
+connected before OpenOptimize asked for the address says **Google account** until
+you reconnect it.
 
-Under it is every property the account can read, with the sites that use each
+Under them is every property the accounts can read, with the sites that use each
 one. **Create site** beside a property nobody uses opens the form for a new site,
 filled in from the property.
 
 ![Integrations in Settings: Google Search Console connected, a list of its properties with the site that uses each or a Create site button, and a connected WordPress site below.](./images/integrations.webp)
+
+### Connect more than one account
+
+Press **Add account** to connect another. Use this when different people can see
+different sites, or so imports carry on when someone leaves.
+
+- A property that several accounts can read is listed once and imported once. You
+  don't choose which account reads it.
+- If an account stops working or can't see a property any more, another that can
+  takes over by itself. Finished days are kept.
+- An account that comes back doesn't take its properties back.
+- If no account is left that can read a property, it says **Not updating**. Its
+  history is kept, and imports carry on once you connect an account that can.
 
 ## Import figures for a site
 
@@ -77,8 +92,8 @@ further.
 - **Import new days automatically** in the window turns it off or on for one property. If
   several sites use the property, it changes for all of them.
 - **Stop** ends only the import under way. The next one still runs, within about six hours.
-- It uses the workspace's Google connection, so it continues when the person who
-  started it leaves. Any owner or admin can turn it off.
+- It uses the connected Google accounts, whoever started it, so it continues when that
+  person leaves. Any owner or admin can turn it off.
 - An automatic import gives way to anyone's own import or page reading waiting for its
   turn. It never holds up a brief.
 - After an upgrade from a version without this, it is on for every property you had
@@ -92,7 +107,7 @@ the next try:
 | What it says | What to do |
 | --- | --- |
 | Google isn't connected | [Connect Google](#connect-google) again |
-| Google no longer accepts the connection | Press [Reconnect](#when-it-says-reconnect) |
+| Google no longer accepts the account | Press [Reconnect](#when-it-says-reconnect), or [add another account](#connect-more-than-one-account) that can see the property |
 | The account can't read this property | Give the account access in Search Console, or connect one that has it |
 | The install has no Google keys, or Google refused them | Whoever runs the install [checks the keys](#add-google-keys-to-your-install) |
 | Google has given no final figures for a long time | Nothing is wrong here: see whether Search Console itself shows newer days. A day that is only a little late is never reported |
@@ -203,7 +218,7 @@ The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or *
 - **Optimize** and **Continue** work as they do on Pages. Beside a query, they're for the page that got the most from it.
 - **Export** gives you the whole table as you've filtered it.
 
-Some lists add up to less than the total, because Google hides rare queries. The screen says how many clicks
+Some lists add up to less than the total, because Google anonymizes rare queries. The screen says how many clicks
 are behind them. Google gives no queries for generative AI or multimodal search, and no position for generative AI.
 
 ### Filter the figures
@@ -221,13 +236,54 @@ or **Position 4 to 20**. Questions, buying words, comparisons and "near me" are 
 
 Two things to know when you read the figures:
 
-- **A filter on queries leaves out the searches Google hides**, so its totals are lower than the real ones. A filter on pages alone doesn't.
+- **A filter on queries leaves out the searches Google anonymizes**, so its totals are lower than the real ones. A filter on pages alone doesn't.
 - **A filter on clicks, impressions, CTR or position picks rows of the list.** The chart stays as it was.
 
 Filters are in the page's address, so you can bookmark a view or send it to someone.
 
+To use the same filters again, select **Save these filters** and give them a name. Only you can see them unless you tick **Share with the
+workspace**. Saved filters are at the top of **Filters** on every screen of the site that can use them. Change the filters after choosing one, and
+**Update** saves the change. Whoever saved a shared filter can change or delete it, and so can owners and admins.
+
 If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
 up from its pages, so impressions can be higher than in Google's chart.
+
+### See branded searches apart
+
+People who search for your name already know you. To see how the site does with everyone else, open **Search Console** and select
+**Branded** beside the other lists. Only owners and admins can.
+
+1. Select **Brand words** and add what people call the site, one on each line. The site's name and address are suggested.
+2. Check the searches underneath. They are the ones your words find in the last 28 days.
+3. If one of your words is also an everyday word, add the searches it shouldn't find to **Never count searches with**.
+4. Select **Save**. It counts for every day at once.
+
+A word of five letters or more also counts with one letter wrong, missing, added or swapped with the next, but the first letter must
+be right. Shorter words must be exact, and so must names of more than three words. A name of several words is also found with its words joined, or with a hyphen between them.
+
+You then see two answers side by side:
+
+- **By your brand words** covers every day you have. Google anonymizes some searches, and nobody can say whether those are branded, so they have
+  a row of their own.
+- **By Google** starts on 21 February 2026, and only for a whole property with enough searches. It counts anonymized queries too. Google doesn't
+  say how it decides, and you can't change it.
+
+The two differ because they count different things. Use yours to filter and to look back, and Google's to check it.
+
+Select **Branded** or **Not branded** to see those queries. **Filters** has the same two buttons on every screen of the site that uses queries.
+
+### See how much Google anonymizes
+
+Google counts rare searches in your totals but doesn't name them. To see how many, open **Search Console** and select **Anonymized**.
+
+- **The share** is the part of your clicks or impressions with no search named. At 40%, lists of queries and filters on queries
+  cover the other 60%. The higher it is, the less those lists say about the site as a whole. Totals and page figures aren't affected.
+- **The chart** shows the share over time. It breaks on days with no clicks to share, and on days that can't be measured because a part isn't imported or Google
+  gave only the top rows. Those last are counted under the chart and never as anonymized.
+- **Pages with the most anonymized** are the ones whose lists of queries leave out the most. Select one to find it in the list of pages.
+
+Clear any filter on queries first, because it only finds searches Google names. With a country or a device chosen, there is no answer for single
+pages: Google leaves anonymized queries out of those figures.
 
 ## Stop importing, or delete the history
 
@@ -255,8 +311,9 @@ again.
 
 ## When it says Reconnect
 
-Google has stopped accepting the connection. Press **Reconnect** and allow the
-access again. It happens when:
+Google has stopped accepting that account. Press **Reconnect**, choose the same
+account and allow the access again. If someone has left, press **Remove** instead,
+once another account covers their properties. It happens when:
 
 - the Google client is in **testing**, where every connection ends after 7 days
   (see [below](#testing-or-in-production));
@@ -267,13 +324,15 @@ access again. It happens when:
 
 ## Disconnect
 
-Press **Disconnect**. OpenOptimize deletes its access and tells Google to end
-it. If Google can't be reached, the screen says so: remove OpenOptimize from
+Press **Disconnect** beside the account. The screen first says which account takes
+over each property, or that new figures will stop. OpenOptimize then deletes its
+access and tells Google to end it. If Google can't be reached, the screen says so: remove OpenOptimize from
 [your Google account](https://myaccount.google.com/connections) yourself.
 
-Google ends access for the whole account at once. If the same Google account is
-connected at both levels, or in another workspace on the install, those
-connections stop too and need reconnecting.
+Google can end access for the whole account at once. So if the same Google account
+may be connected somewhere else on the install, OpenOptimize only deletes its own
+access and leaves the rest working. To end all of it, remove OpenOptimize from
+your Google account.
 
 Deleting a workspace deletes its connection from OpenOptimize without telling
 Google. Disconnect first if you want the access ended there as well.
@@ -293,8 +352,9 @@ screens around now and then, so a name may differ slightly.
    press **Enable**.
 4. Open **Google Auth Platform** and fill in the app name and contact email.
    For **Audience**, see the next section.
-5. Under **Data access**, add the scope
-   `https://www.googleapis.com/auth/webmasters.readonly`.
+5. Under **Data access**, add the scopes
+   `https://www.googleapis.com/auth/webmasters.readonly`, `openid` and
+   `.../auth/userinfo.email`.
 6. Under **Clients**, create a client of type **Web application**. Paste the
    redirect address into **Authorized redirect URIs**, exactly as copied.
 7. Copy the client ID and client secret right away: Google shows the secret

@@ -19,7 +19,7 @@ import type { ChangeList, DayRange, Mark, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const NAMED = 3
-/** The chosen kind can be off the edge of a phone. */
+/** The chosen kind can be off the edge of a narrow window. */
 const inSight = (button: HTMLButtonElement | null) => button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 
 /** What changed on a site and when, the newest first (decision 0170). */
@@ -47,8 +47,8 @@ function List({ site }: { site: Site }) {
         <>
           <div className="flex-none px-6 pb-2 max-sm:px-4">
             {error && <div className="mb-4"><Notice tone="over">{error.message}</Notice></div>}
-            <div className="max-w-full overflow-x-auto">
-              <span role="group" aria-label="Show" className="seg">
+            <div className="mb-2 max-w-full overflow-x-auto">
+              <span role="group" aria-label="Show" className="seg max-sm:flex-wrap">
                 {([['', 'All'], ...MARK_KINDS.map((k) => [k.kind, k.label])] as [string, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} ref={kind === value ? inSight : undefined} className="max-sm:h-9!" onClick={() => change({ kind: value, open: '', what: '', of: '', to: '', page: '' })}>{label}</button>)}
               </span>
             </div>

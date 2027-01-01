@@ -11,15 +11,12 @@ from collections.abc import Callable, Collection
 from typing import Any
 from uuid import UUID
 
-from django.db import connection
-
 from googledata import sitepages
 from googledata.sitepages import Period, Row
-from sites.addresses import page_key
 from sites.models import PageUrl
 
-from . import patterns
-from .places import ascii_path, spelled
+from .groups import GROUPED
+from .places import address_test, any_of, key_of, matching
 from .sql import Compiler
 from .tree import FIELDS, NUMBER, TEXT, Group, Part, parts
 
@@ -31,7 +28,7 @@ def keep(
         return rows
     group = _together(group)
     known: dict[int, Collection[UUID]] = {}
-    _look_up(group, rows, workspace, site_id, periods, known)
+    _look_up(group, rows, Compiler(workspace, site_id), periods, known)
     return [row for row in rows if _passes(group, row, known)]
 
 
@@ -51,46 +48,34 @@ def _together(group: Group) -> Group:
 
 
 def _look_up(
-    item: Part | Group, rows, workspace, site_id, periods, known: dict[int, Collection[UUID]]
+    item: Part | Group, rows, compiler: Compiler, periods, known: dict[int, Collection[UUID]]
 ) -> None:
     """The pages that pass each part that only Postgres can judge."""
     if _of_queries(item):
         # Without figures, nobody can say.
-        known[id(item)] = _shown_for(item, workspace, site_id, periods) if periods else ()
+        known[id(item)] = _shown_for(item, compiler, periods) if periods else ()
     elif isinstance(item, Group):
         for each in item.items:
-            _look_up(each, rows, workspace, site_id, periods, known)
+            _look_up(each, rows, compiler, periods, known)
+    elif item.on in GROUPED:
+        known[id(item)] = compiler.places.passing(item).pages
     elif FIELDS[item.on][0] == TEXT:
         texts = {row.id: _text(row, item.on) for row in rows}
         if item.test == "matches":
             found = matching(set(texts.values()), item.values)
             passes = found.__contains__
         else:
-            passes = _address(item) if item.on == "address" else _said(item)
+            passes = _addressed(item) if item.on == "address" else _said(item)
         known[id(item)] = {id_ for id_, text in texts.items() if passes(text) != item.negative}
 
 
-def _shown_for(item: Part | Group, workspace, site_id, periods: list[Period]) -> set[UUID]:
+def _shown_for(item: Part | Group, compiler: Compiler, periods: list[Period]) -> set[UUID]:
     group = item if isinstance(item, Group) else Group("all", (item,))
-    asked = Compiler(workspace, site_id).counted(group)
-    found = sitepages.of_queries(workspace, site_id, periods[0]).filter(asked.rows)
+    asked = compiler.counted(group)
+    found = sitepages.of_queries(compiler.workspace, compiler.site_id, periods[0]).filter(asked.rows)
     keys = set(found.order_by().values_list("address__key", flat=True).distinct())
-    urls = PageUrl.objects.in_workspace(workspace).values_list("key", "page_id")
+    urls = PageUrl.objects.in_workspace(compiler.workspace).values_list("key", "page_id")
     return {page_id for key, page_id in urls if key in keys}
-
-
-def matching(texts: Collection[str], written: Collection[str]) -> set[str]:
-    """Those of the texts any of the patterns is found in, told by Postgres."""
-    found: set[str] = set()
-    with connection.cursor() as cursor:
-        for one in written:
-            pattern = patterns.read(one)
-            sign = "~" if pattern.capitals else "~*"
-            cursor.execute(
-                f"SELECT t FROM unnest(%s::text[]) AS t WHERE t {sign} %s", [list(texts), pattern.text]
-            )
-            found.update(text for (text,) in cursor.fetchall())
-    return found
 
 
 def _text(row: Row, on: str) -> str:
@@ -113,34 +98,9 @@ def _said(part: Part) -> Callable[[str], bool]:
     if part.test in ("is", "in"):
         wanted = set(values)
         return lambda text: text.casefold() in wanted
-    return lambda text: _any(part, text.casefold(), values)
+    return lambda text: any_of(part, text.casefold(), values)
 
 
-def _address(part: Part) -> Callable[[str], bool]:
-    typed = [spelled(value, whole=part.test != "starts_with") for value in part.values]
-    if part.test in ("is", "in"):
-        keys, paths = {s.key for s in typed if s.key}, {s.path for s in typed if s.path}
-
-        def one_of(address: str) -> bool:
-            key, _host, path = page_key(address)
-            return ascii_path(key) in keys or ascii_path(path) in paths
-
-        return one_of
-    if part.test == "starts_with":
-        starts = tuple(s.key.casefold() for s in typed if s.key)
-        under = tuple(s.path.casefold() for s in typed if s.path)
-
-        def begins(address: str) -> bool:
-            key, _host, path = page_key(address)
-            return ascii_path(key).casefold().startswith(starts) or ascii_path(path).casefold().startswith(
-                under
-            )
-
-        return begins
-    values = [ascii_path(value).casefold() for value in part.values]
-    return lambda address: _any(part, ascii_path(address).casefold(), values)
-
-
-def _any(part: Part, text: str, values: list[str]) -> bool:
-    tests = {"contains": str.__contains__, "starts_with": str.startswith, "ends_with": str.endswith}
-    return any(tests[part.test](text, value) for value in values)
+def _addressed(part: Part) -> Callable[[str], bool]:
+    passes = address_test(part)
+    return lambda address: passes(address, key_of(address))

@@ -19,7 +19,18 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
+from analytics.models import FIGURES as ANALYTICS_FIGURES
+from analytics.models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    SiteAnalytics,
+)
+from bing.models import FIGURES as BING_FIGURES
+from bing.models import BingKey, BingLink, BingSite
 from briefs.models import (
     Brief,
     BriefTag,
@@ -34,6 +45,7 @@ from briefs.models import (
     Upload,
 )
 from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -51,8 +63,18 @@ from googledata.models import (
     SiteProperty,
     WorkspaceConnection,
 )
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from reports.models import SavedReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -69,6 +91,7 @@ from sites.models import (
     SiteScope,
     SiteSource,
 )
+from webvitals.models import PageVitals, SiteVitals, VitalsCheck
 
 from .models import ExportPart, WorkspaceExport
 from .tenancy import tenant_models, user_fields, workspace_field
@@ -90,6 +113,11 @@ LOCK_ORDER = (
     PageKeyword,
     DismissedPage,
     DismissedIdea,
+    SavedReport,
+    SavedFilter,
+    KeptFilter,
+    BrandWords,
+    SiteGroup,
     PageScore,
     KeywordBrief,
     PageLink,
@@ -101,9 +129,16 @@ LOCK_ORDER = (
     SeoTest,
     SeoTestPage,
     PublishConnection,
+    # Only a job that holds the workspace writes the rest of what Google said of its pages.
+    SiteShare,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
+    SiteAnalytics,
+    AnalyticsProperty,
+    BingLink,
+    BingSite,
+    BingKey,
     Schedule,
     Brief,
     ShareLink,
@@ -115,14 +150,19 @@ LOCK_ORDER = (
     Publication,
     PublishAttempt,
     PublishedMedia,
+    OwnAlert,
     SiteCheck,
     Alert,
+    Destination,
+    Told,
     Webhook,
     WebhookDelivery,
 )
 
 # Children before parents. Any model not named here is still swept up after these.
 ORDER = (
+    Told,
+    Destination,
     WebhookDelivery,
     Webhook,
     ApiToken,
@@ -158,6 +198,27 @@ ORDER = (
     SearchAddress,
     SiteProperty,
     Property,
+    SiteShare,
+    IndexDay,
+    SitemapPage,
+    Sitemap,
+    SitemapCheck,
+    IndexChange,
+    PageIndex,
+    PageVitals,
+    SiteVitals,
+    VitalsCheck,
+    *ANALYTICS_FIGURES,
+    AnalyticsPart,
+    AnalyticsGap,
+    AnalyticsPlace,
+    AnalyticsSource,
+    SiteAnalytics,
+    AnalyticsProperty,
+    *BING_FIGURES,
+    BingLink,
+    BingSite,
+    BingKey,
     NotePage,
     Note,
     Move,
@@ -166,10 +227,16 @@ ORDER = (
     SeoTest,
     Alert,
     SiteCheck,
+    OwnAlert,
     SitePage,
     PageKeyword,
     DismissedPage,
     DismissedIdea,
+    SavedReport,
+    SavedFilter,
+    KeptFilter,
+    BrandWords,
+    SiteGroup,
     PageScore,
     KeywordBrief,
     PageLink,

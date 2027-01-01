@@ -1,4 +1,4 @@
-import type { KeptHistory, SearchPart, SearchProperty, Site } from '../src/lib/types.ts'
+import type { GoogleAccount, KeptHistory, SearchPart, SearchProperty, Site } from '../src/lib/types.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
 // Choosing a site's Search Console properties and importing them (decision 0071).
@@ -12,20 +12,20 @@ const site: Site = {
   index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
-  id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], automatic: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
+  id: 'p1', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], automatic: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
   final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, short: 0, partial: 0, provisional: null, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }, ...over,
 })
-const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
+const live: GoogleAccount = { id: 'g1', product: 'search_console', level: 'workspace', email: 'sam@agency.example', connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '', checked: null, revision: 'r1' }
 
 test.beforeEach(({ api }) => {
   api.sites = [structuredClone(site)]
   api.google.configured = true
-  api.google.workspace = live
+  api.google.accounts = [live]
 })
 
 test('without Google keys a site offers no Search Console', async ({ page, api }) => {
   api.google.configured = false
-  api.google.workspace = null
+  api.google.accounts = []
   const asked = page.waitForResponse('**/api/google')
   await page.goto('/settings/sites')
   await asked
@@ -35,8 +35,8 @@ test('without Google keys a site offers no Search Console', async ({ page, api }
 
 test('choosing a property, importing it and stopping', async ({ page, api }) => {
   api.searchAvailable.properties = [
-    { level: 'workspace', site_url: 'sc-domain:example.com', covers: true, history: null },
-    { level: 'workspace', site_url: 'https://other.example/', covers: false, history: null },
+    { site_url: 'sc-domain:example.com', covers: true, history: null },
+    { site_url: 'https://other.example/', covers: false, history: null },
   ]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
@@ -47,7 +47,7 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).check()
   const saved = page.waitForRequest((r) => r.method() === 'PUT')
   await dialog.getByRole('button', { name: 'Save properties' }).click()
-  expect((await saved).postDataJSON()).toEqual({ properties: [{ level: 'workspace', site_url: 'sc-domain:example.com' }], seen: [] })
+  expect((await saved).postDataJSON()).toEqual({ properties: [{ site_url: 'sc-domain:example.com' }], seen: [] })
   await expect(dialog.getByText('No figures yet')).toBeVisible()
 
   const sent = page.waitForRequest('**/search-console/import')
@@ -160,7 +160,7 @@ test('an import whose answer was lost still shows once the connection is back', 
 
 test('what is wrong is said, and a chosen property stays listed while Google can’t be asked', async ({ page, api }) => {
   api.searchConsole.au = [property({ status: 'failed', error: 'Google no longer accepts the connection.' })]
-  api.searchAvailable = { properties: [], problems: { workspace: 'reconnect' } }
+  api.searchAvailable = { properties: [], problems: [{ email: 'sam@agency.example', problem: 'reconnect' }] }
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
@@ -173,7 +173,7 @@ test('what is wrong is said, and a chosen property stays listed while Google can
 })
 
 test('after a disconnect the figures stay and nothing can be imported', async ({ page, api }) => {
-  api.google.workspace = null
+  api.google.accounts = []
   api.searchConsole.au = [property()]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
@@ -378,7 +378,7 @@ const keptRow: KeptHistory = { id: 'k1', site_url: 'https://www.example.com/a-lo
 
 test('taking a property off its last site keeps the history unless someone says otherwise', async ({ page, api }) => {
   api.searchConsole.au = [property()]
-  api.searchAvailable.properties = [{ level: 'workspace', site_url: 'sc-domain:example.com', covers: true, history: null }]
+  api.searchAvailable.properties = [{ site_url: 'sc-domain:example.com', covers: true, history: null }]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
@@ -447,9 +447,9 @@ test('kept history can be deleted later, and says so when it has changed since',
 
 test('kept history can be used again without Google', async ({ page, api }) => {
   api.google.configured = false
-  api.google.workspace = null
+  api.google.accounts = []
   api.searchKept = [keptRow]
-  api.searchAvailable.properties = [{ level: 'workspace', site_url: keptRow.site_url, covers: true, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 } }]
+  api.searchAvailable.properties = [{ site_url: keptRow.site_url, covers: true, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 } }]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
@@ -458,12 +458,12 @@ test('kept history can be used again without Google', async ({ page, api }) => {
   await dialog.getByRole('checkbox', { name: keptRow.site_url }).check()
   const saved = page.waitForRequest((r) => r.method() === 'PUT')
   await dialog.getByRole('button', { name: 'Save properties' }).click()
-  expect((await saved).postDataJSON()).toEqual({ properties: [{ level: 'workspace', site_url: keptRow.site_url }], seen: [] })
+  expect((await saved).postDataJSON()).toEqual({ properties: [{ site_url: keptRow.site_url }], seen: [] })
 })
 
 test('figures a site took over can be opened with Google’s keys gone and nothing to warn of', async ({ page, api }) => {
   api.google.configured = false
-  api.google.workspace = null
+  api.google.accounts = []
   api.searchConsole.au = [property({ automatic: false, next_due: null })]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
