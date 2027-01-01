@@ -391,6 +391,9 @@ def get_figures(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn]
         if dates is None:
             return {"rows": _counted(place, site_id, rows), "search": search}
         asked = _asked(place.workspace, site_id, given.type, dates, given)
+        if len(asked.periods) == 1:
+            # Dropped when nothing is known of the dates before, so don't say there is one.
+            search = {**search, "before": None}
         return {**with_figures(place.workspace, site_id, kind, rows, asked), "search": search}
 
 
