@@ -24,6 +24,7 @@
   A webhook's delivery that is already queued isn't sent either once its maker can't see alerts. Deleting the place doesn't stop one that is queued: turn the webhook off for that.
 - **Sending has the alerts thread,** so it doesn't wait for a brief to be built. What is due at an hour is looked for every few minutes between other jobs, so it can come some minutes late.
 - **Webhooks are sent by a worker thread of their own** (`WORKER_WEBHOOK_THREADS`), so a slow receiver never holds up a brief. Several slow ones can still hold up other webhooks, and a great many summaries can hold up alerts.
+- **Testing a destination stops at a sign-in redirect.** The browser gives the request 20 seconds. If it takes longer, check the destination before retrying because the test may still arrive.
 - **Every message links to where it is turned off.**
 
 ## Consequences
