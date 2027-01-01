@@ -7,6 +7,7 @@ import contextlib
 import importlib
 import itertools
 from datetime import timedelta
+from uuid import UUID
 
 import httpx
 import pytest
@@ -14,12 +15,16 @@ from django.apps import apps
 from django.db import connection, transaction
 from django.test import Client
 
+from briefs.models import Job
 from changes.models import Move
 from changes.moves import Refused, holder, kept_apart, of_site, part
 from changes.moves import join as make_one
+from changes.moves import leads as leads_of
+from changes.moves import live as live_of
 from googledata import sitepages
 from googledata.models import SearchAddress
-from sites.models import Page, PageUrl, Site, SitePage
+from sites import finding, indexing
+from sites.models import Page, PageUrl, Site, SitePage, SiteScope
 
 from .helpers import send
 from .test_page_log import changes, ok
@@ -282,6 +287,69 @@ def test_whatever_is_joined_and_undone_each_move_is_true_and_can_be_undone(fixtu
     assert seen > 100
 
 
+@pytest.mark.no_lock_order_check
+@pytest.mark.parametrize("first", ["join", "redirect"])
+def test_every_page_is_itself_again_when_all_is_undone(fixture_site, monkeypatch, first):  # noqa: F811
+    """Joins, redirects turned around and passed on, and undos, three steps deep. Which pages the first
+    step is between makes no difference."""
+    client, made, _, _ = fixture_site
+    read(client, made)
+    site = Site.objects.get(id=made["id"])
+    workspace, was = site.workspace, pages_of()
+    monkeypatch.setattr(indexing.jobs, "leased", lambda job: transaction.atomic())
+    rules = finding.Rules(list(SiteScope.objects.filter(site=site)), [], [], {})
+    job = Job(workspace=workspace)
+    names = ["flights", "hotels", "cars"]
+    seen = 0
+
+    def redirect(old: str, new: str) -> bool:
+        """As a read that finds it. Only an address that is a page's own is read."""
+        page = Page.objects.get(id=pages_of()[old])
+        if page.address != AT + old:
+            return False
+        found = indexing.Outcome(page.id, page.address, final=AT + new, status=200, text="Words", title=new)
+        indexing.write_one(job, site.id, found, rules)
+        return True
+
+    def check(steps: tuple[str, ...]) -> None:
+        now, to = pages_of(), leads_of(workspace)
+        # What every page said before is with the page its address is on.
+        for name in names:
+            assert was[name] in now.values() or str(to[UUID(was[name])]) == now[name], steps
+        for turn in (1, -1):
+            with transaction.atomic():
+                for move in list(live_of(workspace).order_by("old_key"))[::turn]:
+                    part(workspace, Move.objects.get(id=move.id))
+                assert pages_of() == was, steps
+                assert {p.address.removeprefix(AT): str(p.id) for p in Page.objects.all()} == was, steps
+                assert listed(site.id) == set(names), steps
+                transaction.set_rollback(True)
+
+    def walk(steps: tuple[str, ...]) -> None:
+        nonlocal seen
+        seen += 1
+        check(steps)
+        if len(steps) == 3:
+            return
+        ways = [(how, *pair) for how in ("join", "redirect") for pair in itertools.permutations(names, 2)]
+        for how, old, new in ways if steps else [(first, "flights", "hotels")]:
+            with transaction.atomic():
+                with contextlib.suppress(Refused):
+                    if how == "join":
+                        make_one(workspace, site, AT + old, AT + new, day=None, author=None)
+                    if how == "join" or redirect(old, new):
+                        walk((*steps, f"{how} {old} > {new}"))
+                transaction.set_rollback(True)
+        for move in list(live_of(workspace)):
+            with transaction.atomic():
+                part(workspace, Move.objects.get(id=move.id))
+                walk((*steps, f"undo {move.old} > {move.new}"))
+                transaction.set_rollback(True)
+
+    walk(())
+    assert seen > 50
+
+
 def test_a_chain_taken_apart_stays_apart_however_it_was_made(fixture_site):  # noqa: F811
     client, made, _, replies = fixture_site
     site = made["id"]
@@ -356,6 +424,97 @@ def test_a_page_moves_on_after_its_redirect_was_turned_around(fixture_site, then
     undo(client, site, next(m for m in moves(client, site) if m["old"].endswith("hotels")))
     assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
     assert listed(site) == {"flights", "hotels", "cars"}
+
+
+def pages_of() -> dict[str, str]:
+    """The ID of the page each address is on."""
+    return {key.rsplit("/", 1)[-1]: str(id_) for key, id_ in PageUrl.objects.values_list("key", "page_id")}
+
+
+def test_each_page_gets_its_own_history_back_after_a_redirect_turned_around(fixture_site):  # noqa: F811
+    """Flights moved to hotels, back again, and then on to cars, undone in either order."""
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    was, flights = pages_of(), replies["/au/flights"]
+    for first, second in (("hotels", "flights"), ("flights", "hotels")):
+        join(client, site, ("/au/flights", "/au/hotels"))
+        redirects(replies, "hotels", "flights")
+        replies["/au/flights"] = flights
+        read(client, made)
+        join(client, site, ("/au/flights", "/au/cars"))
+        # While they are one, what each said is the page's.
+        workspace = Site.objects.get(id=site).workspace
+        joined = {str(old): str(new) for old, new in leads_of(workspace).items()}
+        assert joined == {was["flights"]: was["cars"], was["hotels"]: was["cars"]}
+        for name in (first, second):
+            undo(client, site, next(m for m in moves(client, site) if m["old"].endswith(name)))
+        assert pages_of() == was
+        assert {p.address.rsplit("/", 1)[-1]: str(p.id) for p in Page.objects.all()} == was
+        Move.objects.all().delete()
+
+
+def test_the_old_address_of_a_turned_around_redirect_moves_elsewhere(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    was, flights = pages_of(), replies["/au/flights"]
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    replies["/au/flights"] = flights
+    redirects(replies, "hotels", "flights")
+    read(client, made)
+    join(client, site, ("/au/hotels", "/au/cars"))
+    assert pages_of() == {**was, "hotels": was["cars"]}
+    undo(client, site, next(m for m in moves(client, site) if m["page"]["address"].endswith("cars")))
+    assert pages_of() == was
+
+
+def test_an_undoing_never_gives_an_address_to_a_page_it_was_not_on(fixture_site):  # noqa: F811
+    """Flights was only another address of hotels, moved to cars, and then cars redirected to it."""
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    was = pages_of()
+    plain = replies["/au/flights"]
+    replies["/au/flights"] = ok(CARS.replace("<head>", f'<head><link rel="canonical" href="{AT}hotels">', 1))
+    read(client, made)
+    join(client, site, ("/au/flights", "/au/cars"))
+    replies["/au/flights"] = plain
+    redirects(replies, "cars", "flights")
+    read(client, made)
+    assert leads() == {"flights": "flights", "cars": "flights", "hotels": "hotels"}
+    undo(client, site, next(m for m in moves(client, site) if m["old"].endswith("cars")))
+    assert leads() == {"flights": "flights", "cars": "cars", "hotels": "hotels"}
+    assert pages_of()["cars"] == was["cars"] and pages_of()["hotels"] == was["hotels"]
+
+
+def test_undoing_a_move_loses_no_links(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    read(client, made)
+    join(client, made["id"], ("/au/flights", "/au/hotels"))
+    SitePage.objects.update(linked_on="2026-11-01")
+    undo(client, made["id"], moves(client, made["id"])[0])
+    # Not known, so the next check can't say its links went.
+    linked = SitePage.objects.filter(linked_on__isnull=False).values_list("page__address", flat=True)
+    assert set(linked) == {f"{AT}cars"}
+
+
+def test_a_redirect_turned_around_puts_the_page_back_on_each_sites_list(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    narrow = make_site(client, name="Narrow", home=f"{AT}flights")
+    SitePage.objects.create(
+        workspace_id=by_path("/au/flights").workspace_id, site_id=narrow["id"], page=by_path("/au/flights")
+    )
+    join(client, site, ("/au/flights", "/au/hotels"))
+    assert listed(narrow["id"]) == set()
+    redirects(replies, "hotels", "flights")
+    read(client, made)
+    assert listed(narrow["id"]) == {"flights"}
+    undo(client, site, next(m for m in moves(client, site) if m["old"].endswith("hotels")))
+    assert listed(narrow["id"]) == {"flights"} and listed(site) == {"flights", "hotels", "cars"}
 
 
 def test_another_site_keeps_the_old_pages_history(fixture_site):  # noqa: F811
