@@ -47,6 +47,7 @@ from analytics.models import (
     SiteAnalytics,
     TotalDay,
 )
+from bing import models as bing
 from briefs.models import (
     Brief,
     BriefTag,
@@ -229,10 +230,14 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
     PublishedMedia: "published-images.json",
+    bing.BingSite: "bing-sites.json",
+    bing.BingLink: "bing-site-links.json",
+    **{model: f"bing-{model._meta.model_name}.json" for model in bing.FIGURES},
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
     KeptFilter: "Long filters that links to this server name. The saved ones are in saved-filters.json.",
+    bing.BingKey: "A Bing Webmaster Tools API key is a credential. Add it again where you take the data.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
@@ -264,6 +269,7 @@ SECRET_FIELDS = {
     "secret_sealed",
     "password",
     "password_sealed",
+    "key_sealed",
 }
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
@@ -795,6 +801,24 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.iterator(chunk_size=2000):
                 # Which grant Google said it to is no use anywhere else.
                 listed.add(_row(row, ("grant", "blind")), _named(model, *fixed))
+            listed.close()
+
+        # What Bing Webmaster Tools said (decision 0180): rows name their page and query by
+        # number, as stored. Only rows tied to this workspace's own.
+        for model, ties, fixed in (
+            (bing.BingSite, (), ("run", "status")),
+            (bing.BingLink, ("site", "bing_site"), ()),
+            *(
+                (model, ("bing_site",), ("digest", "method"))
+                for model in bing.FIGURES
+                if model is not bing.InboundLink
+            ),
+            (bing.InboundLink, ("page",), ("digest",)),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            own = {f"{tie}__workspace": workspace for tie in ties}
+            for row in model.objects.in_workspace(workspace).filter(**own).order_by("id").iterator(2000):
+                listed.add(_row(row), _named(model, *fixed))
             listed.close()
 
         # Where briefs were sent and what was sent (decision 0068), without any password.

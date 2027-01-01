@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -375,10 +375,7 @@ class Point:
 def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: bool = False) -> list[Point]:
     """The figures over time, each beside the one it is compared with: by day, or by week when there
     are too many days to draw and `daily` isn't asked for."""
-    (first, last), before = periods[0], periods[1] if len(periods) > 1 else None
     by_day = {row["day"]: row for row in query.summed(rows, [(date.min, date.max)], "day")}
-    count = (last - first).days + 1
-    step = 1 if daily or count <= POINTS_MAX else 7
 
     def of(start: date, end: date) -> tuple[dict | None, int]:
         days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
@@ -393,6 +390,16 @@ def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: boo
         said = query.answers(sums, [(start, end)])
         return {k: said[k] for k in query.METRICS}, len(have)
 
+    return over_time(periods, of, daily=daily)
+
+
+def over_time(
+    periods: list[Period], of: Callable[[date, date], tuple[dict | None, int]], *, daily: bool = False
+) -> list[Point]:
+    """`points` for any figures: `of` gives those of a run of days, and how many of them are held."""
+    (first, last), before = periods[0], periods[1] if len(periods) > 1 else None
+    count = (last - first).days + 1
+    step = 1 if daily or count <= POINTS_MAX else 7
     found: list[Point] = []
     end = last
     while end >= first:

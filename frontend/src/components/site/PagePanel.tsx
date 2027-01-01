@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { DayRange, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch, Linkers as PageLinkers } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { BingOnPage } from './BingOnPage'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
 import { Keyword } from './Keyword'
@@ -93,6 +94,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
           )}
           <PageLinks site={site} page={row.id} />
           <Linkers key={row.id} load={() => api.get<PageLinkers>(`/sites/${site.id}/pages/${row.id}/linkers`)} home={site.home} />
+          {search && <BingOnPage site={site.id} page={row.id} period={search.period} />}
         </div>
       </aside>
     </>

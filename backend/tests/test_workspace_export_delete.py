@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -49,6 +49,7 @@ from analytics.models import (
     SiteAnalytics,
     TotalDay,
 )
+from bing import models as bing
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -160,6 +161,40 @@ def _person(workspace: Workspace, email: str, role: str = "member") -> User:
 
 # Shorter than a generated token: an install's key is still a secret.
 SEARCH_KEY = "fc-key-sentinel"
+
+
+def _fill_bing(workspace: Workspace, site: Site, tag: str, when: datetime) -> list[str]:
+    """A row of everything Bing gives (decision 0180), and the key's secrets."""
+    key = bing.BingKey(workspace=workspace, name=f"{tag} bing", added=when)
+    key.key_sealed = f"{tag}-bing-key-sealed"
+    key.save()
+    held = bing.BingSite.objects.create(workspace=workspace, key=key, url=f"https://{tag}.example/bing/")
+    bing.BingLink.objects.create(workspace=workspace, site=site, bing_site=held)
+    of = {"workspace": workspace, "bing_site": held}
+    figure = {**of, "day": when.date(), "clicks": 1, "impressions": 2}
+    at = {"digest": f"{tag}-d", "address": f"https://{tag}.example/bing/a", "key": f"{tag}.example/bing/a"}
+    query = bing.BingQuery.objects.create(**of, digest=f"{tag}-q", query=f"{tag} bing search")
+    page = bing.BingPage.objects.create(**of, **at, host=f"{tag}.example", path="/bing/a")
+    linked = bing.LinkedPage.objects.create(
+        **of, **at, host=f"{tag}.example", path="/bing/a", count=1, listed=when
+    )
+    bing.Answer.objects.create(**of, method="GetFeeds", asked=when)
+    bing.Skipped.objects.create(**of, method="GetUrlLinks", digest=f"{tag}-s", what=tag, asked=when)
+    bing.TotalDay.objects.create(**figure)
+    bing.QueryStat.objects.create(**figure, query=query)
+    bing.PageStat.objects.create(**figure, page=page)
+    bing.PageQueryStat.objects.create(**figure, page=page, query=query)
+    bing.QueryTrafficDay.objects.create(**figure, query=query)
+    bing.CrawlDay.objects.create(**of, day=when.date())
+    seen = {"first_seen": when, "last_seen": when}
+    bing.CrawlIssue.objects.create(**of, **at, **seen, host=f"{tag}.example", path="/bing/a", http_code=404)
+    bing.InboundLink.objects.create(
+        **of, **seen, page=linked, digest=f"{tag}-l", source=f"https://{tag}.org/"
+    )
+    bing.Sitemap.objects.create(
+        **of, digest=f"{tag}-m", url=f"https://{tag}.example/bing/sitemap.xml", listed=when
+    )
+    return [key.key_sealed]
 
 
 def _fill(workspace: Workspace, author: User, tag: str) -> dict:
@@ -563,6 +598,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         **of_visited, day=when.date(), place=place, views=9, people=5, seconds=90, scrolled=2, key_events=1
     )
     KeyEventDay.objects.create(**of_visited, day=when.date(), place=place, event="sign_up", key_events=1)
+    bing_key = _fill_bing(workspace, site, tag, when)
     return {
         "brief": brief,
         "upload": upload,
@@ -580,6 +616,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             *google,
             app_password,
             connection_row.password_sealed,
+            *bing_key,
         ],
     }
 

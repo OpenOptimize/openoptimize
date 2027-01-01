@@ -132,6 +132,7 @@ const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Acti
   { path: 'reports', label: 'Reports', icon: ChartColumn, needs: 'manage' },
   { path: 'changes', label: 'Changes', icon: History },
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
+  { path: 'bing', label: 'Bing', icon: ChartColumn, needs: 'manage' },
   { path: 'indexing', label: 'Indexing', icon: FileSearch, needs: 'manage' },
   { path: 'web-vitals', label: 'Core Web Vitals', icon: Gauge, needs: 'manage' },
 ]

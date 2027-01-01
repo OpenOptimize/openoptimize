@@ -73,6 +73,18 @@ A brief keeps the builder version it was built with until you rebuild it.
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You choose what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
+- A Bing screen for each site: clicks, impressions and CTR over time beside an earlier period,
+  and the queries and pages Bing listed, with what is rising and falling.
+- Bing's crawling of a site over time, the addresses it had trouble with, and the pages other
+  sites link to, on the Bing screen.
+- Bing beside Google: a page's panel shows both, and a short report lists the queries one of
+  them has on its first page and the other doesn't.
+- The public API and MCP server read a site's Bing figures, and the guide says how to get a
+  key.
+- Alerts for Bing: clicks fell, and figures stopped coming in.
+- **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
+  impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
+  against a real Bing account (decision 0180).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).

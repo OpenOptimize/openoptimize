@@ -274,6 +274,10 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
+export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
+export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
+export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
+
 export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
 
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
@@ -685,6 +689,11 @@ export class OpenOptimizeApi {
 
   hiddenSearches(siteId: string, asked: SearchPeriod & { of?: string }): Promise<HiddenSearches> {
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/hidden-searches${asQuery(asked)}`)
+  }
+
+  bingData(siteId: string, question: BingQuestion): Promise<BingAnswer> {
+    const asked = new URLSearchParams(Object.entries(question).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])))
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/bing?${asked}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

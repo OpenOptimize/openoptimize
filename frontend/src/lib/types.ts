@@ -955,6 +955,101 @@ export type VitalsStanding = {
 export type VitalsRow = VitalsFigures & { id: string; address: string; title: string; clicks: number | null }
 export type VitalsList = { rows: VitalsRow[]; total: number; page: number; page_size: number }
 export type VitalsPage = { id: string; address: string; title: string; clicks: number | null } & Record<VitalsForm, Vitals>
+
+/** A Bing Webmaster Tools API key (decision 0180). The key itself is never sent back. */
+export interface BingKey {
+  id: string
+  name: string
+  added: string
+  added_by: string
+  problem: '' | 'refused'
+}
+export interface BingFound {
+  url: string
+  key_id: string | null
+  verified: boolean
+  sites: { id: string; name: string }[]
+  matches: boolean
+  kept: boolean
+}
+export interface BingFoundList {
+  sites: BingFound[]
+  problems: Record<string, 'refused' | 'unreachable'>
+}
+export interface BingDays {
+  days: number
+  first: string
+  last: string
+  missing: number
+}
+export interface BingSite {
+  id: string
+  url: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
+  error: string
+  total: number
+  done: number
+  waiting_until: string | null
+  imported_at: string | null
+  asked: boolean
+  automatic: boolean
+  next_due: string | null
+  shared: number
+  covers_more: boolean
+  totals: BingDays | null
+  searches: { dates: number; first: string; last: string; grain: '' | 'day' | 'week' } | null
+  crawl_days: number
+  linked_pages: number
+  lists: { method: string; rows: number; error: string; asked: string }[]
+  skipped: number
+}
+export interface SiteBing {
+  keys: boolean
+  kept: boolean
+  bing: BingSite | null
+}
+export interface BingKept {
+  id: string
+  url: string
+  totals: BingDays | null
+  imported_at: string | null
+}
+export interface BingWarning {
+  site_id: string
+  url: string
+  message: string
+  imported_at: string | null
+}
+
+/** The Bing screen (decision 0181). */
+export type BingPerformance = {
+  search: SiteSearch
+  url: string
+  covers_more: boolean
+  lists_grain: string
+  chart: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; uneven: boolean; grain: string } | null
+}
+export type BingListed = { name: string; now: Numbers; before: Numbers | null; page_id: string | null; page_address?: string | null }
+export type BingTable = { by: 'queries' | 'pages'; rows: BingListed[]; total: number; page: number; page_size: number; compared: boolean }
+export type BingDetail = { name: string; page_id: string | null; page_address?: string | null; now: Numbers | null; points: ChartPoint[]; rows: { name: string; now: Numbers; page_id: string | null; page_address?: string | null }[] }
+
+/** Crawling and links as Bing gave them (decision 0182). Null is what Bing left out. */
+export type BingCrawlDay = { day: string; in_index: number | null; in_links: number | null; crawled: number | null; errors: number | null }
+export type BingCrawl = { note: string; given: Record<string, number>;
+  days: BingCrawlDay[]
+  totals: Record<'crawled' | 'errors' | 'code_2xx' | 'code_301' | 'code_302' | 'code_4xx' | 'code_5xx' | 'other_codes' | 'blocked_by_robots' | 'dns_failures' | 'timeouts', number | null>
+  latest: BingCrawlDay | null
+  sitemaps: { url: string; parent: string; status: string; url_count: number | null; last_crawled: string | null }[]
+}
+export type BingIssue = { address: string; http_code: number | null; issues: string[]; in_links: number | null; first_seen: string; page_id: string | null; page_address?: string | null }
+export type BingIssues = { note: string; rows: BingIssue[]; total: number; page: number; page_size: number }
+export type BingLinks = { note: string; rows: { address: string; count: number; page_id: string | null; page_address?: string | null }[]; total: number; page: number; page_size: number }
+export type BingSources = { rows: { source: string; anchor: string; first_seen: string; last_seen: string }[]; total: number }
+
+/** Bing beside Google (decision 0183). */
+export type BingOnPage = { bing: { start: string; end: string; now: Numbers | null; searches: { query: string; now: Numbers }[] } | null }
+export type BingBesideRow = { query: string; bing: Numbers; google: Numbers }
+export type BingBeside = { start: string; end: string; google: boolean; note: string; notes: string[]; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'
 export type NamedPage = { id: string | null; title: string; address: string }

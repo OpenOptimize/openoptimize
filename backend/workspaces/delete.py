@@ -29,6 +29,8 @@ from analytics.models import (
     AnalyticsSource,
     SiteAnalytics,
 )
+from bing.models import FIGURES as BING_FIGURES
+from bing.models import BingKey, BingLink, BingSite
 from briefs.models import (
     Brief,
     BriefTag,
@@ -130,6 +132,9 @@ LOCK_ORDER = (
     Property,
     SiteAnalytics,
     AnalyticsProperty,
+    BingLink,
+    BingSite,
+    BingKey,
     Schedule,
     Brief,
     ShareLink,
@@ -201,6 +206,10 @@ ORDER = (
     AnalyticsSource,
     SiteAnalytics,
     AnalyticsProperty,
+    *BING_FIGURES,
+    BingLink,
+    BingSite,
+    BingKey,
     NotePage,
     Note,
     Alert,

@@ -35,6 +35,7 @@ from accounts.models import (
     new_link_token,
 )
 from analytics.models import AnalyticsProperty
+from bing.models import BingKey, BingLink, BingSite
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
@@ -237,6 +238,11 @@ def _ids(place) -> dict:
         featured_mode="first",
         social_mode="featured",
     )
+    bing_key = BingKey.objects.create(workspace=a, key_sealed="unreadable", added=now)
+    bing_site = BingSite.objects.create(
+        workspace=a, key=bing_key, url="https://a.example/", first_asked_at=now
+    )
+    BingLink.objects.create(workspace=a, site=site, bing_site=bing_site)
     filters = [{"on": "address", "operator": "contains", "value": "b"}]
     saved = SavedFilter.objects.create(
         workspace=a,
@@ -253,6 +259,8 @@ def _ids(place) -> dict:
         ).id,
         "filter_id": saved.id,
         "kept_id": KeptFilter.objects.create(workspace=a, site=site, digest="0", conditions=filters).id,
+        "key_id": bing_key.id,
+        "bing_site_id": bing_site.id,
         "version_id": version.id,
         "attempt_id": attempt.id,
         "note_id": note.id,
@@ -311,6 +319,9 @@ def _unchanged(place, ids) -> None:
     assert [(g.id, g.name) for g in SiteGroup.objects.all()] == [(ids["group_id"], "Theirs")]
     saved = SavedFilter.objects.get()
     assert (saved.id, saved.conditions[0]["value"]) == (ids["filter_id"], "b")
+    assert BingKey.objects.filter(id=ids["key_id"], problem="").exists()
+    assert BingLink.objects.filter(bing_site_id=ids["bing_site_id"]).exists()
+    assert not Job.objects.filter(kind="import_bing").exists()
     assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
@@ -392,6 +403,8 @@ OWNER_REFUSED = {
     # Sending a link by email needs the link itself, which only the request that made it saw.
     ("POST", "/api/invites/{invite_id}/email"),
     ("POST", "/api/people/{user_id}/reset-link/email"),
+    # Adding a key asks Bing about it, and no test reaches Bing.
+    ("POST", "/api/bing/keys"),
     # A download needs an archive the worker has built.
     ("GET", "/api/workspace/exports/{export_id}/download"),
 }
@@ -431,6 +444,12 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
     ("POST", "/api/sites/{site_id}/analytics/automatic"): 409,  # the site has none of these either
     ("POST", "/api/analytics/kept/{kept_id}/delete"): 409,  # nothing is kept here either
+    ("POST", "/api/bing/kept/{bing_site_id}/delete"): 409,  # a site uses it
+    ("GET", "/api/sites/{site_id}/bing/performance/table"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance.csv"): 404,
+    ("GET", "/api/sites/{site_id}/bing/links/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/beside"): 404,
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet

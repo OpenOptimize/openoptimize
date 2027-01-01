@@ -10,12 +10,13 @@ import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
 import { AnalyticsWarnings, SiteAnalytics } from '@/components/SiteAnalytics'
+import { BingWarnings, KeptBingHistory, SiteBing } from '@/components/SiteBing'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { readPages as askToRead } from '@/components/site/Titles'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { AnalyticsWarning, GoogleProduct, GoogleStatus, KeptAnalytics, SiteAnalytics as AnalyticsState, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import type { BingKept, BingKey, BingWarning, AnalyticsWarning, GoogleProduct, GoogleStatus, KeptAnalytics, SiteAnalytics as AnalyticsState, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
@@ -364,12 +365,14 @@ function found(site: Site): string {
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, analytics, warnings, amiss }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, analytics, warnings, amiss, bing, bingWarnings }: {
   site: Site
   manage: boolean
   searchConsole: boolean
   analytics: boolean
   amiss: AnalyticsWarning[]
+  bing: boolean
+  bingWarnings: BingWarning[]
   warnings: SearchWarning[]
   countryName: (code: string) => string
   onEdit: () => void
@@ -414,6 +417,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
         <TurnedAway site={site} />
         <SearchWarnings warnings={warnings} />
         <AnalyticsWarnings warnings={amiss} />
+        <BingWarnings warnings={bingWarnings} />
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -465,6 +469,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
           </button>
           {searchConsole && <SiteSearchConsole site={site} onChanged={onChanged} />}
           {analytics && <SiteAnalytics site={site} onChanged={onChanged} />}
+          {bing && <SiteBing site={site} onChanged={onChanged} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -501,6 +506,14 @@ export function Sites() {
   const { reload: lookAtAmiss } = amiss
   const kept = history.data ?? []
   const keptVisits = visits.data ?? []
+  // Bing is offered once there is a key, and stays for what a site already has.
+  const bingKeys = useLoad(() => (manage ? api.get<BingKey[]>('/bing/keys') : Promise.resolve([])), [manage])
+  const bingLinked = useLoad(() => (manage ? api.get<string[]>('/bing/linked') : Promise.resolve([])), [manage])
+  const bingTrouble = useLoad(() => (manage ? api.get<BingWarning[]>('/bing/warnings') : Promise.resolve([])), [manage], 60_000)
+  const bingKept = useLoad(() => (manage ? api.get<BingKept[]>('/bing/kept') : Promise.resolve([])), [manage])
+  const { reload: lookLinked } = bingLinked
+  const { reload: lookBingTrouble } = bingTrouble
+  const { reload: lookBingKept } = bingKept
   // Looked at again until what is on its way out is gone.
   if ([...kept, ...keptVisits].some((k) => k.deleting) !== removing) setRemoving(!removing)
   const { meta } = useSession()
@@ -530,7 +543,7 @@ export function Sites() {
     return () => window.clearInterval(timer)
   }, [working, reload])
 
-  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich(); void lookAtVisits(); void lookAtAmiss(); void lookWhichCounted() }, [reload, lookAgain, lookAtHistory, lookWhich, lookAtVisits, lookAtAmiss, lookWhichCounted])
+  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich(); void lookLinked(); void lookBingTrouble(); void lookBingKept(); void lookAtVisits(); void lookAtAmiss(); void lookWhichCounted() }, [reload, lookAgain, lookAtHistory, lookWhich, lookLinked, lookBingTrouble, lookBingKept, lookAtVisits, lookAtAmiss, lookWhichCounted])
 
   const findPages = async (site: Site) => {
     setFindError('')
@@ -577,13 +590,14 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} analytics={configured || keptVisits.length > 0 || (counted.data ?? []).includes(site.id)} amiss={(amiss.data ?? []).filter((w) => w.site_id === site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} analytics={configured || keptVisits.length > 0 || (counted.data ?? []).includes(site.id)} amiss={(amiss.data ?? []).filter((w) => w.site_id === site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} bing={(bingKeys.data ?? []).length > 0 || (bingLinked.data ?? []).includes(site.id) || (bingKept.data ?? []).length > 0} bingWarnings={(bingTrouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )
       )}
       <KeptHistory product="search_console" rows={kept} onErase={(id) => setErasing([{ product: 'search_console', id }])} />
       <KeptHistory product="analytics" rows={keptVisits} onErase={(id) => setErasing([{ product: 'analytics', id }])} />
+      <KeptBingHistory rows={bingKept.data ?? []} onChanged={reloadRow} />
       {(editing === 'new' || (adding !== null && manage)) && (
         <AddSite start={adding ?? ''} markets={markets} onClose={closeForm} onAdded={() => { closeForm(); reloadRow() }} />
       )}

@@ -233,6 +233,10 @@ BODIES = {
         "last": "2026-01-01",
         "parts": 1,
     },
+    ("POST", "/api/bing/keys"): {"name": "", "key": "a-made-up-bing-key"},
+    ("PUT", "/api/sites/{site_id}/bing"): {"url": ""},
+    ("POST", "/api/sites/{site_id}/bing/automatic"): {"on": True},
+    ("POST", "/api/bing/kept/{bing_site_id}/delete"): {"name": "https://a.example/"},
     ("POST", "/api/search-console/about"): {"site_url": "sc-domain:a.example"},
     ("POST", "/api/new-sites"): {"sites": [{"name": "A site", "home": "a.example", "country": "AU"}]},
     ("POST", "/api/sites"): {
@@ -793,6 +797,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/groups/figures"),
         ("GET", "/api/v1/sites/{site_id}/branded"),
         ("GET", "/api/v1/sites/{site_id}/hidden-searches"),
+        ("GET", "/api/v1/sites/{site_id}/bing"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

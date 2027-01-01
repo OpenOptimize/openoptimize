@@ -90,6 +90,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | See how each group did | `GET /api/v1/sites/{id}/groups/figures`, as [below](#groups-branded-and-hidden-searches) |
 | Compare branded searches with the rest | `GET /api/v1/sites/{id}/branded` |
 | See how much search Google hides | `GET /api/v1/sites/{id}/hidden-searches` |
+| Read its [Bing](bing.md) figures | `GET /api/v1/sites/{id}/bing` with `what` as `totals`, `queries`, `pages`, `crawl`, `issues` or `links`, and `limit` and `offset`. `start` and `end` apply to totals, queries, pages and crawl |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on

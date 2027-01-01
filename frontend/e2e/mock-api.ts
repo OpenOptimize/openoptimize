@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
@@ -502,6 +502,21 @@ export class MockApi {
   attempts: SendAttempt[] = []
   terms: Record<'categories' | 'tags', SiteTerm[]> = { categories: [{ id: 3, name: 'Gutters' }, { id: 1, name: 'Uncategorised' }], tags: [{ id: 7, name: 'Leaves' }] }
   publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
+  /** Bing keys, the Bing site of each site, and what is kept or wrong (decision 0180). */
+  bingKeys: BingKey[] = []
+  bingFound: BingFound[] = []
+  bingScreen: BingPerformance | null = null
+  bingTable: BingTable | null = null
+  bingOne: BingDetail | null = null
+  bingCrawl: BingCrawl | null = null
+  bingIssues: BingIssues | null = null
+  bingLinks: BingLinks | null = null
+  bingSources: BingSources | null = null
+  bingOnPage: BingOnPage = { bing: null }
+  bingBeside: BingBeside | null = null
+  bingSites: Record<string, BingSite> = {}
+  bingKept: BingKept[] = []
+  bingWarnings: BingWarning[] = []
   /** Whether the WordPress found has an approval screen to send people to. */
   approves = true
   /** Whether it has one that this install's own address can't use. */
@@ -851,6 +866,23 @@ export class MockApi {
     }
     if (method === 'GET' && /^\/google\/accounts\/[^/]+\/after$/.test(path)) return json(this.googleAfter)
     if (method === 'GET' && path === '/search-console/properties') return json(this.workspaceProperties)
+    if (method === 'GET' && path === '/bing/keys') return json(this.bingKeys)
+    if (method === 'GET' && this.bingScreen && path.endsWith('/bing/performance')) return json(this.bingScreen)
+    if (method === 'GET' && this.bingTable && path.endsWith('/bing/performance/table')) return json(this.bingTable)
+    if (method === 'GET' && this.bingOne && path.endsWith('/bing/performance/one')) return json(this.bingOne)
+    if (method === 'GET' && this.bingCrawl && path.endsWith('/bing/crawl')) return json(this.bingCrawl)
+    if (method === 'GET' && this.bingIssues && path.endsWith('/bing/crawl/issues')) return json(this.bingIssues)
+    if (method === 'GET' && this.bingLinks && path.endsWith('/bing/links')) return json(this.bingLinks)
+    if (method === 'GET' && this.bingSources && path.endsWith('/bing/links/one')) return json(this.bingSources)
+    if (method === 'GET' && /\/bing\/pages\/[^/]+$/.test(path)) return json(this.bingOnPage)
+    if (method === 'GET' && this.bingBeside && path.endsWith('/bing/beside')) return json(this.bingBeside)
+    if (method === 'GET' && path === '/bing/sites') return json({ sites: this.bingFound, problems: {} })
+    if (method === 'GET' && path === '/bing/linked') return json(Object.keys(this.bingSites))
+    if (method === 'GET' && path === '/bing/kept') return json(this.bingKept)
+    if (method === 'GET' && path === '/bing/warnings') return json(this.bingWarnings)
+    const bingSite = /^\/sites\/([^/]+)\/bing$/.exec(path)?.[1]
+    if (method === 'GET' && bingSite) return json({ keys: this.bingKeys.length > 0, kept: this.bingKept.length > 0, bing: this.bingSites[bingSite] ?? null })
+    if (method === 'GET' && /^\/sites\/[^/]+\/bing\/available$/.test(path)) return json({ sites: this.bingFound, problems: {} })
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
     if (method === 'GET' && path === '/search-console/sites') return json(Object.keys(this.searchConsole).filter((id) => this.searchConsole[id].length > 0))
