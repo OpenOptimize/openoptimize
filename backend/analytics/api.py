@@ -149,11 +149,23 @@ class AvailableProperty(Schema):
     history: HistoryOut | None
 
 
+class ApiNeeded(Schema):
+    """One of Google's APIs that the install's Google project has to have on."""
+
+    name: str
+    about: str
+    # None when Google didn't say.
+    on: bool | None
+    link: str
+
+
 class AccountProblem(Schema):
     """An account that couldn't be asked, and why."""
 
     email: str
     problem: str
+    # For "api-off": each API that is needed, and whether it is on.
+    apis: list[ApiNeeded] = []
 
 
 class AvailableOut(Schema):

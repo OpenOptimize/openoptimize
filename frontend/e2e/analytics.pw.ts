@@ -25,6 +25,26 @@ const property = (over: Partial<AnalyticsProperty> = {}): AnalyticsProperty => (
 
 test.beforeEach(({ api }) => { api.sites = [structuredClone(site)] })
 
+for (const width of [390, 1440]) {
+  test(`each Google API that is off is named, with where to turn it on, at ${width} px`, async ({ page, api }) => {
+    api.workspaceAnalytics = { properties: [], problems: [{ email: 'sam@example.com', problem: 'api-off', apis: [
+      { name: 'Google Analytics Admin API', about: 'Lists your properties', on: false, link: 'https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com?project=1' },
+      { name: 'Google Analytics Data API', about: 'Gives their figures', on: true, link: 'https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com?project=1' },
+    ] }] }
+    api.google.configured = true
+    api.google.accounts = [account()]
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/settings/integrations')
+    const list = page.getByRole('list', { name: 'Google APIs needed' })
+    await expect(list.getByRole('listitem')).toHaveText([/Google Analytics Admin API: off\. Lists your properties\..*Turn on/, /Google Analytics Data API: on\. Gives their figures\./])
+    await expect(list.getByRole('link')).toHaveCount(1)
+    await expectNoPageOverflow(page)
+    api.workspaceAnalytics = { properties: [], problems: [] }
+    await page.getByRole('button', { name: 'Check again' }).click()
+    await expect(list).toHaveCount(0)
+  })
+}
+
 test('Analytics accounts connect on their own, apart from Search Console', async ({ page, api }) => {
   api.google.configured = true
   api.google.accounts = [account({ id: 'g2', product: 'search_console', email: 'jo@client.example', revision: 'r2' })]

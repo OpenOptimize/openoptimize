@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Link2, Plus, Unlink } from 'lucide-react'
+import { ApisOff } from '@/components/ApisOff'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GUIDE } from '@/components/Shell'
@@ -37,7 +38,7 @@ const PRODUCTS: Record<GoogleProduct, { title: string; short: string; what: stri
     title: 'Google Analytics', short: 'Analytics', guide: ANALYTICS_GUIDE,
     what: 'What people do once they reach your sites: visits, engagement, key events and revenue.',
     reads: 'Google asks you to choose an account and let OpenOptimize read its Google Analytics data and see its email address. It can’t change anything.',
-    off: 'Google Analytics needs two APIs turned on for this install’s keys, and one is off, so properties can’t be listed. The guide says which.',
+    off: 'Google Analytics needs two APIs turned on in this install’s Google project, and one is off. The guide says which.',
     list: async () => {
       const { properties, problems } = await api.get<WorkspaceAnalytics>('/analytics/properties')
       return { problems, properties: properties.map((p) => ({ ...p, key: p.number, note: [p.in_account, p.number].filter(Boolean).join(' · '), create: null })) }
@@ -262,7 +263,7 @@ function Properties({ product, accounts, data, error, loading, reload }: { produ
     <div className="mt-4 grid gap-3">
       {problems.map((p) => (
         <Notice key={p} tone="over">
-          {p === 'api-off' ? PRODUCTS[product].off : PROBLEMS[p] ?? PROBLEMS.unreachable}
+          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PRODUCTS[product].off} loading={loading} again={() => void reload()} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
           {p === 'unreachable' && <> <button type="button" className={link} disabled={loading} onClick={() => void reload()}>Try again</button></>}
         </Notice>
       ))}

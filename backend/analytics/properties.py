@@ -12,6 +12,7 @@ import uuid
 from collections import defaultdict
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Max, Min, Q
 from django.utils import timezone
@@ -161,12 +162,43 @@ def _readable(
     """Every property the connected accounts can read, with the first account that said so."""
     rows = connections.accounts(google.ANALYTICS, workspace)
     lists, problems = lists_of(workspace, rows, reports.properties)
+    off = next((p["account"] for p in problems if p["problem"] == "api-off"), None)
+    if off:
+        apis = _apis(workspace, next(row for row in rows if row.id == off))
+        problems = [{**p, "apis": apis} if p["problem"] == "api-off" else p for p in problems]
     still_allowed(workspace, user_id)
     found: dict[str, tuple[reports.Listed, Connection]] = {}
     for row in rows:
         for one in lists.get(row.id, []):
             found.setdefault(one.number, (one, row))
     return found, problems
+
+
+def _apis(workspace: Workspace, row: Connection) -> list[dict]:
+    """The two APIs Analytics needs, once the one that lists properties is known to be off. They belong
+    to the install's own Google project, so one account answers for all."""
+    try:
+        figures = reports.figures_api_on(connections.access_token(row, workspace))
+    except google.GoogleError:
+        figures = None
+    # A client ID begins with the number of the project it is in.
+    project = settings.GOOGLE_CLIENT_ID.split("-")[0]
+    about = f"?project={project}" if project.isascii() and project.isdigit() else ""
+    library = "https://console.cloud.google.com/apis/library"
+    return [
+        {
+            "name": "Google Analytics Admin API",
+            "about": "Lists your properties",
+            "on": False,
+            "link": f"{library}/analyticsadmin.googleapis.com{about}",
+        },
+        {
+            "name": "Google Analytics Data API",
+            "about": "Gives their figures",
+            "on": figures,
+            "link": f"{library}/analyticsdata.googleapis.com{about}",
+        },
+    ]
 
 
 def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], list[dict]]:

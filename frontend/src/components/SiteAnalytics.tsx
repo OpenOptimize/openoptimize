@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ChartColumn, Download, ListChecks, Square } from 'lucide-react'
 import { ANALYTICS_GUIDE } from '@/components/GoogleConnection'
+import { ApisOff } from '@/components/ApisOff'
 import { Notice } from '@/components/Head'
 import { EraseHistory, KeepOrDelete, span } from '@/components/SearchHistory'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -157,7 +158,7 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
   onSaved: (erase: string[]) => void
   change: (ask: () => Promise<State>) => Promise<void>
 }) {
-  const { data, error, loading } = useLoad(() => api.get<AnalyticsAvailable>(`/sites/${siteId}/analytics/available`), [siteId])
+  const { data, error, loading, reload } = useLoad(() => api.get<AnalyticsAvailable>(`/sites/${siteId}/analytics/available`), [siteId])
   const [picked, setPicked] = useState(() => new Set(chosen.map((p) => p.number)))
   // As it stood when this opened, which is what the selections started from.
   const [seen] = useState(chosen)
@@ -198,7 +199,11 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
         Select every property that counts visits to this site. Only visits that begin on the site’s own pages are used, and a new property starts importing when you save.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
-      {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
+      {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => (
+        <Notice key={p} tone="over">
+          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PROBLEMS[p]} loading={loading} again={() => void reload()} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
+        </Notice>
+      ))}
       {loading && !data && <p className="py-3 text-muted-foreground">Asking Google…</p>}
       {data && rows.length === 0 && data.problems.length === 0 && (
         <p className="py-3 text-muted-foreground">No connected Google account can read any Google Analytics property. Connect one that can in Settings → Integrations.</p>
