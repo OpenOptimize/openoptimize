@@ -376,6 +376,9 @@ class _Run:
                 status=Status.DONE, run=None, error="", imported_at=timezone.now(), pauses=0, misses=0
             ):
                 raise _Stopped
+            # What was refused or given up on before this run and is no longer listed.
+            refused = Skipped.objects.in_workspace(self.workspace).filter(bing_site=self.site)
+            refused.filter(asked__lt=self.began).delete()
             # A first import answers for days the checks have had no figures of.
             _look(self.workspace, self.site.id, anew=self.site.imported_at is None)
             jobs.finish(self.job)

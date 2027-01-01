@@ -228,6 +228,18 @@ def test_a_key_that_stops_working_is_shown(owner, fake):
     assert TotalDay.objects.count() == 2
 
 
+def test_what_was_refused_is_forgotten_once_bing_no_longer_lists_it(owner, fake):
+    refuse = httpx.Response(400, json={"ErrorCode": 7})
+    fake.on_call = lambda method, params: refuse if method == "GetPageQueryStats" else None
+    site = connected(owner)
+    work()
+    assert state(owner, site)["skipped"] == 1
+    fake.answers["GetPageStats"] = []
+    assert send(owner, "post", f"/api/sites/{site}/bing/import", {}).status_code == 200
+    work()
+    assert state(owner, site)["skipped"] == 0
+
+
 def test_a_throttled_import_waits_and_carries_on(owner, fake):
     def throttle(method, params):
         if method == "GetPageStats":

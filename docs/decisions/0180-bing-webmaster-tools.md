@@ -2,8 +2,8 @@
 
 **Status:** accepted (2026-12-31). Follows Search Console
 ([0071](0071-search-console-figures.md), [0086](0086-keeping-search-history.md),
-[0095](0095-integrations.md)) where Bing allows. Nothing here has been run against a real
-Bing account.
+[0095](0095-integrations.md)) where Bing allows. First run against a real Bing
+account, one small site, on 1 January 2027.
 
 ## Context
 
@@ -67,6 +67,9 @@ Read from Bing's own documentation on 31 December 2026:
 
 One key reads every site of its owner and could change things at Bing; this app only reads.
 Each search, page and linked page costs one request a turn, so a large site's import is long.
-Nothing can be split by country or device, and there are no AI-answer figures. Position, the
-grain of the lists, how far back they go and how long they are stay unconfirmed until someone
-runs this against a real account.
+Nothing can be split by country or device, and there are no AI-answer figures.
+
+On the one real account so far, daily totals went back 16 months, searches and pages were by
+week over 14 months, and positions were whole numbers from 1 to 79, which read as places in
+the results. Average click position was always -1, which is no answer. How long the lists get
+on a large site is still not known.
