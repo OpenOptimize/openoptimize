@@ -1,8 +1,9 @@
 """Secrets at rest: share link tokens (a hash to find a link, and a sealed copy to show it again)
-webhook secrets, publishing passwords and Google tokens (all sealed only).
+webhook secrets, publishing passwords, Google tokens and Slack addresses (all sealed only).
 
 A copy of the database alone opens no shared brief, signs no webhook delivery, and signs in to
-no website or Google account. See docs/decisions/0042, 0044, 0068 and 0070. Each kind has its own
+no website or Google account, and posts nothing to Slack. See docs/decisions/0042, 0044, 0068, 0070
+and 0214. Each kind has its own
 key label, derived from the one link
 key. A label can't change: it would make everything sealed with it unreadable.
 """
@@ -25,8 +26,12 @@ _PURPOSE = b"openoptimize share link tokens"
 WEBHOOK_PURPOSE = b"openoptimize webhook secrets"
 # Google refresh tokens, likewise (decision 0070).
 GOOGLE_PURPOSE = b"openoptimize google tokens"
+# Bing Webmaster Tools API keys (decision 0180).
+BING_PURPOSE = b"openoptimize bing api keys"
 # The application passwords of connected websites (decision 0068), for the same reason.
 PUBLISH_PURPOSE = b"openoptimize publishing passwords"
+# The Slack addresses alerts go to (decision 0214): anyone who has one can post there.
+SLACK_PURPOSE = b"openoptimize slack addresses"
 
 
 def hash_token(token: str) -> str:

@@ -1,6 +1,6 @@
 # 0070: Connecting Google for an organization or a workspace
 
-**Status:** accepted (2026-12-23). Uses the sealing of [0042](0042-share-link-tokens-sealed-at-rest.md) and [0044](0044-webhook-secrets-sealed-at-rest.md), the roles of [0051](0051-access-per-workspace.md) and the lock order of [0040](0040-export-and-delete-a-workspace.md).
+**Status:** accepted (2026-12-23). How many accounts there can be, what Google is asked for and what a disconnect tells it were changed by [0140](0140-several-google-accounts.md). Uses the sealing of [0042](0042-share-link-tokens-sealed-at-rest.md) and [0044](0044-webhook-secrets-sealed-at-rest.md), the roles of [0051](0051-access-per-workspace.md) and the lock order of [0040](0040-export-and-delete-a-workspace.md).
 
 ## Context
 

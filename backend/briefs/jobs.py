@@ -51,9 +51,13 @@ SEND_KINDS = ("publish",)
 # Looking up the icons of websites. A thread of its own: a brief that has just opened shows them within
 # seconds, and a slow answer holds up nothing else.
 ICON_KINDS = ("site_icons",)
-# Looking for alerts once a site's data has come in (decision 0210). They only read figures, but a big
-# site has a lot of those: with a thread of their own neither a brief nor the next import waits.
-ALERT_KINDS = ("check_alerts",)
+# Looking for alerts once a site's data has come in (decision 0210), and telling people of them (0214, 0215).
+# They only read figures, but a big site has a lot of those: with a thread of their own neither a brief nor
+# the next import waits.
+ALERT_KINDS = ("check_alerts", "tell_alerts", "tell_digest")
+# Sending to webhooks. Someone else's server answers these, as slowly as it likes, and one workspace can
+# have many: with a thread of their own a brief build never waits for them.
+HOOK_KINDS = ("deliver_webhook",)
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (
@@ -64,6 +68,10 @@ LONG_KINDS = (
     "refresh_provisional_search_days",
     "remove_search_console",
     "join_search_console",
+    "import_analytics",
+    "check_analytics",
+    "remove_analytics",
+    "import_bing",
 )
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.

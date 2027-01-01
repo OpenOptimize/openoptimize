@@ -267,7 +267,7 @@ def test_a_page_in_two_properties_is_counted_once_and_loses_what_a_dropped_one_g
     join(site)
     assert by_path("/au/flights").profile["search"]["clicks"] == 3
     shown = client.get(f"/api/sites/{site['id']}/search-console").json()["properties"]
-    seen = [{"id": p["id"], "level": p["level"]} for p in shown]
+    seen = [p["id"] for p in shown]
     body = {"properties": [], "seen": seen}
     assert send(client, "put", f"/api/sites/{site['id']}/search-console", body).status_code == 200
     while jobs.run_next((properties.JOIN_JOB,)):

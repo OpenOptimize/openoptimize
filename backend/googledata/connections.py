@@ -1,8 +1,9 @@
-"""Making, using and ending a Google connection. See docs/decisions/0070.
+"""Making, using and ending a Google connection. See docs/decisions/0070 and 0140.
 
 Locks follow docs/decisions/0040: the workspace, the person's membership, then the
-connection. One advisory lock for the install makes changes take turns, since the same Google
-account may be behind any two connections. No request to Google is made inside a transaction.
+connection, and last the properties a merge moves, by id. One advisory lock for the install
+makes changes take turns, since the same Google account may be behind any two connections. No
+request to Google is made inside a transaction.
 """
 
 from __future__ import annotations
@@ -11,8 +12,9 @@ import contextlib
 import hashlib
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
+from typing import Literal
 
 from django.db import connection as database
 from django.db import transaction
@@ -25,12 +27,21 @@ from accounts.models import Workspace, hold_workspace
 from briefs import linktokens
 
 from . import google
-from .models import ORGANISATION, WORKSPACE, Connection, Ending, OrganisationConnection, WorkspaceConnection
+from .models import (
+    ORGANISATION,
+    WORKSPACE,
+    Connection,
+    Ending,
+    OrganisationConnection,
+    Property,
+    WorkspaceConnection,
+)
 
 log = logging.getLogger(__name__)
 
-LEVELS = (ORGANISATION, WORKSPACE)
+PRODUCTS = tuple(google.SCOPES)
 Problem = Connection.Problem
+Ended = Literal["ended", "shared", "untold"]
 
 
 # Longer than telling Google can take. A disconnect that never finished stops counting then.
@@ -57,22 +68,53 @@ class AlreadyGone(Exception):
     """There is no connection to end. Whether Google was told isn't known here."""
 
 
-def _rows(level: str, workspace: Workspace):
+def _level(level: str, workspace: Workspace):
     if level == ORGANISATION:
         return OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
     return WorkspaceConnection.objects.in_workspace(workspace)
 
 
-def find(level: str, workspace: Workspace) -> Connection | None:
-    """The connection this workspace can use at this level, if there is one."""
-    return _rows(level, workspace).select_related("connected_by").first()
+def _rows(product: str, level: str, workspace: Workspace):
+    return _level(level, workspace).filter(product=product)
 
 
-def reader(level: str, workspace: Workspace) -> Connection | None:
-    """What a property is read through: the connection it was chosen with or, once that is gone,
-    the other level's. So another account continues with the same history."""
-    other = ORGANISATION if level == WORKSPACE else WORKSPACE
-    return find(level, workspace) or find(other, workspace)
+def accounts(product: str, workspace: Workspace) -> list[Connection]:
+    """Every account the workspace can read the product with, in the order they are tried: its own
+    before the organization's, and the longest connected first."""
+    return [
+        row
+        for level in (WORKSPACE, ORGANISATION)
+        for row in _rows(product, level, workspace).select_related("connected_by").order_by("connected", "id")
+    ]
+
+
+def get(workspace: Workspace, account_id: uuid.UUID, level: str = "") -> Connection | None:
+    """The account by its id, if this workspace can use it. Quicker with its level."""
+    for at in [level] if level else [WORKSPACE, ORGANISATION]:
+        if row := _level(at, workspace).filter(id=account_id).first():
+            return row
+    return None
+
+
+def pick(
+    rows: list[Connection], level: str, account: uuid.UUID | None, tried: Collection[str] = ()
+) -> Connection | None:
+    """The one of these accounts to read a property with: the one it was last read with (`level`
+    and `account`) while that works, then the others in order. Never one already `tried`, and one
+    Google withdrew only when there is nothing better."""
+    left = [row for row in rows if str(row.id) not in tried]
+    # With no account remembered, those at its level go first. One that is gone says nothing.
+    return min(
+        left,
+        key=lambda r: (r.problem == Problem.RECONNECT, r.id != account, account is None and r.level != level),
+        default=None,
+    )
+
+
+def remember(workspace: Workspace, property_id: uuid.UUID, row: Connection) -> None:
+    """Go on reading the property with this account, which has just been able to."""
+    rows = Property.objects.in_workspace(workspace).filter(id=property_id)
+    rows.exclude(level=row.level, account=row.id).update(level=row.level, account=row.id)
 
 
 def _seal(row_id: uuid.UUID, token: str) -> str:
@@ -103,17 +145,22 @@ def _being_ended(given: datetime | None = None) -> bool:
 
 
 def save(
+    product: str,
     level: str,
     workspace: Workspace,
     user_id,
-    token: str,
-    replaces: str = "",
+    grant: google.Grant,
+    renews: tuple[uuid.UUID, str] | None = None,
     given: datetime | None = None,
     still_here: Callable[[], bool] = lambda: True,
-) -> None:
-    """Keep a new grant, in place of the one named by `replaces`. `given` is a
-    moment before Google gave it. `still_here` is asked last, once the locks are held: whether
-    the browser is still signed in to this workspace.
+    loses_nothing: bool = True,
+) -> bool:
+    """Keep a new grant. One for an account that is listed already takes the place of its old one.
+    `renews` names the connection it was asked for, by id and `revision`: False when the person
+    then picked another Google account, which is added and leaves that one be. `given` is a
+    moment before Google gave the grant. `still_here` is asked last, once the locks are held:
+    whether the browser is still signed in to this workspace. `loses_nothing` is False when the new
+    account may not read all that the one it renews does (`properties.loses_nothing`).
 
     The grant it replaces is not revoked: Google ends every grant the account has given this
     install at once, so revoking the old one would end the new one with it.
@@ -124,9 +171,18 @@ def save(
             raise Moved
         if _being_ended(given):
             raise Busy
-        row = _rows(level, workspace).select_for_update().first()
-        if (revision(row) if row else "") != replaces:
-            raise Replaced
+        rows = {row.id: row for row in _rows(product, level, workspace).select_for_update().order_by("id")}
+        old = None
+        if renews is not None:
+            old = rows.get(renews[0])
+            if old is None or revision(old) != renews[1]:
+                raise Replaced
+        row = next((r for r in rows.values() if r.subject == grant.subject), None)
+        # One from before accounts had names is taken to be the one just picked for it, unless that would
+        # leave a property nobody can read.
+        as_asked = old is None or old.subject == grant.subject or (not old.subject and loses_nothing)
+        if row is None and old is not None and as_asked:
+            row = old
         if row is None:
             row = (
                 OrganisationConnection(organisation_id=workspace.organisation_id)
@@ -134,12 +190,23 @@ def save(
                 else WorkspaceConnection(workspace=workspace)
             )
         now = timezone.now()
-        row.token_sealed = _seal(row.id, token)
+        row.product, row.subject, row.email = product, grant.subject, grant.email
+        row.token_sealed = _seal(row.id, grant.token)
         row.connected, row.checked, row.connected_by_id, row.problem = now, now, user_id, Problem.NONE
         row.save()
+        if old is not None and as_asked and old.id != row.id:
+            # It was an account that is listed by name too.
+            theirs = Property.objects.in_workspace(workspace)
+            if level == ORGANISATION:
+                # Any of its workspaces may be reading through it.
+                theirs = Property.objects.filter(workspace__organisation_id=workspace.organisation_id)
+            held = theirs.filter(account=old.id).select_for_update(of=("self",)).order_by("id")
+            Property.objects.filter(id__in=[p.id for p in held]).update(account=row.id)
+            _rows(product, level, workspace).filter(id=old.id).delete()
     # A grant ended at Google between its being given and being saved says so at once.
     with contextlib.suppress(google.GoogleError):
         access_token(row, workspace)
+    return as_asked
 
 
 def access_token(row: Connection, workspace: Workspace, user_id=None) -> str:
@@ -155,7 +222,7 @@ def access_token(row: Connection, workspace: Workspace, user_id=None) -> str:
     if not google.configured():
         raise google.KeysRefused
     try:
-        found = google.fresh_access(token)
+        found = google.fresh_access(row.product, token)
     except google.Withdrawn:
         _note(row, workspace, Problem.RECONNECT, user_id)
         raise
@@ -178,7 +245,7 @@ def _note(
                 return
         elif not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
             raise NotAllowed
-        rows = _rows(row.level, workspace).filter(id=row.id, token_sealed=row.token_sealed)
+        rows = _rows(row.product, row.level, workspace).filter(id=row.id, token_sealed=row.token_sealed)
         if asked is not None:
             rows = rows.filter(Q(checked=None) | Q(checked__lte=asked))
         rows.update(problem=problem, checked=timezone.now())
@@ -188,9 +255,8 @@ def check(workspace: Workspace, user_id) -> None:
     """Ask Google whether each connection this workspace can use still works."""
     if not google.configured():
         return
-    for level in LEVELS:
-        row = find(level, workspace)
-        if row is not None:
+    for product in PRODUCTS:
+        for row in accounts(product, workspace):
             # Noted on the row, or Google didn't answer and nothing new is known.
             with contextlib.suppress(google.GoogleError):
                 access_token(row, workspace, user_id)
@@ -205,17 +271,39 @@ def revision(row: Connection) -> str:
     return hashlib.sha256(row.token_sealed.encode()).hexdigest()[:32]
 
 
-def disconnect(level: str, workspace: Workspace, user_id, seen: str) -> bool:
-    """Forget the connection and end the grant at Google. False when Google could not be told,
-    so the person has to remove it in their Google account."""
+def elsewhere(row: Connection) -> bool:
+    """Whether anything else on the install may be reading with the same Google account: another
+    product, workspace or organization. One without a name could be any account."""
+    for model in (OrganisationConnection, WorkspaceConnection):
+        # The install's, whoever's they are: only whether there is one is ever said.
+        others = model._base_manager.exclude(id=row.id)
+        if row.subject:
+            others = others.filter(subject__in=("", row.subject))
+        if others.exists():
+            return True
+    return False
+
+
+def disconnect(workspace: Workspace, user_id, account_id: uuid.UUID, seen: str) -> Ended:
+    """Forget the connection and, when nothing else may be using that Google account, end the grant
+    at Google: that ends all of the account's at once. "shared" when it was left for that reason,
+    and "untold" when Google could not be told, so the person has to remove it there."""
     with transaction.atomic():
         _change(workspace, user_id)
-        row = _rows(level, workspace).select_for_update().first()
+        named = get(workspace, account_id)
+        row = (
+            _rows(named.product, named.level, workspace).select_for_update().filter(id=named.id).first()
+            if named
+            else None
+        )
         if row is None:
             raise Busy if _being_ended() else AlreadyGone
         if revision(row) != seen:
             raise Replaced
-        _rows(level, workspace).filter(id=row.id).delete()
+        shared = elsewhere(row)
+        _rows(row.product, row.level, workspace).filter(id=row.id).delete()
+        if shared:
+            return "shared"
         now = timezone.now()
         # Kept well past the time a trade can take, for one that began before it finished.
         Ending.objects.filter(started__lt=now - 5 * ENDING_FOR).delete()
@@ -229,4 +317,4 @@ def disconnect(level: str, workspace: Workspace, user_id, seen: str) -> bool:
     else:
         # Google may have the request and act on it late, so the wait starts from now.
         Ending.objects.filter(id=ending.id).update(started=timezone.now())
-    return ended
+    return "ended" if ended else "untold"

@@ -66,6 +66,10 @@ def switch(workspace: Workspace, kind: str, subject: UUID, on: bool) -> None:
         Schedule.objects.in_workspace(workspace).filter(id=row.id).update(on=on, due=due)
 
 
+def is_on(workspace_id: UUID, kind: str, subject: UUID) -> bool:
+    return Schedule.objects.in_workspace(workspace_id).filter(kind=kind, subject=subject, on=True).exists()
+
+
 def drop(workspace_id: UUID, kind: str, subject: UUID) -> None:
     Schedule.objects.in_workspace(workspace_id).filter(kind=kind, subject=subject).delete()
 

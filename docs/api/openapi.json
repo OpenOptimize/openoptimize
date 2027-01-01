@@ -378,6 +378,787 @@
         "title": "AiWeights",
         "type": "object"
       },
+      "AlertFull": {
+        "properties": {
+          "about": {
+            "description": "How the check decides.",
+            "title": "About",
+            "type": "string"
+          },
+          "began": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it began, if known to be before the day it was found.",
+            "title": "Began"
+          },
+          "behind": {
+            "description": "How many pages or searches are behind it.",
+            "title": "Behind",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "When its status last changed.",
+            "format": "date-time",
+            "title": "Changed",
+            "type": "string"
+          },
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "check_title": {
+            "title": "Check Title",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest day of data it was found in.",
+            "title": "Day"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "What is behind it. Up to 200 are kept.",
+            "items": {
+              "$ref": "#/components/schemas/BehindRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "over": {
+            "description": "The check no longer finds it.",
+            "title": "Over",
+            "type": "boolean"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its figure by day, where the check keeps one."
+          },
+          "severity": {
+            "enum": [
+              "look",
+              "watch",
+              "good"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of data it was first found in.",
+            "title": "Since"
+          },
+          "site": {
+            "format": "uuid",
+            "title": "Site",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed",
+              "snoozed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to see it in the app.",
+            "title": "Url",
+            "type": "string"
+          },
+          "what": {
+            "description": "What changed, in a sentence or two.",
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "site_name",
+          "check",
+          "check_title",
+          "severity",
+          "status",
+          "title",
+          "what",
+          "figures",
+          "began",
+          "since",
+          "day",
+          "created",
+          "changed",
+          "snoozed_until",
+          "over",
+          "behind",
+          "url",
+          "items",
+          "series",
+          "about",
+          "notes"
+        ],
+        "title": "AlertFull",
+        "type": "object"
+      },
+      "AlertRow": {
+        "properties": {
+          "began": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it began, if known to be before the day it was found.",
+            "title": "Began"
+          },
+          "behind": {
+            "description": "How many pages or searches are behind it.",
+            "title": "Behind",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "When its status last changed.",
+            "format": "date-time",
+            "title": "Changed",
+            "type": "string"
+          },
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "check_title": {
+            "title": "Check Title",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest day of data it was found in.",
+            "title": "Day"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "over": {
+            "description": "The check no longer finds it.",
+            "title": "Over",
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "look",
+              "watch",
+              "good"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of data it was first found in.",
+            "title": "Since"
+          },
+          "site": {
+            "format": "uuid",
+            "title": "Site",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed",
+              "snoozed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to see it in the app.",
+            "title": "Url",
+            "type": "string"
+          },
+          "what": {
+            "description": "What changed, in a sentence or two.",
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "site_name",
+          "check",
+          "check_title",
+          "severity",
+          "status",
+          "title",
+          "what",
+          "figures",
+          "began",
+          "since",
+          "day",
+          "created",
+          "changed",
+          "snoozed_until",
+          "over",
+          "behind",
+          "url"
+        ],
+        "title": "AlertRow",
+        "type": "object"
+      },
+      "AlertsIn": {
+        "properties": {
+          "check": {
+            "default": "",
+            "description": "One check's, by its `check` name.",
+            "maxLength": 60,
+            "pattern": "^[^\\x00]*$",
+            "title": "Check",
+            "type": "string"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "look",
+                  "watch",
+                  "good"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`look` (Needs a look), `watch` (Watch) or `good` (Good news).",
+            "title": "Severity"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One site's. Left out, every site's.",
+            "title": "Site"
+          },
+          "status": {
+            "default": "open",
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed",
+              "snoozed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "AlertsIn",
+        "type": "object"
+      },
+      "AlertsOut": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRow"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For one site, the newest day of data any check has looked at. Null means none has.",
+            "title": "Checked"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many of each status, whatever other filter than `site` is chosen.",
+            "title": "Counts",
+            "type": "object"
+          },
+          "notes": {
+            "description": "What this list can't tell you, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "counts",
+          "checked",
+          "alerts",
+          "notes"
+        ],
+        "title": "AlertsOut",
+        "type": "object"
+      },
+      "AllIn": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionIn"
+            },
+            "minItems": 1,
+            "title": "All",
+            "type": "array"
+          }
+        },
+        "required": [
+          "all"
+        ],
+        "title": "AllIn",
+        "type": "object"
+      },
+      "AnonymizedIn": {
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "country": {
+            "default": "",
+            "description": "Three letters, such as `aus`.",
+            "pattern": "^([A-Za-z]{3})?$",
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "default": "",
+            "enum": [
+              "",
+              "desktop",
+              "mobile",
+              "tablet"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest final day when left out.",
+            "title": "End"
+          },
+          "of": {
+            "default": "clicks",
+            "description": "What the pages are ordered by: the most anonymized.",
+            "enum": [
+              "clicks",
+              "impressions"
+            ],
+            "title": "Of",
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                "enum": [
+                  "web",
+                  "web-ai",
+                  "multimodal",
+                  "multimodal-ai",
+                  "image",
+                  "video",
+                  "news",
+                  "discover",
+                  "discover-ai",
+                  "google-news"
+                ],
+                "title": "Source",
+                "type": "string"
+              }
+            ],
+            "default": "web",
+            "description": "Which kind of search."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "AnonymizedIn",
+        "type": "object"
+      },
+      "AnonymizedOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted": {
+            "description": "How the totals are counted.",
+            "enum": [
+              "property",
+              "page"
+            ],
+            "title": "Counted",
+            "type": "string"
+          },
+          "days_measured": {
+            "description": "How many of the days asked for the totals are from.",
+            "title": "Days Measured",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pages": {
+            "description": "The 200 with the most anonymized.",
+            "items": {
+              "$ref": "#/components/schemas/AnonymizedPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "pages_total": {
+            "description": "How many pages have any anonymized.",
+            "title": "Pages Total",
+            "type": "integer"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnonymizedSum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnonymizedSum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it can't be measured. `why` says why."
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "start",
+          "end",
+          "compared_with",
+          "notes",
+          "counted",
+          "total",
+          "previous",
+          "days_measured",
+          "pages",
+          "pages_total",
+          "why"
+        ],
+        "title": "AnonymizedOut",
+        "type": "object"
+      },
+      "AnonymizedPage": {
+        "properties": {
+          "anonymized_clicks": {
+            "description": "Of those, from searches Google counts but doesn't name.",
+            "title": "Anonymized Clicks",
+            "type": "integer"
+          },
+          "anonymized_impressions": {
+            "title": "Anonymized Impressions",
+            "type": "integer"
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "anonymized_clicks",
+          "anonymized_impressions",
+          "page"
+        ],
+        "title": "AnonymizedPage",
+        "type": "object"
+      },
+      "AnonymizedSum": {
+        "properties": {
+          "anonymized_clicks": {
+            "description": "Of those, from searches Google counts but doesn't name.",
+            "title": "Anonymized Clicks",
+            "type": "integer"
+          },
+          "anonymized_impressions": {
+            "title": "Anonymized Impressions",
+            "type": "integer"
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "anonymized_clicks",
+          "anonymized_impressions"
+        ],
+        "title": "AnonymizedSum",
+        "type": "object"
+      },
+      "AnyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "any": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionIn"
+            },
+            "minItems": 1,
+            "title": "Any",
+            "type": "array"
+          }
+        },
+        "required": [
+          "any"
+        ],
+        "title": "AnyIn",
+        "type": "object"
+      },
       "AttemptOut": {
         "properties": {
           "action": {
@@ -461,6 +1242,236 @@
         "title": "AttemptOut",
         "type": "object"
       },
+      "BehindRow": {
+        "properties": {
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "page",
+              "search",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "figures"
+        ],
+        "title": "BehindRow",
+        "type": "object"
+      },
+      "BingOut": {
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "notes": {
+            "description": "What the figures leave out. Read them before using the figures.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BingRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The dates answered for, for figures by date.",
+            "title": "Start"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The Bing site the figures are of.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "imported_at",
+          "start",
+          "end",
+          "total_rows",
+          "notes",
+          "rows"
+        ],
+        "title": "BingOut",
+        "type": "object"
+      },
+      "BingRow": {
+        "properties": {
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks"
+          },
+          "crawled": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crawled"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ctr"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          },
+          "http_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Code"
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impressions"
+          },
+          "in_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Index"
+          },
+          "issues": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "links": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Links to the address, as Bing counts them.",
+            "title": "Links"
+          },
+          "name": {
+            "description": "A day, a query or an address, as `what` says.",
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Queries and pages only. Totals have none.",
+            "title": "Position"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "BingRow",
+        "type": "object"
+      },
       "BlockIn": {
         "properties": {
           "text": {
@@ -487,6 +1498,198 @@
           "type"
         ],
         "title": "BlockIn",
+        "type": "object"
+      },
+      "BrandIn": {
+        "properties": {
+          "by": {
+            "default": "words",
+            "description": "`words` uses the site's own brand words, `google` is Google's split.",
+            "enum": [
+              "words",
+              "google"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "country": {
+            "default": "",
+            "description": "Three letters, such as `aus`.",
+            "pattern": "^([A-Za-z]{3})?$",
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "default": "",
+            "enum": [
+              "",
+              "desktop",
+              "mobile",
+              "tablet"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest final day when left out.",
+            "title": "End"
+          },
+          "source": {
+            "allOf": [
+              {
+                "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                "enum": [
+                  "web",
+                  "web-ai",
+                  "multimodal",
+                  "multimodal-ai",
+                  "image",
+                  "video",
+                  "news",
+                  "discover",
+                  "discover-ai",
+                  "google-news"
+                ],
+                "title": "Source",
+                "type": "string"
+              }
+            ],
+            "default": "web",
+            "description": "Which kind of search."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "BrandIn",
+        "type": "object"
+      },
+      "BrandOut": {
+        "properties": {
+          "branded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by": {
+            "enum": [
+              "words",
+              "google"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "neither": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SumOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Searches on neither side, such as ones Google won't name. Null when unknown."
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why there is no split, or empty.",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "start",
+          "end",
+          "compared_with",
+          "notes",
+          "by",
+          "branded",
+          "other",
+          "neither",
+          "why"
+        ],
+        "title": "BrandOut",
         "type": "object"
       },
       "BriefIn": {
@@ -1203,6 +2406,100 @@
           "change"
         ],
         "title": "ComparedOut",
+        "type": "object"
+      },
+      "ConditionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "description": "`page_group` and `query_group` take an id, or `priority` for every group marked as one. `tag` takes a brief tag's id. `branded` takes `yes` or `no`, by the site's own brand words.",
+            "enum": [
+              "query",
+              "query_is",
+              "query_words",
+              "branded",
+              "query_group",
+              "address",
+              "page_group",
+              "tag",
+              "country",
+              "device"
+            ],
+            "title": "On",
+            "type": "string"
+          },
+          "operator": {
+            "description": "Text takes all but the last three, `query_words` only those, and the rest `is`, `is_not`, `in` and `not_in`.",
+            "enum": [
+              "contains",
+              "not_contains",
+              "starts_with",
+              "not_starts_with",
+              "ends_with",
+              "not_ends_with",
+              "matches",
+              "not_matches",
+              "is",
+              "is_not",
+              "in",
+              "not_in",
+              "at_least",
+              "at_most",
+              "between"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The higher end of `between`.",
+            "title": "To"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In place of `value`: any one of these, or none of them for a `not`.",
+            "title": "Values"
+          }
+        },
+        "required": [
+          "on",
+          "operator"
+        ],
+        "title": "ConditionIn",
         "type": "object"
       },
       "ConflictOut": {
@@ -2013,6 +3310,61 @@
         "title": "DraftOut",
         "type": "object"
       },
+      "EitherIn": {
+        "additionalProperties": false,
+        "properties": {
+          "any": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConditionIn"
+                },
+                {
+                  "$ref": "#/components/schemas/AllIn"
+                },
+                {
+                  "$ref": "#/components/schemas/AnyIn"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Any",
+            "type": "array"
+          }
+        },
+        "required": [
+          "any"
+        ],
+        "title": "EitherIn",
+        "type": "object"
+      },
+      "EveryIn": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConditionIn"
+                },
+                {
+                  "$ref": "#/components/schemas/AllIn"
+                },
+                {
+                  "$ref": "#/components/schemas/AnyIn"
+                }
+              ]
+            },
+            "title": "All",
+            "type": "array"
+          }
+        },
+        "required": [
+          "all"
+        ],
+        "title": "EveryIn",
+        "type": "object"
+      },
       "FactOut": {
         "properties": {
           "answers": {
@@ -2152,6 +3504,57 @@
         "title": "FeaturedOut",
         "type": "object"
       },
+      "FigureRow": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it is compared with. Null when there is nothing to compare it with, or for a position when it wasn't shown then.",
+            "title": "Before"
+          },
+          "better": {
+            "default": "",
+            "description": "Which way is better: `more`, `less`, or empty when the check doesn't say.",
+            "title": "Better",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it isn't known, or for a position when it wasn't shown. That is not 0.",
+            "title": "Now"
+          },
+          "unit": {
+            "description": "`%`, `position` (lower is better) or empty.",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "now",
+          "before",
+          "unit"
+        ],
+        "title": "FigureRow",
+        "type": "object"
+      },
       "FiguresOut": {
         "properties": {
           "clicks": {
@@ -2289,6 +3692,182 @@
         "title": "FoundPostOut",
         "type": "object"
       },
+      "GroupFigures": {
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pages in it now, or its searches that Google named on any day, not only on these dates.",
+            "title": "Count"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why there is nothing to say of it, or empty.",
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "priority",
+          "count",
+          "figures",
+          "problem"
+        ],
+        "title": "GroupFigures",
+        "type": "object"
+      },
+      "GroupFiguresOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupFigures"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "page",
+              "query"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "start",
+          "end",
+          "compared_with",
+          "notes",
+          "kind",
+          "groups"
+        ],
+        "title": "GroupFiguresOut",
+        "type": "object"
+      },
+      "GroupListRow": {
+        "properties": {
+          "added": {
+            "description": "How many are in it because someone chose them by hand.",
+            "title": "Added",
+            "type": "integer"
+          },
+          "id": {
+            "description": "What `page_group` and `query_group` take in a query's `where`.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "page",
+              "query"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "boolean"
+          },
+          "removed": {
+            "description": "How many someone took out by hand.",
+            "title": "Removed",
+            "type": "integer"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "description": "Written as `where` is: all of a list, or `{\"any\": [...]}`.",
+            "title": "Rules"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "priority",
+          "rules",
+          "added",
+          "removed"
+        ],
+        "title": "GroupListRow",
+        "type": "object"
+      },
       "GroupOut": {
         "properties": {
           "id": {
@@ -2331,6 +3910,130 @@
           "briefs"
         ],
         "title": "GroupRow",
+        "type": "object"
+      },
+      "GroupsIn": {
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "country": {
+            "default": "",
+            "description": "Three letters, such as `aus`.",
+            "pattern": "^([A-Za-z]{3})?$",
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "default": "",
+            "enum": [
+              "",
+              "desktop",
+              "mobile",
+              "tablet"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest final day when left out.",
+            "title": "End"
+          },
+          "kind": {
+            "default": "page",
+            "description": "`page` for page groups, `query` for keyword groups.",
+            "enum": [
+              "page",
+              "query"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                "enum": [
+                  "web",
+                  "web-ai",
+                  "multimodal",
+                  "multimodal-ai",
+                  "image",
+                  "video",
+                  "news",
+                  "discover",
+                  "discover-ai",
+                  "google-news"
+                ],
+                "title": "Source",
+                "type": "string"
+              }
+            ],
+            "default": "web",
+            "description": "Which kind of search."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "GroupsIn",
+        "type": "object"
+      },
+      "GroupsOut": {
+        "properties": {
+          "groups": {
+            "description": "Priorities first, then by name.",
+            "items": {
+              "$ref": "#/components/schemas/GroupListRow"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups",
+          "notes"
+        ],
+        "title": "GroupsOut",
         "type": "object"
       },
       "IndexOut": {
@@ -3747,6 +5450,32 @@
         "title": "PeriodOut",
         "type": "object"
       },
+      "PointRow": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "day",
+          "value"
+        ],
+        "title": "PointRow",
+        "type": "object"
+      },
       "PostOut": {
         "properties": {
           "date": {
@@ -4357,6 +6086,35 @@
             ],
             "description": "28 days up to `end` when left out.",
             "title": "Start"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConditionIn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AllIn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnyIn"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/EveryIn"
+              },
+              {
+                "$ref": "#/components/schemas/EitherIn"
+              }
+            ],
+            "default": [],
+            "description": "Conditions joined as in the app, beside `filters`: a list where all must hold, or `{\"any\": [...]}`, with one more level inside. Can ask for groups and the site's brand words.",
+            "title": "Where"
           }
         },
         "title": "QueryIn",
@@ -5151,6 +6909,32 @@
         "title": "SendIn",
         "type": "object"
       },
+      "SeriesRow": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PointRow"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "points"
+        ],
+        "title": "SeriesRow",
+        "type": "object"
+      },
       "SiteRow": {
         "properties": {
           "home": {
@@ -5646,6 +7430,24 @@
           "last"
         ],
         "title": "SplitRow",
+        "type": "object"
+      },
+      "SumOut": {
+        "properties": {
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions"
+        ],
+        "title": "SumOut",
         "type": "object"
       },
       "TargetsIn": {
@@ -6453,6 +8255,164 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/alerts": {
+      "get": {
+        "description": "What has changed on a site, or on all of them, by rules over its stored figures. Open ones come most\nserious first, then newest. The others come by when their status changed.\n\nAn empty list doesn't mean nothing changed: `notes` says which checks are off or can't answer yet.",
+        "operationId": "publicapi_alertsdata_list_alerts",
+        "parameters": [
+          {
+            "description": "One site's. Left out, every site's.",
+            "in": "query",
+            "name": "site",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One site's. Left out, every site's.",
+              "title": "Site"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "resolved",
+                "dismissed",
+                "snoozed"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`look` (Needs a look), `watch` (Watch) or `good` (Good news).",
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "look",
+                    "watch",
+                    "good"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`look` (Needs a look), `watch` (Watch) or `good` (Good news).",
+              "title": "Severity"
+            }
+          },
+          {
+            "description": "One check's, by its `check` name.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "One check's, by its `check` name.",
+              "maxLength": 60,
+              "pattern": "^[^\\x00]*$",
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List alerts"
+      }
+    },
+    "/api/v1/alerts/{alert_id}": {
+      "get": {
+        "description": "One alert, with the pages or searches behind it, its figure by day and how the check decides.",
+        "operationId": "publicapi_alertsdata_get_alert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Alert Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertFull"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read an alert"
+      }
+    },
     "/api/v1/briefs": {
       "get": {
         "operationId": "publicapi_api_list_briefs",
@@ -7460,6 +9420,660 @@
           }
         ],
         "summary": "List the workspace's sites"
+      }
+    },
+    "/api/v1/sites/{site_id}/anonymized-queries": {
+      "get": {
+        "description": "The clicks and impressions of searches Google counts but doesn't name, in all and by page.",
+        "operationId": "publicapi_sitegroups_anonymized_queries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which kind of search.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                  "enum": [
+                    "web",
+                    "web-ai",
+                    "multimodal",
+                    "multimodal-ai",
+                    "image",
+                    "video",
+                    "news",
+                    "discover",
+                    "discover-ai",
+                    "google-news"
+                  ],
+                  "title": "Source",
+                  "type": "string"
+                }
+              ],
+              "default": "web",
+              "description": "Which kind of search."
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The newest final day when left out.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest final day when left out.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "previous",
+                    "last_year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Three letters, such as `aus`.",
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Three letters, such as `aus`.",
+              "pattern": "^([A-Za-z]{3})?$",
+              "title": "Country",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "desktop",
+                "mobile",
+                "tablet"
+              ],
+              "title": "Device",
+              "type": "string"
+            }
+          },
+          {
+            "description": "What the pages are ordered by: the most anonymized.",
+            "in": "query",
+            "name": "of",
+            "required": false,
+            "schema": {
+              "default": "clicks",
+              "description": "What the pages are ordered by: the most anonymized.",
+              "enum": [
+                "clicks",
+                "impressions"
+              ],
+              "title": "Of",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymizedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "How much search Google anonymizes"
+      }
+    },
+    "/api/v1/sites/{site_id}/bing": {
+      "get": {
+        "description": "What was imported from Bing Webmaster Tools. It only reads what is stored, so it never\ncalls Bing. With no dates, the last 28 days Bing gave figures for.",
+        "operationId": "publicapi_bingdata_bing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "what",
+            "required": false,
+            "schema": {
+              "default": "totals",
+              "enum": [
+                "totals",
+                "queries",
+                "pages",
+                "crawl",
+                "issues",
+                "links"
+              ],
+              "title": "What",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BingOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read a site's Bing figures"
+      }
+    },
+    "/api/v1/sites/{site_id}/branded": {
+      "get": {
+        "description": "Told apart by the site's own brand words, or as Google does it. The two can disagree.",
+        "operationId": "publicapi_sitegroups_branded",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which kind of search.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                  "enum": [
+                    "web",
+                    "web-ai",
+                    "multimodal",
+                    "multimodal-ai",
+                    "image",
+                    "video",
+                    "news",
+                    "discover",
+                    "discover-ai",
+                    "google-news"
+                  ],
+                  "title": "Source",
+                  "type": "string"
+                }
+              ],
+              "default": "web",
+              "description": "Which kind of search."
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The newest final day when left out.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest final day when left out.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "previous",
+                    "last_year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Three letters, such as `aus`.",
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Three letters, such as `aus`.",
+              "pattern": "^([A-Za-z]{3})?$",
+              "title": "Country",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "desktop",
+                "mobile",
+                "tablet"
+              ],
+              "title": "Device",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`words` uses the site's own brand words, `google` is Google's split.",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "default": "words",
+              "description": "`words` uses the site's own brand words, `google` is Google's split.",
+              "enum": [
+                "words",
+                "google"
+              ],
+              "title": "By",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Branded searches and the rest"
+      }
+    },
+    "/api/v1/sites/{site_id}/groups": {
+      "get": {
+        "description": "Its page groups and keyword groups, with their rules. New pages and searches join by themselves.",
+        "operationId": "publicapi_sitegroups_list_groups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupsOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List a site's groups"
+      }
+    },
+    "/api/v1/sites/{site_id}/groups/figures": {
+      "get": {
+        "description": "Clicks, impressions, click rate and average position of each page group or keyword group. For what\nis in one, or a group over time, query with `where` set to the group.",
+        "operationId": "publicapi_sitegroups_group_figures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which kind of search.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                  "enum": [
+                    "web",
+                    "web-ai",
+                    "multimodal",
+                    "multimodal-ai",
+                    "image",
+                    "video",
+                    "news",
+                    "discover",
+                    "discover-ai",
+                    "google-news"
+                  ],
+                  "title": "Source",
+                  "type": "string"
+                }
+              ],
+              "default": "web",
+              "description": "Which kind of search."
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The newest final day when left out.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest final day when left out.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "previous",
+                    "last_year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Three letters, such as `aus`.",
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Three letters, such as `aus`.",
+              "pattern": "^([A-Za-z]{3})?$",
+              "title": "Country",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "desktop",
+                "mobile",
+                "tablet"
+              ],
+              "title": "Device",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`page` for page groups, `query` for keyword groups.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "page",
+              "description": "`page` for page groups, `query` for keyword groups.",
+              "enum": [
+                "page",
+                "query"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFiguresOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "How each group did"
       }
     },
     "/api/v1/sites/{site_id}/indexing": {

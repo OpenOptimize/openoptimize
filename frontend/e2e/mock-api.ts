@@ -2,10 +2,11 @@
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import { ANSWERS, QUOTES } from './ai-answers.ts'
+import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { AlertDetail, AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, AnonymizedQueries, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
@@ -387,14 +388,23 @@ export class MockApi {
   siteEdits: Record<string, unknown>[] = []
   /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
   google: GoogleStatus = {
-    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', organisation: null, workspace: null,
+    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', accounts: [],
   }
   /** What Google says when asked whether each connection still works. */
-  googleCheck: GoogleConnection['problem'] = ''
+  googleCheck: GoogleAccount['problem'] = ''
   aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
-  workspaceProperties: WorkspaceProperties = { properties: [], problems: {} }
-  /** Whether Google could be told a connection ended. */
-  googleRevoked = true
+  workspaceProperties: WorkspaceProperties = { properties: [], problems: [] }
+  workspaceAnalytics: WorkspaceAnalytics = { properties: [], problems: [] }
+  /** Each site's Google Analytics properties, what the connected accounts can read, and the last 28 days. */
+  analytics: Record<string, AnalyticsProperty[]> = {}
+  analyticsAvailable: AnalyticsAvailable = { properties: [], problems: [] }
+  analyticsKept: KeptAnalytics[] = []
+  analyticsWarnings: AnalyticsWarning[] = []
+  analyticsSummary: AnalyticsSummary = { first: null, last: null, sessions: 0, nowhere: 0, missing: 0 }
+  /** Whether Google was told a connection ended. */
+  googleEnded: 'ended' | 'shared' | 'untold' = 'ended'
+  /** What disconnecting any account would do. */
+  googleAfter: GoogleAfter = { stays: false, properties: [] }
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
@@ -406,6 +416,25 @@ export class MockApi {
   linkers: Linkers = { state: 'ready', matches: [], read: 0, listed: 0 }
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
+  /** Every alert there is, what was asked of them, and what was done with them. */
+  alerts: AlertRow[] = []
+  alertsAsked: Record<string, string>[] = []
+  /** So many on a page of the list, and what marking is refused with. */
+  alertsPage = 50
+  alertsRefused = ''
+  /** Where alerts go, what was sent to change it, and what a test says. */
+  alertPlaces: AlertPlaces = { places: [], people: [], webhooks: [], mail: true }
+  placesSent: (PlaceIn & { address: string })[] = []
+  placeTested = ''
+  /** Those people set up, the rules tried, and what trying one says. */
+  ownAlerts: OwnAlert[] = []
+  ownTried: OwnRule[] = []
+  ownAnswer: OwnTried | string = 'There are no figures from Search Console yet.'
+  alertsMarked: { alerts: string[]; status: AlertStatus; until?: string }[] = []
+  alertChecks: AlertCheck[] = []
+  /** What an alert says beyond its row, for one the made-up details don't fit. */
+  alertSays: Partial<AlertDetail> = {}
+  alertChecksSent: { name: string; on: boolean; limits: Record<string, number> }[] = []
   opportunities: OpportunityList | null = null
   /** The Indexing screen, with what was asked of it. */
   vitals: { standing: VitalsStanding; list: VitalsList; page: VitalsPage } | null = null
@@ -413,6 +442,19 @@ export class MockApi {
   indexing: { checking: IndexChecking; list: IndexList; detail: IndexDetail; sitemaps: IndexSitemaps } | null = null
   indexAsked: Record<string, string>[] = []
   indexChecked: string[][] = []
+  savedFilters: SavedFilter[] = []
+  siteGroups: SiteGroupDetail[] = []
+  groupTags: { id: string; name: string }[] = []
+  groupFigures: Partial<Record<'page' | 'query', GroupFigures>> = {}
+  groupPreview: GroupPreview = { total: 0, rows: [] }
+  groupSuggestions: GroupSuggestion[] = []
+  groupsAsked: Record<string, string>[] = []
+  brandWords: BrandWords = { words: [], never: [], suggested: ['Example'] }
+  anonymizedQueries: AnonymizedQueries | null = null
+  brandSplits: Partial<Record<'words' | 'google', BrandSplit>> = {}
+  brandPreview: BrandPreview = { first: null, last: null, total: 0, clicks: 0, rows: [] }
+  /** Long filters by id, as an address names them. */
+  keptFilters: Record<string, string> = {}
   opportunitiesAsked: Record<string, string>[] = []
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
@@ -457,7 +499,7 @@ export class MockApi {
   searchJoining = false
   searchFigures: SearchFigures = { first: null, last: null, clicks: 0, impressions: 0 }
   searchUnmatched: UnmatchedAddresses = { total: 0, outside: 0, rows: [] }
-  searchAvailable: SearchProperties = { properties: [], problems: {} }
+  searchAvailable: SearchProperties = { properties: [], problems: [] }
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** Where the site puts posts, or nothing when it can't be told. */
@@ -480,6 +522,21 @@ export class MockApi {
   attempts: SendAttempt[] = []
   terms: Record<'categories' | 'tags', SiteTerm[]> = { categories: [{ id: 3, name: 'Gutters' }, { id: 1, name: 'Uncategorised' }], tags: [{ id: 7, name: 'Leaves' }] }
   publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
+  /** Bing keys, the Bing site of each site, and what is kept or wrong (decision 0180). */
+  bingKeys: BingKey[] = []
+  bingFound: BingFound[] = []
+  bingScreen: BingPerformance | null = null
+  bingTable: BingTable | null = null
+  bingOne: BingDetail | null = null
+  bingCrawl: BingCrawl | null = null
+  bingIssues: BingIssues | null = null
+  bingLinks: BingLinks | null = null
+  bingSources: BingSources | null = null
+  bingOnPage: BingOnPage = { bing: null }
+  bingBeside: BingBeside | null = null
+  bingSites: Record<string, BingSite> = {}
+  bingKept: BingKept[] = []
+  bingWarnings: BingWarning[] = []
   /** Whether the WordPress found has an approval screen to send people to. */
   approves = true
   /** Whether it has one that this install's own address can't use. */
@@ -815,7 +872,7 @@ export class MockApi {
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/cost`) return json(cost(0.002, 0.0174, 0.003, 15, 2))
     if (method === 'GET' && path === '/google') return json(this.google)
     if (method === 'POST' && path === '/google/check') {
-      for (const row of [this.google.organisation, this.google.workspace]) if (row) row.problem = this.googleCheck
+      for (const row of this.google.accounts) row.problem = this.googleCheck
       return json(this.google)
     }
     if (method === 'POST' && path === '/google/connect') {
@@ -823,10 +880,29 @@ export class MockApi {
       return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?test_level=${level}` })
     }
     if (method === 'POST' && path === '/google/disconnect') {
-      this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
-      return json({ ...this.google, revoked: this.googleRevoked })
+      const { account } = request.postDataJSON() as { account: string }
+      this.google = { ...this.google, accounts: this.google.accounts.filter((a) => a.id !== account) }
+      return json({ ...this.google, ended: this.googleEnded })
     }
+    if (method === 'GET' && /^\/google\/accounts\/[^/]+\/after$/.test(path)) return json(this.googleAfter)
     if (method === 'GET' && path === '/search-console/properties') return json(this.workspaceProperties)
+    if (method === 'GET' && path === '/bing/keys') return json(this.bingKeys)
+    if (method === 'GET' && this.bingScreen && path.endsWith('/bing/performance')) return json(this.bingScreen)
+    if (method === 'GET' && this.bingTable && path.endsWith('/bing/performance/table')) return json(this.bingTable)
+    if (method === 'GET' && this.bingOne && path.endsWith('/bing/performance/one')) return json(this.bingOne)
+    if (method === 'GET' && this.bingCrawl && path.endsWith('/bing/crawl')) return json(this.bingCrawl)
+    if (method === 'GET' && this.bingIssues && path.endsWith('/bing/crawl/issues')) return json(this.bingIssues)
+    if (method === 'GET' && this.bingLinks && path.endsWith('/bing/links')) return json(this.bingLinks)
+    if (method === 'GET' && this.bingSources && path.endsWith('/bing/links/one')) return json(this.bingSources)
+    if (method === 'GET' && /\/bing\/pages\/[^/]+$/.test(path)) return json(this.bingOnPage)
+    if (method === 'GET' && this.bingBeside && path.endsWith('/bing/beside')) return json(this.bingBeside)
+    if (method === 'GET' && path === '/bing/sites') return json({ sites: this.bingFound, problems: {} })
+    if (method === 'GET' && path === '/bing/linked') return json(Object.keys(this.bingSites))
+    if (method === 'GET' && path === '/bing/kept') return json(this.bingKept)
+    if (method === 'GET' && path === '/bing/warnings') return json(this.bingWarnings)
+    const bingSite = /^\/sites\/([^/]+)\/bing$/.exec(path)?.[1]
+    if (method === 'GET' && bingSite) return json({ keys: this.bingKeys.length > 0, kept: this.bingKept.length > 0, bing: this.bingSites[bingSite] ?? null })
+    if (method === 'GET' && /^\/sites\/[^/]+\/bing\/available$/.test(path)) return json({ sites: this.bingFound, problems: {} })
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
     if (method === 'GET' && path === '/search-console/sites') return json(Object.keys(this.searchConsole).filter((id) => this.searchConsole[id].length > 0))
@@ -835,6 +911,38 @@ export class MockApi {
       if (this.searchKeptRefusal) return json({ detail: this.searchKeptRefusal.detail }, this.searchKeptRefusal.status)
       this.searchKept = this.searchKept.map((k) => (k.id === erased[1] ? { ...k, deleting: true } : k))
       return json(this.searchKept)
+    }
+    if (method === 'GET' && path === '/analytics/properties') return json(this.workspaceAnalytics)
+    if (method === 'GET' && path === '/analytics/sites') return json(Object.keys(this.analytics).filter((id) => this.analytics[id].length > 0))
+    if (method === 'GET' && path === '/analytics/kept') return json(this.analyticsKept)
+    if (method === 'GET' && path === '/analytics/warnings') return json(this.analyticsWarnings)
+    const forgotten = /^\/analytics\/kept\/([^/]+)\/delete$/.exec(path)
+    if (forgotten) {
+      this.analyticsKept = this.analyticsKept.map((k) => (k.id === forgotten[1] ? { ...k, deleting: true } : k))
+      return json(this.analyticsKept)
+    }
+    const counted = /^\/sites\/([^/]+)\/analytics(\/\w+)?$/.exec(path)
+    if (counted) {
+      const [, id, tail] = counted
+      if (tail === '/available') return json(this.analyticsAvailable)
+      if (tail === '/summary') return json(this.analyticsSummary)
+      const rows = (this.analytics[id] ??= [])
+      if (method === 'PUT') {
+        const { properties } = request.postDataJSON() as { properties: string[] }
+        rows.filter((r) => r.history && r.shared === 0 && !properties.includes(r.number)).forEach((r) => {
+          this.analyticsKept = [...this.analyticsKept, { ...r.history!, id: r.id, number: r.number, name: r.name, deleting: false }]
+        })
+        this.analytics[id] = properties.map((one) => rows.find((r) => r.number === one) ?? {
+          id: `a${one}`, number: one, name: this.analyticsAvailable.properties.find((p) => p.number === one)?.name ?? one, zone: '', currency: '', status: 'queued', error: '', days_total: 0, days_done: 0, waiting_until: null, imported_at: null, by_itself: false, automatic: true, next_due: '2026-12-23T03:20:00Z', shared: 0, since: null, history: null, parts: [],
+        })
+      }
+      if (tail === '/import') rows.forEach((r) => { r.status = 'queued' })
+      if (tail === '/automatic') {
+        const { property_id, on } = request.postDataJSON() as { property_id: string; on: boolean }
+        rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { automatic: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
+      }
+      if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
+      return json({ connected: this.google.accounts.some((a) => a.product === 'analytics'), kept: this.analyticsKept.length > 0, properties: this.analytics[id] } satisfies SiteAnalytics)
     }
     const searched = /^\/sites\/([^/]+)\/search-console(\/\w+)?$/.exec(path)
     if (searched) {
@@ -847,7 +955,7 @@ export class MockApi {
       if (tail === '/available') return json(this.searchAvailable)
       const rows = (this.searchConsole[id] ??= [])
       if (method === 'PUT') {
-        const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
+        const { properties } = request.postDataJSON() as { properties: { site_url: string }[] }
         rows.filter((r) => r.history && r.shared === 0 && !properties.some((p) => p.site_url === r.site_url)).forEach((r) => this.keep(r))
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
           ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, short: 0, partial: 0, provisional: null, history: null,
@@ -859,8 +967,60 @@ export class MockApi {
         rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { automatic: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
       }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
-      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+      return json({ connected: this.google.accounts.length > 0, joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
+    const filters = /^\/sites\/[^/]+\/(saved|kept)-filters(?:\/([^/]+))?$/.exec(path)
+    if (filters) {
+      const [, kind, id] = filters
+      const sent = (method === 'POST' || method === 'PATCH' ? request.postDataJSON() : {}) as Partial<SavedFilter>
+      if (kind === 'kept') {
+        if (method === 'GET') return json({ filters: this.keptFilters[id!] })
+        const made = `kept-${Object.keys(this.keptFilters).length + 1}`
+        this.keptFilters[made] = sent.filters!
+        return json({ id: made }, 201)
+      }
+      if (method === 'POST') {
+        const row: SavedFilter = { id: `saved-${this.savedFilters.length + 1}`, name: '', filters: '[]', shared: false, mine: true, can_change: true, ...sent }
+        this.savedFilters.push(row)
+        return json(row, 201)
+      }
+      if (method === 'PATCH') Object.assign(this.savedFilters.find((s) => s.id === id)!, sent)
+      if (method === 'DELETE') this.savedFilters = this.savedFilters.filter((s) => s.id !== id)
+      return method === 'DELETE' ? route.fulfill({ status: 204 }) : json(id ? this.savedFilters.find((s) => s.id === id) : this.savedFilters)
+    }
+    const group = /^\/sites\/[^/]+\/groups(?:\/([^/]+))?$/.exec(path)
+    if (group) {
+      const id = group[1]
+      const sent = (method === 'POST' || method === 'PATCH' ? request.postDataJSON() : {}) as Partial<SiteGroupDetail>
+      if (id === 'suggestions') return json(this.groupSuggestions.filter((s) => !this.siteGroups.some((g) => g.rules === s.rules)))
+      if (id === 'preview') return json(this.groupPreview)
+      if (id === 'figures') {
+        this.groupsAsked.push(Object.fromEntries(url.searchParams))
+        return json(this.groupFigures[url.searchParams.get('kind') as 'page' | 'query'] ?? { rows: [], search: null, missing: 0, missing_before: 0 })
+      }
+      if (method === 'GET' && !id) return json({ groups: this.siteGroups, tags: this.groupTags })
+      if (method === 'POST') {
+        const row: SiteGroupDetail = { id: `group-${this.siteGroups.length + 1}`, kind: 'page', name: '', priority: false, can_change: true, rules: '[]', added: [], removed: [], ...sent }
+        this.siteGroups.push(row)
+        return json(row, 201)
+      }
+      const row = this.siteGroups.find((g) => g.id === id)
+      if (!row) return json({ detail: 'That group was deleted.' }, 404)
+      if (method === 'PATCH') Object.assign(row, sent)
+      if (method === 'DELETE') {
+        this.siteGroups = this.siteGroups.filter((g) => g !== row)
+        return route.fulfill({ status: 204 })
+      }
+      return json(row)
+    }
+    if (/^\/sites\/[^/]+\/brand-words$/.test(path)) {
+      if (method === 'PUT') this.brandWords = { ...this.brandWords, ...(request.postDataJSON() as Partial<BrandWords>), suggested: [] }
+      return json(this.brandWords)
+    }
+    if (path.endsWith('/brand-words/preview')) return json(this.brandPreview)
+    if (path.endsWith('/performance/anonymized') && this.anonymizedQueries) return json(this.anonymizedQueries)
+    const way = /\/performance\/brand\/(words|google)$/.exec(path)?.[1] as 'words' | 'google' | undefined
+    if (way) return json(way === 'words' && !this.brandWords.words.length ? { by: way, branded: null, other: null, neither: null, since: null, missing: 0, why: 'Add what people call this site to tell its branded searches apart.' } satisfies BrandSplit : this.brandSplits[way])
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.sitePages)
@@ -918,6 +1078,78 @@ export class MockApi {
       }
       if (/\/pages\/[^/]+$/.test(path)) return json(detail)
       return json(checking)
+    }
+    if (method === 'GET' && path === '/alerts/counts') {
+      const open = (site: string, severity: string) => this.alerts.filter((a) => a.site === site && a.status === 'open' && a.severity === severity).length
+      return json(this.sites.map(({ id }) => ({ site: id, look: open(id, 'look'), watch: open(id, 'watch'), good: open(id, 'good') })))
+    }
+    if (method === 'POST' && path === '/alerts/mark') {
+      const said = route.request().postDataJSON() as MockApi['alertsMarked'][number]
+      if (this.alertsRefused) return json({ detail: this.alertsRefused }, 500)
+      this.alertsMarked.push(said)
+      for (const a of this.alerts) if (said.alerts.includes(a.id)) Object.assign(a, { status: said.status, snoozed_until: said.until ?? null, changed_by: said.status === 'open' ? '' : 'Sam', changed: new Date().toISOString() })
+      return json({ changed: said.alerts.length })
+    }
+    if (method === 'GET' && path === '/alerts') {
+      const asked = Object.fromEntries(url.searchParams)
+      this.alertsAsked.push(asked)
+      const of = this.alerts.filter((a) => !asked.site || a.site === asked.site)
+      const rows = of.filter((a) => a.status === asked.status && (!asked.severity || a.severity === asked.severity) && (!asked.check || a.check === asked.check))
+      const size = this.alertsPage
+      const at = Math.min(Number(asked.page ?? 1), Math.max(1, Math.ceil(rows.length / size)))
+      const named = new Set(of.map((a) => a.check))
+      const n = (status: AlertStatus) => of.filter((a) => a.status === status).length
+      return json({
+        rows: rows.slice((at - 1) * size, at * size), total: rows.length, page: at, page_size: size, counts: { open: n('open'), resolved: n('resolved'), dismissed: n('dismissed'), snoozed: n('snoozed') },
+        checks: Object.fromEntries(this.alertChecks.filter((c) => named.has(c.name)).map((c) => [c.name, c.title])), checked: asked.site && this.alertChecks.length ? day(0) : null,
+        waiting: this.alertChecks.filter((c) => c.on && c.unsure).map((c) => ({ site: asked.site ?? this.sites[0]!.id, title: c.title, why: c.unsure })),
+      })
+    }
+    if (method === 'GET' && path.startsWith('/alerts/')) {
+      const found = this.alerts.find((a) => path === `/alerts/${a.id}`)
+      return found ? json({ ...detail(found), ...this.alertSays }) : json({ detail: 'That alert is gone.' }, 404)
+    }
+    const place = /^\/sites\/[^/]+\/alerts\/places(?:\/([^/]+))?(\/test)?$/.exec(path)
+    if (place) {
+      const all = this.alertPlaces
+      if (method === 'GET') return json(all)
+      if (place[2]) return json({ problem: this.placeTested })
+      if (method === 'DELETE') {
+        all.places = all.places.filter((p) => p.id !== place[1])
+        return route.fulfill({ status: 204 })
+      }
+      const { address, ...said } = route.request().postDataJSON() as PlaceIn & { address: string }
+      this.placesSent.push({ ...said, address })
+      if (said.kind === 'slack' && address && !address.startsWith('https://hooks.slack.com/')) return json({ detail: 'That isn\'t a Slack address. It starts with https://hooks.slack.com/' }, 400)
+      const title = said.kind === 'email' ? all.people.find((p) => p.id === said.person)!.email : said.kind === 'webhook' ? all.webhooks.find((w) => w.id === said.webhook)!.url : said.name || 'Slack'
+      const next: AlertPlace = { ...said, id: place[1] ?? `place-${all.places.length + 1}`, title, sent: null, problem: '' }
+      all.places = place[1] ? all.places.map((p) => (p.id === place[1] ? next : p)) : [...all.places, next]
+      return json(next, place[1] ? 200 : 201)
+    }
+    const own = /^\/sites\/[^/]+\/alerts\/own(?:\/(.+))?$/.exec(path)
+    if (own) {
+      if (method === 'GET') return json(this.ownAlerts)
+      if (own[1] === 'try') {
+        this.ownTried.push(route.request().postDataJSON() as OwnRule)
+        return typeof this.ownAnswer === 'string' ? json({ detail: this.ownAnswer }, 400) : json(this.ownAnswer)
+      }
+      if (method === 'DELETE') {
+        this.ownAlerts = this.ownAlerts.filter((o) => o.id !== own[1])
+        return route.fulfill({ status: 204 })
+      }
+      const said = route.request().postDataJSON() as OwnIn
+      const next: OwnAlert = { ...said, id: own[1] ?? `own-${this.ownAlerts.length + 1}`, sentence: `A rule about ${said.rule.metric}`, alert: this.ownAlerts.find((o) => o.id === own[1])?.alert ?? null }
+      this.ownAlerts = own[1] ? this.ownAlerts.map((o) => (o.id === own[1] ? next : o)) : [...this.ownAlerts, next]
+      return json(next, own[1] ? 200 : 201)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/alerts\/checks$/.test(path)) return json(this.alertChecks)
+    if (method === 'PUT' && /^\/sites\/[^/]+\/alerts\/checks\//.test(path)) {
+      const name = path.split('/').at(-1)!
+      const said = route.request().postDataJSON() as { on: boolean; limits: Record<string, number> }
+      this.alertChecksSent.push({ name, ...said })
+      const check = this.alertChecks.find((c) => c.name === name)!
+      Object.assign(check, { on: said.on, limits: check.limits.map((l) => ({ ...l, value: said.limits[l.name]! })) })
+      return json(check)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/marks$/.test(path)) {
       const asked = Object.fromEntries(url.searchParams)

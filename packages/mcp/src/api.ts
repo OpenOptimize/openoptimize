@@ -274,6 +274,40 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
+export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
+export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
+export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better?: string }
+export type AlertSummary = {
+  id: string
+  site: string
+  site_name: string
+  check: string
+  check_title: string
+  severity: 'look' | 'watch' | 'good'
+  status: 'open' | 'resolved' | 'dismissed' | 'snoozed'
+  title: string
+  what: string
+  figures: AlertFigure[]
+  began: string | null
+  since: string | null
+  day: string | null
+  created: string
+  changed: string
+  snoozed_until: string | null
+  over: boolean
+  behind: number
+  url: string
+}
+export type AlertList = { total: number; counts: Record<string, number>; checked: string | null; alerts: AlertSummary[]; notes: string[] }
+export type AlertDetail = AlertSummary & {
+  items: { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[] }[]
+  series: { name: string; unit: string; points: { day: string; value: number | null }[] } | null
+  about: string
+  notes: string[]
+}
+export type AlertQuestion = { site?: string; status?: AlertSummary['status']; severity?: AlertSummary['severity']; check?: string; limit?: number; offset?: number }
+
 export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
 
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
@@ -289,6 +323,11 @@ export type SearchSources = {
   }[]
 }
 
+/** One condition, as the app's own filters write it. */
+export type SearchCondition = { on: string; operator: string; value?: string | number; to?: number; values?: string[] }
+type SearchInner = SearchCondition | { all: SearchCondition[] } | { any: SearchCondition[] }
+export type SearchWhere = SearchInner[] | { all: SearchInner[] } | { any: SearchInner[] }
+
 export type SearchQuestion = {
   source?: string
   start?: string
@@ -296,6 +335,7 @@ export type SearchQuestion = {
   compare?: 'previous' | 'last_year' | { start: string; end: string }
   dimensions?: string[]
   filters?: { dimension: string; operator?: string; values: string[] }[]
+  where?: SearchWhere
   limits?: { metric: string; at_least?: number; at_most?: number }[]
   sort?: string
   descending?: boolean
@@ -408,6 +448,51 @@ export type VitalsStanding = { checking: boolean; origin: string; pages: number;
 export type VitalsQuestion = { device?: string; q?: string; state?: string; sort?: string; direction?: string; limit?: number; offset?: number }
 export type VitalsPages = { device: string; total_rows: number; rows: (VitalsFigures & { id: string; address: string; title: string; clicks: number | null })[]; notes: string[] }
 export type VitalsPage = { id: string; address: string; title: string; clicks: number | null; phone: VitalsWhole; desktop: VitalsWhole; notes: string[] }
+
+export type SiteGroups = {
+  groups: { id: string; kind: 'page' | 'query'; name: string; priority: boolean; rules: unknown; added: number; removed: number }[]
+  notes: string[]
+}
+
+/** The dates and kind of search a report of a site is about. */
+export type SearchPeriod = {
+  source?: string
+  start?: string
+  end?: string
+  compare?: 'previous' | 'last_year'
+  country?: string
+  device?: string
+}
+
+type SearchDated = { source: string; start: string; end: string; compared_with: { start: string; end: string } | null; notes: string[] }
+
+/** `count` is of pages or searches in it, on any date. Without `figures`, `problem` says why. */
+export type GroupFigures = SearchDated & {
+  kind: 'page' | 'query'
+  groups: { id: string; name: string; priority: boolean; count: number | null; figures: SearchFigures | null; problem: string }[]
+}
+
+/** Without `branded`, `why` says why there is no split. */
+export type BrandSplit = SearchDated & {
+  by: 'words' | 'google'
+  branded: SearchFigures | null
+  other: SearchFigures | null
+  neither: { clicks: number; impressions: number } | null
+  why: string
+}
+
+type AnonymizedSum = { clicks: number; impressions: number; anonymized_clicks: number; anonymized_impressions: number }
+
+/** Without `total`, `why` says why it can't be measured. */
+export type AnonymizedQueries = SearchDated & {
+  counted: 'property' | 'page'
+  total: AnonymizedSum | null
+  previous: AnonymizedSum | null
+  days_measured: number
+  pages: (AnonymizedSum & { page: string })[]
+  pages_total: number
+  why: string
+}
 
 /** The API answered with an error. `detail` is the server's own plain message. */
 export class ApiError extends Error {
@@ -613,6 +698,36 @@ export class OpenOptimizeApi {
 
   pageWebVitals(siteId: string, address: string): Promise<VitalsPage> {
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals/page${asQuery({ address })}`)
+  }
+
+  siteGroups(siteId: string): Promise<SiteGroups> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/groups`)
+  }
+
+  groupFigures(siteId: string, asked: SearchPeriod & { kind?: string }): Promise<GroupFigures> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/groups/figures${asQuery(asked)}`)
+  }
+
+  brandSplit(siteId: string, asked: SearchPeriod & { by?: string }): Promise<BrandSplit> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/branded${asQuery(asked)}`)
+  }
+
+  anonymizedQueries(siteId: string, asked: SearchPeriod & { of?: string }): Promise<AnonymizedQueries> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/anonymized-queries${asQuery(asked)}`)
+  }
+
+  bingData(siteId: string, question: BingQuestion): Promise<BingAnswer> {
+    const asked = new URLSearchParams(Object.entries(question).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])))
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/bing?${asked}`)
+  }
+
+  listAlerts(question: AlertQuestion): Promise<AlertList> {
+    const asked = Object.entries(question).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))
+    return this.#request('GET', `/alerts?${new URLSearchParams(asked)}`)
+  }
+
+  getAlert(id: string): Promise<AlertDetail> {
+    return this.#request('GET', `/alerts/${encodeURIComponent(id)}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

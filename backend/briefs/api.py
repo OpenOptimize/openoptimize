@@ -32,6 +32,10 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from alerts import api as alerts_api
+from analytics import api as analytics_api
+from bing import api as bing_api
+from bing import screen_api as bing_screen_api
 from changes import api as changes_api
 from config.middleware import addon_origin_allowed
 from engine import BUILDER_VERSION, ai_check, draftdoc, nlp, scorer
@@ -40,6 +44,8 @@ from engine.fetch import Blocked, added_address, page_key, web_url
 from engine.serp import LOCATIONS
 from engine.targets import problem_with, set_targets, targets_of
 from engine.terms import clean_also
+from filters import anonymized_api, brands_api, groups_api
+from filters import api as filters_api
 from googledata import adding_api, ideas_api, opportunities_api, overview_api, performance_api, sitepages_api
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
@@ -2662,15 +2668,23 @@ api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
+api.add_router("", analytics_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
 api.add_router("", links_api.router)
 api.add_router("", google_index_api.router)
 api.add_router("", web_vitals_api.router)
+api.add_router("", filters_api.router)
+api.add_router("", brands_api.router)
+api.add_router("", anonymized_api.router)
+api.add_router("", groups_api.router)
 api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
 api.add_router("", reports_api.router)
+api.add_router("", bing_api.router)
+api.add_router("", bing_screen_api.router)
+api.add_router("", alerts_api.router)
 api.add_router("", changes_api.router)
 api.add_router("/publishing", publishing_api.router)

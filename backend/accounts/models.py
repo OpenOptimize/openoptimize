@@ -201,7 +201,7 @@ class SignInAttempt(models.Model):
 
     Counted per email and per address to slow down password guessing (see
     docs/decisions/0014). Rows are short-lived and belong to no workspace: they are
-    written before anyone is signed in.
+    written before anyone is signed in. Test messages are counted here too (docs/decisions/0214).
     """
 
     key = models.CharField(max_length=80)

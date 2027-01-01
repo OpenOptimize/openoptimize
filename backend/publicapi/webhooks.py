@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import socket
@@ -16,18 +15,19 @@ from datetime import timedelta
 from functools import reduce
 from operator import or_
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from accounts import access
+from accounts import access, throttle
 from accounts.access import Action
 from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
-from engine.fetch import pinned_request
+from engine.fetch import is_public, pinned_request
 from publishing.models import PublishAttempt
 
 from .models import Webhook, WebhookDelivery
@@ -113,10 +113,21 @@ def check_destination(url: str) -> list[str]:
         raise
     if not _private_allowed():
         for address in addresses:
-            ip = ipaddress.ip_address(address.split("%")[0])
-            if not ip.is_global or ip.is_multicast:
+            if not is_public(address.split("%")[0]):
                 raise Refused("That address is inside a private network")
     return addresses
+
+
+TOO_MANY_TESTS = "That is a lot of tests in a short time. Wait a few minutes before the next."
+
+
+def may_test(workspace_id: UUID, person_id: UUID | None = None) -> bool:
+    """Whether one more test message may be sent, counted if so. A test can reach a person who didn't
+    ask for it, or a server that is slow to answer, so they can't be sent without end."""
+    limits = {f"test:{workspace_id}": (10, timedelta(minutes=1))}
+    if person_id:
+        limits[f"test-to:{person_id}"] = (5, timedelta(minutes=10))
+    return throttle.take(limits)
 
 
 def event_for(brief: Brief) -> str | None:
@@ -247,10 +258,15 @@ def _disable(hook_sets: list[WorkspaceQuerySet]) -> None:
     )
 
 
-def _may_hear(hook: Webhook, workspace: Workspace) -> bool:
+# Those that hold a site's figures, which only owners and admins see (decision 0214).
+WITH_FIGURES = ("alerts.changed", "summary.ready")
+
+
+def _may_hear(hook: Webhook, delivery: WebhookDelivery) -> bool:
     """Whether the webhook's maker may still hear about every brief in the workspace: a
     guest, who sees only their own, may not (decision 0051)."""
-    return access.can(hook.created_by_id, Action.SEE_ALL, workspace)
+    action = Action.MANAGE if delivery.event in WITH_FIGURES else Action.SEE_ALL
+    return access.can(hook.created_by_id, action, delivery.workspace)
 
 
 def on_member_removed(sender, instance: Membership, **kwargs) -> None:
@@ -425,7 +441,7 @@ def _send_claimed(job: Job, delivery: WebhookDelivery, body: bytes, headers: dic
             ):
                 return False
             # Access may end between the claim and the send, with no signal to turn the webhook off.
-            lost_access = not _may_hear(hook, delivery.workspace)
+            lost_access = not _may_hear(hook, delivery)
             if (
                 lost_access
                 and not Webhook.objects.in_workspace(delivery.workspace)
@@ -490,7 +506,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     if (
         hook.workspace_id != delivery.workspace_id
         or hook.revoked is not None
-        or not _may_hear(hook, delivery.workspace)
+        or not _may_hear(hook, delivery)
     ):
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None

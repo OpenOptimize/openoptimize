@@ -23,3 +23,19 @@ KINDS: dict[str, str] = {
     "comparison": rf"\y({_COMPARING})\y",
     "near_me": rf"\y({_NEAR})\y",
 }
+
+# Words too common to group searches by.
+_COMMON = (
+    "a|about|after|all|also|and|any|around|as|at|be|been|before|by|for|from|get|had|i|if|in|into|it|its|just|"
+    "like|make|me|more|most|much|my|near|need|new|no|not|of|off|on|one|or|other|our|out|over|so|some|than|"
+    "that|the|their|them|then|there|these|they|this|to|under|up|use|using|very|way|we|with|without|you|your"
+)
+
+
+def _all(*lists: str) -> frozenset[str]:
+    return frozenset(word for words in lists for word in words.split("|"))
+
+
+SMALL = _all(_COMMON, _ASKING, _ASKING_FIRST, _NEAR)
+# These say what is wanted, and need another word to say what of: "hire" isn't a subject, "car hire" is.
+WANTING = _all(_BUYING, _COMPARING)

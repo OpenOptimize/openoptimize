@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
@@ -34,11 +35,15 @@ from accounts.models import (
     hold_workspace,
     new_link_token,
 )
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck
+from analytics.models import AnalyticsProperty
+from bing.models import BingKey, BingLink, BingSite
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
 from changes.models import Note
-from googledata.models import Property
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
+from googledata.models import Property, WorkspaceConnection
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -234,7 +239,48 @@ def _ids(place) -> dict:
         featured_mode="first",
         social_mode="featured",
     )
+    alert = Alert.objects.create(
+        workspace=a,
+        site=site,
+        check_name="search.clicks-fell",
+        severity="look",
+        title="Clicks fell",
+        updated=now,
+        changed=now,
+    )
+    own = OwnAlert.objects.create(workspace=a, site=site, name="Our own", rule={"metric": "clicks"})
+    to = Destination.objects.create(
+        workspace=a, site=site, kind="webhook", webhook=hook, levels=["look"], by=place["people"]["owner"]
+    )
+    bing_key = BingKey.objects.create(workspace=a, key_sealed="unreadable", added=now)
+    bing_site = BingSite.objects.create(
+        workspace=a, key=bing_key, url="https://a.example/", first_asked_at=now
+    )
+    BingLink.objects.create(workspace=a, site=site, bing_site=bing_site)
+    filters = [{"on": "address", "operator": "contains", "value": "b"}]
+    saved = SavedFilter.objects.create(
+        workspace=a,
+        site=site,
+        name="Theirs",
+        conditions=filters,
+        shared=True,
+        made_by=place["people"]["owner"],
+    )
     return {
+        "by": "words",
+        "group_id": SiteGroup.objects.create(
+            workspace=a, site=site, kind="page", name="Theirs", rules=filters
+        ).id,
+        "filter_id": saved.id,
+        "kept_filter_id": KeptFilter.objects.create(
+            workspace=a, site=site, digest="0", conditions=filters
+        ).id,
+        "key_id": bing_key.id,
+        "bing_site_id": bing_site.id,
+        "alert_id": alert.id,
+        "place_id": to.id,
+        "own_id": own.id,
+        "name": alert.check_name,
         "version_id": version.id,
         "attempt_id": attempt.id,
         "note_id": note.id,
@@ -256,8 +302,12 @@ def _ids(place) -> dict:
         ).id,
         "key": "close-to-the-top",
         "page_id": page.id,
+        "kept_id": AnalyticsProperty.objects.create(workspace=a, number="1", name="A property").id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
+        ).id,
+        "account_id": WorkspaceConnection.objects.create(
+            workspace=a, subject="1001", email="sam@agency.example", token_sealed="unread", connected=now
         ).id,
     }
 
@@ -280,11 +330,22 @@ def _unchanged(place, ids) -> None:
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     assert SavedReport.objects.filter(id=ids["saved_id"], name="A report").exists()
     assert SavedReport.objects.count() == 1
+    assert Alert.objects.get(id=ids["alert_id"]).status == "open" and not SiteCheck.objects.exists()
+    assert [(own.id, own.name) for own in OwnAlert.objects.all()] == [(ids["own_id"], "Our own")]
+    assert [(to.id, to.levels) for to in Destination.objects.all()] == [(ids["place_id"], ["look"])]
+    assert not Webhook.objects.get(id=ids["hook_id"]).deliveries.exists()
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
     assert not Job.objects.filter(kind="publish").exists()
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
+    assert not BrandWords.objects.exists()
+    assert [(g.id, g.name) for g in SiteGroup.objects.all()] == [(ids["group_id"], "Theirs")]
+    saved = SavedFilter.objects.get()
+    assert (saved.id, saved.conditions[0]["value"]) == (ids["filter_id"], "b")
+    assert BingKey.objects.filter(id=ids["key_id"], problem="").exists()
+    assert BingLink.objects.filter(bing_site_id=ids["bing_site_id"]).exists()
+    assert not Job.objects.filter(kind="import_bing").exists()
     assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
@@ -334,6 +395,11 @@ FILE = ("PUT", "/api/publishing/briefs/{brief_id}/settings")
 def _body(place, method: str, path: str):
     if method == "POST" and path in ("/api/workspace/delete", "/api/workspace/exports"):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
+    if (method, path) == ("POST", "/api/alerts/mark"):
+        return {"alerts": [str(Alert.objects.get(workspace=place["a"]).id)], "status": "resolved"}
+    if method in ("POST", "PUT") and re.fullmatch(r"/api/sites/{site_id}/alerts/places(/{place_id})?", path):
+        hook = str(Webhook.objects.get(workspace=place["a"]).id)
+        return {"kind": "webhook", "webhook": hook, "levels": ["look", "watch"]}
     if (method, path) in (SEND, FILE):
         chosen = {"connection": str(PublishConnection.objects.get(workspace=place["a"]).id)}
         return chosen | ({"status": "pending"} if (method, path) == FILE else {})
@@ -366,6 +432,8 @@ OWNER_REFUSED = {
     # Sending a link by email needs the link itself, which only the request that made it saw.
     ("POST", "/api/invites/{invite_id}/email"),
     ("POST", "/api/people/{user_id}/reset-link/email"),
+    # Adding a key asks Bing about it, and no test reaches Bing.
+    ("POST", "/api/bing/keys"),
     # A download needs an archive the worker has built.
     ("GET", "/api/workspace/exports/{export_id}/download"),
 }
@@ -392,6 +460,9 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
     ("GET", "/api/sites/{site_id}/reports/{key}/card"): 400,
+    ("GET", "/api/sites/{site_id}/performance/brand/{by}"): 400,
+    ("GET", "/api/sites/{site_id}/performance/anonymized"): 400,
+    ("POST", "/api/sites/{site_id}/alerts/own/try"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
@@ -401,6 +472,14 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("PUT", "/api/sites/{site_id}/web-vitals/automatic"): 400,  # the install has no key for these
     ("POST", "/api/sites/{site_id}/web-vitals/again"): 400,
     ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
+    ("POST", "/api/sites/{site_id}/analytics/automatic"): 409,  # the site has none of these either
+    ("POST", "/api/analytics/kept/{kept_id}/delete"): 409,  # nothing is kept here either
+    ("POST", "/api/bing/kept/{bing_site_id}/delete"): 409,  # a site uses it
+    ("GET", "/api/sites/{site_id}/bing/performance/table"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance.csv"): 404,
+    ("GET", "/api/sites/{site_id}/bing/links/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/beside"): 404,
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet
@@ -436,7 +515,17 @@ def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
         assert response.status_code == expected, (response.status_code, response.content[:200])
 
 
-@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN])
+# A viewer keeps filters of their own, which nobody else sees. test_saved_filters.py has the rest.
+VIEWERS_OWN = {
+    ("POST", "/api/sites/{site_id}/saved-filters"),
+    ("POST", "/api/sites/{site_id}/kept-filters"),
+}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN and r not in VIEWERS_OWN],
+)
 def test_a_viewer_changes_nothing_through_the_app(place, method, path):
     ids = _ids(place)
     vic = _login("vic@example.com")

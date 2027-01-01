@@ -9,6 +9,7 @@ parts are how filters were first written, so addresses from before still open.""
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -19,6 +20,8 @@ UNREADABLE = "Those filters can't be read. Clear them and try again."
 # Far more than a person writes. A pasted list is one part.
 PARTS_MOST = 200
 VALUES_MOST = 50_000
+# Each of these is looked for inside every address or query, where a list is looked up whole.
+TRIED_MOST = 200
 
 TEXT, CHOICE, NUMBER = "text", "choice", "number"
 _NOT = ("not_contains", "not_starts_with", "not_ends_with", "not_matches", "is_not", "not_in")
@@ -30,6 +33,7 @@ OPERATORS: dict[str, tuple[str, ...]] = {
 _CHOICES: dict[str, tuple[str, ...]] = {
     "device": ("desktop", "mobile", "tablet"),
     "query_is": tuple(words.KINDS),
+    "branded": ("yes", "no"),
     "step": ("optimise", "continue"),
     "score_state": ("none", "old", "current"),
 }
@@ -37,7 +41,11 @@ FIELDS: dict[str, tuple[str, str]] = {
     "query": (TEXT, "Query"),
     "query_is": (CHOICE, "Kind of query"),
     "query_words": (NUMBER, "Words in the query"),
+    "branded": (CHOICE, "Branded"),
+    "query_group": (CHOICE, "Keyword group"),
     "address": (TEXT, "URL"),
+    "page_group": (CHOICE, "Page group"),
+    "tag": (CHOICE, "Brief tag"),
     "title": (TEXT, "Title"),
     "keyword": (TEXT, "Target keyword"),
     "country": (CHOICE, "Country"),
@@ -60,7 +68,11 @@ DIMENSIONS = {
     "query": "query",
     "query_is": "query",
     "query_words": "query",
+    "branded": "query",
+    "query_group": "query",
     "address": "page",
+    "page_group": "page",
+    "tag": "page",
     "country": "country",
     "device": "device",
 }
@@ -77,6 +89,11 @@ FIGURES = (
 # pages can't: each page has all of its own figures there.
 CONSOLE = frozenset({*DIMENSIONS, *FIGURES})
 PAGES = frozenset(FIELDS) - {"country", "device"}
+# What a group's own rules can use: never another group, or two could each wait for the other.
+RULES = {
+    "page": frozenset({"address", "tag"}),
+    "query": frozenset({"query", "query_is", "query_words", "branded"}),
+}
 
 
 class Refused(Exception):
@@ -219,6 +236,7 @@ def _part(found: dict) -> Part:
         not isinstance(on, str)
         or on not in FIELDS
         or found.keys() - {"on", "operator", "value", "to", "values"}
+        or any(isinstance(found.get(key), dict | list) for key in ("value", "to"))
     ):
         raise Refused(UNREADABLE)
     kind, name = FIELDS[on]
@@ -230,12 +248,14 @@ def _part(found: dict) -> Part:
     if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
         raise Refused(UNREADABLE)
     # Spaces in a pattern mean something.
-    cleaned = [_clean(v) if operator.endswith("matches") else _clean(v).strip() for v in values]
+    cleaned = [clean(v) if operator.endswith("matches") else clean(v).strip() for v in values]
     values = tuple(dict.fromkeys(v for v in cleaned if v))
     if not values:
         raise Refused(f"The filter on {_small(name)} is empty.")
     if len(values) > VALUES_MOST:
         raise Refused(f"A list can have up to {VALUES_MOST:,} lines.")
+    if kind == TEXT and operator not in ("is", "is_not", "in", "not_in") and len(values) > TRIED_MOST:
+        raise Refused(f"{name} can be tried against up to {TRIED_MOST} texts at once.")
     if kind == CHOICE:
         values = tuple(v.lower() for v in values)
         if on in _CHOICES and set(values) - set(_CHOICES[on]):
@@ -269,6 +289,25 @@ def _small(name: str) -> str:
     return name if name.isupper() else name[0].lower() + name[1:]
 
 
-def _clean(value: str) -> str:
+def tidy(text: str) -> Any:
+    """Conditions as they can be stored: what `read` passes over, Postgres refuses to hold."""
+
+    def number(said: str) -> float:
+        value = float(said)
+        if not math.isfinite(value):
+            raise Refused("A number in these filters is too large.")
+        return value
+
+    def each(found: Any) -> Any:
+        if isinstance(found, dict):
+            return {clean(key): each(value) for key, value in found.items()}
+        if isinstance(found, list):
+            return [each(value) for value in found]
+        return clean(found) if isinstance(found, str) else found
+
+    return each(json.loads(text, parse_float=number, parse_constant=number))
+
+
+def clean(value: str) -> str:
     """As an import stores it: Postgres can't hold the rest."""
     return value.replace("\x00", "").encode("utf-8", "replace").decode()

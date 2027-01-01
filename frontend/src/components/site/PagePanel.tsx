@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { DayRange, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch, Linkers as PageLinkers } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { BingOnPage } from './BingOnPage'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
 import { Keyword } from './Keyword'
@@ -87,12 +88,13 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                     <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>
                     <tbody>{data.searches.map((s) => <tr key={s.query}><td className="wrap-anywhere">{s.query}</td><td className="n">{count(s.clicks)}</td><td className="n">{count(s.impressions)}</td><td className="n">{shown(s.position, 'position')}</td></tr>)}</tbody>
                   </table>
-                ) : <p className="text-muted-foreground">Google hides the queries for this page.</p>}
+                ) : <p className="text-muted-foreground">Google anonymizes the queries for this page.</p>}
               </section>}
             </>
           )}
           <PageLinks site={site} page={row.id} />
           <Linkers key={row.id} load={() => api.get<PageLinkers>(`/sites/${site.id}/pages/${row.id}/linkers`)} home={site.home} />
+          {search && <BingOnPage site={site.id} page={row.id} period={search.period} />}
         </div>
       </aside>
     </>

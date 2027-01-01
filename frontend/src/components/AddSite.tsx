@@ -54,7 +54,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   onAdded: (sites: Site[]) => void
 }) {
   const google = useLoad(() => api.get<GoogleStatus>('/google'), [])
-  const connected = Boolean(google.data?.configured && (google.data.organisation || google.data.workspace))
+  const connected = Boolean(google.data?.configured && google.data.accounts.some((a) => a.product === 'search_console'))
   const listed = useLoad(() => (connected ? api.get<WorkspaceProperties>('/search-console/properties') : Promise.resolve(null)), [connected])
   const properties = (listed.data?.properties ?? []).filter((p) => p.readable)
   const looking = (google.loading && !google.data) || (connected && listed.loading && !listed.data)
@@ -84,7 +84,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
     setError('')
     setAsking(true)
     try {
-      const got = await api.post<AboutProperty>('/search-console/about', { level: p.level, site_url: p.site_url })
+      const got = await api.post<AboutProperty>('/search-console/about', { site_url: p.site_url })
       if (latest.current !== p.site_url) return
       setAbout(got)
       setAddress(got.home)
@@ -133,7 +133,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
     try {
       onAdded(await api.post<Site[]>('/new-sites', {
         sites: several ? (about?.folders ?? []).filter((f) => folders.includes(f.home)) : [{ name: title, home: address, country }],
-        property: from && { level: from.level, site_url: from.site_url },
+        property: from && { site_url: from.site_url },
       }))
     } catch (err) {
       setError(said(err))
@@ -142,7 +142,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   }
 
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
-  const problem = listed.error?.message ?? (Object.keys(listed.data?.problems ?? {}).length > 0 ? 'Some Search Console properties can’t be listed just now.' : '')
+  const problem = listed.error?.message ?? ((listed.data?.problems ?? []).length > 0 ? 'Some Search Console properties can’t be listed just now.' : '')
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>

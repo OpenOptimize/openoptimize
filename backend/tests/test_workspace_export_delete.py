@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -31,7 +31,25 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
+from analytics.models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    HostDay,
+    KeyEventDay,
+    LandingChannelDay,
+    LandingCountryDay,
+    LandingDay,
+    LandingDeviceDay,
+    LandingSourceDay,
+    PageViewDay,
+    SiteAnalytics,
+    TotalDay,
+)
+from bing import models as bing
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -47,6 +65,7 @@ from briefs.models import (
     Upload,
 )
 from changes.models import Note, NotePage
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -144,6 +163,40 @@ def _person(workspace: Workspace, email: str, role: str = "member") -> User:
 SEARCH_KEY = "fc-key-sentinel"
 
 
+def _fill_bing(workspace: Workspace, site: Site, tag: str, when: datetime) -> list[str]:
+    """A row of everything Bing gives (decision 0180), and the key's secrets."""
+    key = bing.BingKey(workspace=workspace, name=f"{tag} bing", added=when)
+    key.key_sealed = f"{tag}-bing-key-sealed"
+    key.save()
+    held = bing.BingSite.objects.create(workspace=workspace, key=key, url=f"https://{tag}.example/bing/")
+    bing.BingLink.objects.create(workspace=workspace, site=site, bing_site=held)
+    of = {"workspace": workspace, "bing_site": held}
+    figure = {**of, "day": when.date(), "clicks": 1, "impressions": 2}
+    at = {"digest": f"{tag}-d", "address": f"https://{tag}.example/bing/a", "key": f"{tag}.example/bing/a"}
+    query = bing.BingQuery.objects.create(**of, digest=f"{tag}-q", query=f"{tag} bing search")
+    page = bing.BingPage.objects.create(**of, **at, host=f"{tag}.example", path="/bing/a")
+    linked = bing.LinkedPage.objects.create(
+        **of, **at, host=f"{tag}.example", path="/bing/a", count=1, listed=when
+    )
+    bing.Answer.objects.create(**of, method="GetFeeds", asked=when)
+    bing.Skipped.objects.create(**of, method="GetUrlLinks", digest=f"{tag}-s", what=tag, asked=when)
+    bing.TotalDay.objects.create(**figure)
+    bing.QueryStat.objects.create(**figure, query=query)
+    bing.PageStat.objects.create(**figure, page=page)
+    bing.PageQueryStat.objects.create(**figure, page=page, query=query)
+    bing.QueryTrafficDay.objects.create(**figure, query=query)
+    bing.CrawlDay.objects.create(**of, day=when.date())
+    seen = {"first_seen": when, "last_seen": when}
+    bing.CrawlIssue.objects.create(**of, **at, **seen, host=f"{tag}.example", path="/bing/a", http_code=404)
+    bing.InboundLink.objects.create(
+        **of, **seen, page=linked, digest=f"{tag}-l", source=f"https://{tag}.org/"
+    )
+    bing.Sitemap.objects.create(
+        **of, digest=f"{tag}-m", url=f"https://{tag}.example/bing/sitemap.xml", listed=when
+    )
+    return [key.key_sealed]
+
+
 def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     """At least one row of every kind of workspace data, and the secrets that go with them."""
     brief = Brief.objects.create(
@@ -196,6 +249,12 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SavedReport.objects.create(
         workspace=workspace, site=site, report="close-to-the-top", name=f"{tag} report", settings={"goal": 3}
     )
+    said = [{"on": "query", "operator": "contains", "value": tag}]
+    own = {"workspace": workspace, "site": site, "conditions": said}
+    SavedFilter.objects.create(**own, name=f"{tag} filter", made_by=author, shared=True)
+    KeptFilter.objects.create(**own, digest=tag)
+    BrandWords.objects.create(workspace=workspace, site=site, words=[tag])
+    SiteGroup.objects.create(workspace=workspace, site=site, kind="page", name=f"{tag} group", rules=said)
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )
@@ -207,6 +266,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     LinkCheck.objects.create(workspace=workspace, address="https://example.com/b", checked_at=timezone.now())
     SiteCheck.objects.create(workspace=workspace, site=site, check_name="search.fell", on=True)
+    OwnAlert.objects.create(workspace=workspace, site=site, name=f"{tag} own", rule={"metric": "clicks"})
     Alert.objects.create(
         workspace=workspace,
         site=site,
@@ -386,6 +446,12 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         brief_id=brief.id,
         payload={"id": str(brief.id)},
     )
+    slack = Destination(workspace=workspace, site=site, kind="slack", name=f"{tag} channel", by=author)
+    slack.seal(f"https://hooks.slack.com/services/T0/B0/{tag}secret")
+    slack.save()
+    Destination.objects.create(workspace=workspace, kind="webhook", webhook=webhook, by=author)
+    for alert in Alert.objects.filter(workspace=workspace):
+        Told.objects.create(workspace=workspace, destination=slack, alert=alert, news="new")
     old = WorkspaceExport.objects.create(
         workspace=workspace, requested_by=author, status=WorkspaceExport.Status.FAILED
     )
@@ -508,6 +574,38 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     BrandQueryDay.objects.create(**split, query=query, brand="branded")
     HourTotal.objects.create(**split, hour=when)
     HourPage.objects.create(**split, address=address, hour=when)
+    visited = AnalyticsProperty.objects.create(
+        workspace=workspace, number="123456789", name=f"{tag} visits", status="done", blind=["a grant"]
+    )
+    SiteAnalytics.objects.create(workspace=workspace, site=site, property=visited)
+    of_visited = {"workspace": workspace, "property": visited}
+    AnalyticsPart.objects.create(
+        **of_visited, kind="landing", day=when.date(), imported=when, asked=when, revenue_hidden=True
+    )
+    AnalyticsGap.objects.create(**of_visited, kind="landing-source", why="refused", until=when)
+    place = AnalyticsPlace.objects.create(
+        **of_visited, digest=f"{tag}-place", said_host=f"{tag}.example", said_path="/visited"
+    )
+    source = AnalyticsSource.objects.create(
+        **of_visited, digest=f"{tag}-source", source=f"{tag} newsletter", medium="email"
+    )
+    # An account that isn't shown revenue: unknown, so null in the archive too.
+    visits = {
+        "sessions": 5, "engaged": 4, "seconds": 90, "new_people": 3, "key_events": 0.5, "revenue": None,
+    }  # fmt: skip
+    visits = {**of_visited, "day": when.date(), **visits}
+    TotalDay.objects.create(**visits, people=5, active=4, views=9, scrolled=2)
+    HostDay.objects.create(**visits, people=5, active=4, views=9, scrolled=2, host=f"{tag}.example")
+    LandingDay.objects.create(**visits, place=place)
+    LandingChannelDay.objects.create(**visits, place=place, channel="Email")
+    LandingSourceDay.objects.create(**visits, place=place, source=source)
+    LandingCountryDay.objects.create(**visits, place=place, country="AU")
+    LandingDeviceDay.objects.create(**visits, place=place, device="mobile")
+    PageViewDay.objects.create(
+        **of_visited, day=when.date(), place=place, views=9, people=5, seconds=90, scrolled=2, key_events=1
+    )
+    KeyEventDay.objects.create(**of_visited, day=when.date(), place=place, event="sign_up", key_events=1)
+    bing_key = _fill_bing(workspace, site, tag, when)
     return {
         "brief": brief,
         "upload": upload,
@@ -525,6 +623,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             *google,
             app_password,
             connection_row.password_sealed,
+            *bing_key,
         ],
     }
 
@@ -619,13 +718,22 @@ def test_the_fixture_builds_every_tenant_model(two_workspaces):
 # --- export ---------------------------------------------------------------------
 
 
-def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(owner, two_workspaces):
+def test_a_filter_kept_private_is_not_in_the_export(owner, two_workspaces):
+    made = SavedFilter.objects.get(workspace=two_workspaces["a"])
+    SavedFilter.objects.filter(id=made.id).update(shared=False)
     files, _ = _export(owner)
+    assert json.loads(files["saved-filters.json"]) == []
+
+
+def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(owner, two_workspaces):
     a, b = two_workspaces["a"], two_workspaces["b"]
+    # As it was when asked: the worker goes on to other jobs after the export, and those write too.
+    there = {model: list(_rows(model, a)) for model in IN_ARCHIVE}
+    files, _ = _export(owner)
 
     for model, file in IN_ARCHIVE.items():
         text = files[file].decode()
-        for row in _rows(model, a):
+        for row in there[model]:
             wanted = str(row.user_id) if model is Membership else str(row.pk)
             if model is Organisation:
                 wanted = row.name
@@ -701,7 +809,8 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
                 '"token_sealed"',
                 '"secret"',
                 '"secret_sealed"',
-                '"session',
+                '"session"',
+                '"session_',
             ):
                 assert key not in text, f"{key} in {name}"
 

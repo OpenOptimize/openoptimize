@@ -8,20 +8,24 @@ contains a word, but no row of a list of queries is both in one country and out 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from django.db.models import Q, QuerySet
+from django.db.models.expressions import RawSQL
 
 from googledata.models import SearchAddress, SearchQuery
 from googledata.properties import of_site
 from googledata.query import Narrow
 
-from . import patterns, words
+from . import brands, groups, patterns, words
+from .models import BrandWords, SiteGroup
 from .places import ascii_path, spelled
 from .tree import DIMENSIONS, FIELDS, NONE, Group, Part, Refused, parts
 
 NEVER = Q(pk__in=[])
+# An empty Q would be dropped from an "any", and take what it lets in with it.
+ALWAYS = ~NEVER
 
 
 @dataclass(frozen=True)
@@ -94,22 +98,70 @@ class Compiler:
     def _apart(self, item: Part | Group) -> Q:
         on = {DIMENSIONS[part.on] for part in parts(item)}
         if on == {"query"}:
-            return Q(query__in=self._ids(SearchQuery, self._q(item, lambda p: query_q(p))))
+            return Q(query__in=self._ids(SearchQuery, self._q(item, self._query)))
         if on == {"page"}:
-            return Q(address__in=self._ids(SearchAddress, self._q(item, lambda p: address_q(p))))
+            return Q(address__in=self._ids(SearchAddress, self._q(item, self._page)))
         return self._q(item, self._row)
 
     def _ids(self, model, where: Q) -> QuerySet:
+        rows = model.objects.in_workspace(self.workspace).filter(property__in=self._properties())
+        return rows.filter(where).values("id")
+
+    @property
+    def places(self) -> groups.Places:
+        if "places" not in self._known:
+            self._known["places"] = groups.Places(self.workspace, self.site_id)
+        return self._known["places"]
+
+    def _page(self, part: Part, at: str = "") -> Q:
+        if part.on in groups.GROUPED:
+            return among(f"{at}id", self.places.passing(part).addresses)
+        return address_q(part, at)
+
+    def in_group(self, row: SiteGroup, at: str = "") -> Q:
+        """The searches in a keyword group, saved or not."""
+        rules = groups.rules_of(row)
+        # A group without rules has only what was added, and not everything.
+        found = self._q(rules, lambda part: self._query(part, at)) if rules else NEVER
+        if row.added:
+            found |= any_case(f"{at}query", row.added)
+        if row.removed:
+            found &= ~any_case(f"{at}query", row.removed)
+        return found
+
+    def _query(self, part: Part, at: str = "") -> Q:
+        if part.on == "query_group":
+            found = NEVER
+            for row in groups.named(self.workspace, self.site_id, part):
+                with groups.naming(row):
+                    found |= self.in_group(row, at)
+            return _signed(part, found)
+        if part.on != "branded":
+            return query_q(part, at)
+        if "branded" not in self._known:
+            self._known["branded"] = self._branded()
+        if len(set(part.values)) > 1:
+            return NEVER if part.negative else ALWAYS
+        found = among(f"{at}id", self._known["branded"])
+        return found if ("yes" in part.values) != part.negative else ~found
+
+    def _branded(self) -> list[int]:
+        own = BrandWords.objects.in_workspace(self.workspace).filter(site_id=self.site_id).first()
+        if own is None or not own.words:
+            raise Refused("Add this site's brand words first. They're on Search Console, under Branded.")
+        every = SearchQuery.objects.in_workspace(self.workspace).filter(property__in=self._properties())
+        return brands.matched(every.values_list("id", "query").iterator(), own.words, own.never)
+
+    def _properties(self) -> list:
         if "properties" not in self._known:
             self._known["properties"] = [p.id for p in of_site(self.workspace, self.site_id)]
-        rows = model.objects.in_workspace(self.workspace).filter(property__in=self._known["properties"])
-        return rows.filter(where).values("id")
+        return self._known["properties"]
 
     def _row(self, part: Part) -> Q:
         if part.dimension == "query":
-            return query_q(part, "query__")
+            return self._query(part, "query__")
         if part.dimension == "page":
-            return address_q(part, "address__")
+            return self._page(part, "address__")
         return _signed(part, Q((f"{part.on}__in", part.values)))
 
     def _shown(self, part: Part) -> Q:
@@ -123,8 +175,12 @@ class Compiler:
             return found
         if part.dimension == "page":
             # A list of pages is grouped by the address alone.
-            matching = self._ids(SearchAddress, address_q(part)).values("address")
+            matching = self._ids(SearchAddress, self._page(part)).values("address")
             return Q(address__address__in=matching)
+        if part.on in ("branded", "query_group"):
+            # Nor is one of queries by anything but the text.
+            matching = self._ids(SearchQuery, self._query(part)).values("query")
+            return Q(query__query__in=matching)
         return self._row(part)
 
     def _q(self, item: Part | Group, of: Callable[[Part], Q]) -> Q:
@@ -135,6 +191,16 @@ class Compiler:
             q = self._q(each, of)
             found = found & q if item.join == "all" else found | q
         return found
+
+
+def among(field: str, ids: list[int]) -> Q:
+    """As one value however many there are: Postgres takes no more than 65,535."""
+    return Q((f"{field}__in", RawSQL("SELECT unnest(%s::bigint[])", (ids,))))
+
+
+def any_case(field: str, texts: Sequence[str]) -> Q:
+    """Any of these, made small by Postgres on both sides: Python does it otherwise for some letters."""
+    return Q((f"{field}__lower__in", RawSQL("SELECT lower(unnest(%s::text[]))", (list(texts),))))
 
 
 def _edge(on: str, limit: float, *, up: bool) -> float:
@@ -196,7 +262,7 @@ def query_q(part: Part, at: str = "") -> Q:
 
 def text_q(part: Part, text: str) -> Q:
     if part.test in ("is", "in"):
-        return Q((f"{text}__lower__in", [value.lower() for value in part.values]))
+        return any_case(text, part.values)
     if part.test == "matches":
         return _matching(text, part.values)
     lookup = {"contains": "icontains", "starts_with": "istartswith", "ends_with": "iendswith"}[part.test]
