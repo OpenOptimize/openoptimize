@@ -1,27 +1,30 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Check, CircleHelp, ExternalLink, X } from 'lucide-react'
-import type { GoogleApi } from '@/lib/types'
+import type { GoogleApi, GoogleProblem } from '@/lib/types'
 
 const link = 'font-medium underline underline-offset-2 hover:no-underline aria-disabled:opacity-60'
 
-/** Asks again, and says so while it waits. `home` takes the focus if the answer removes this button. */
+/** The problems that kept properties from being listed. With only the API for figures off, they all are. */
+export const unlisted = (problems: GoogleProblem[]) => problems.filter((p) => !p.apis?.[0]?.on)
+
+/** Asks again, and says so while it waits. `home` takes the focus if this button has it when the answer removes it. */
 export function CheckAgain({ label, again, home }: { label: string; again: () => Promise<boolean>; home: RefObject<HTMLElement | null> }) {
   const [checking, setChecking] = useState(false)
-  const pressed = useRef(false)
-  useEffect(() => () => {
-    if (pressed.current) home.current?.focus()
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const own = button.current
+    return () => {
+      if (own && document.activeElement === own) home.current?.focus()
+    }
   }, [home])
-  // Only once the button is known to have stayed: the answer can remove it in this same step.
-  useEffect(() => { if (!checking) pressed.current = false }, [checking])
   const check = async () => {
     if (checking) return
-    pressed.current = true
     setChecking(true)
     await again()
     setChecking(false)
   }
   // Not `disabled`, which would drop the focus while it waits.
-  return <button type="button" className={link} aria-disabled={checking} onClick={() => void check()}><span aria-live="polite">{checking ? 'Checking…' : label}</span></button>
+  return <button ref={button} type="button" className={link} aria-disabled={checking} onClick={() => void check()}>{checking ? 'Checking…' : label}</button>
 }
 
 /** The Google APIs an install needs, which are off, and where to turn each one on. */

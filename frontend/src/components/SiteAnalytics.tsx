@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { ChartColumn, Download, ListChecks, Square } from 'lucide-react'
 import { ANALYTICS_GUIDE } from '@/components/GoogleConnection'
-import { ApisOff } from '@/components/ApisOff'
+import { ApisOff, unlisted } from '@/components/ApisOff'
 import { Notice } from '@/components/Head'
 import { EraseHistory, KeepOrDelete, span } from '@/components/SearchHistory'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -206,7 +206,7 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
         </Notice>
       ))}
       {loading && !data && <p className="py-3 text-muted-foreground">Asking Google…</p>}
-      {data && rows.length === 0 && data.problems.length === 0 && (
+      {data && rows.length === 0 && unlisted(data.problems).length === 0 && (
         <p className="py-3 text-muted-foreground">No connected Google account can read any Google Analytics property. Connect one that can in Settings → Integrations.</p>
       )}
       {rows.length > 10 && (

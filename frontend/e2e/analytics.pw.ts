@@ -72,8 +72,27 @@ test('choosing a site’s properties names the API that is off too', async ({ pa
   await dialog.getByRole('button', { name: 'Choose properties' }).click()
   await expect(dialog.getByRole('listitem').filter({ hasText: 'Data API: couldn’t be checked' }).getByRole('link', { name: /Check it/ })).toBeVisible()
   api.analyticsAvailable = { properties: [], problems: [] }
+  // Typing in the meantime isn't interrupted when the answer comes.
+  let answer = () => {}
+  const held = new Promise<void>((done) => { answer = done })
+  await page.route('**/analytics/available', async (route) => { await held; await route.fallback() })
   await dialog.getByRole('button', { name: 'Check again' }).click()
+  await dialog.getByRole('button', { name: 'Save properties' }).focus()
+  answer()
   await expect(dialog.getByRole('list', { name: 'Google APIs needed' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Save properties' })).toBeFocused()
+})
+
+test('with only the API for figures off, an account with no properties still says so', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account()]
+  api.workspaceAnalytics = { properties: [], problems: [{ email: 'sam@example.com', problem: 'api-off', apis: [
+    { name: 'Google Analytics Admin API', about: 'Lists your properties', on: true, link: 'https://console.cloud.google.com/a' },
+    { name: 'Google Analytics Data API', about: 'Gives their figures', on: false, link: 'https://console.cloud.google.com/b' },
+  ] }] }
+  await page.goto('/settings/integrations')
+  await expect(page.getByText('The connected account has no Analytics properties.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Turn on/ })).toHaveCount(1)
 })
 
 test('Analytics accounts connect on their own, apart from Search Console', async ({ page, api }) => {

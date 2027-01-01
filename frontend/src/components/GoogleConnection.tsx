@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Link2, Plus, Unlink } from 'lucide-react'
-import { ApisOff, CheckAgain } from '@/components/ApisOff'
+import { ApisOff, CheckAgain, unlisted } from '@/components/ApisOff'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GUIDE } from '@/components/Shell'
@@ -269,7 +269,7 @@ function Properties({ product, accounts, data, error, loading, reload }: { produ
           {p === 'unreachable' && <> <CheckAgain label="Try again" again={reload} home={home} /></>}
         </Notice>
       ))}
-      {data.properties.length === 0 && data.problems.length === 0 && (
+      {data.properties.length === 0 && unlisted(data.problems).length === 0 && (
         <div className="box px-4 py-5 text-muted-foreground max-sm:px-3.5">{accounts.length > 1 ? 'The connected accounts have' : 'The connected account has'} no {PRODUCTS[product].short} properties.</div>
       )}
       {data.properties.length > 0 && (
@@ -290,7 +290,7 @@ function Properties({ product, accounts, data, error, loading, reload }: { produ
                     {name}
                     {p.note && <span className="block text-[12.5px] font-normal text-muted-foreground">{p.note}</span>}
                     {/* Unless it only couldn't be asked just now. */}
-                    {!p.readable && p.sites.length > 0 && data.problems.every((x) => x.problem === 'reconnect') && <span className="block text-[12.5px] font-normal text-(--over-fg)">Not updating</span>}
+                    {!p.readable && p.sites.length > 0 && unlisted(data.problems).every((x) => x.problem === 'reconnect') && <span className="block text-[12.5px] font-normal text-(--over-fg)">Not updating</span>}
                   </th>
                   <td className="px-2 py-2.5 wrap-anywhere max-sm:min-w-0 max-sm:flex-1 max-sm:p-0">
                     {p.sites.length > 0 ? p.sites.map((s) => s.name).join(', ') : <span className="text-muted-foreground">No site</span>}
