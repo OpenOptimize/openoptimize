@@ -61,6 +61,8 @@ class Found:
     compared: bool
     # Those without a position because too few of the days have come in to tell.
     unknown: frozenset[str] = frozenset()
+    # Whether some days haven't come in for one that wasn't seen on the others.
+    partly: bool = False
 
 
 def _compared(ask: Ask) -> bool:
@@ -86,16 +88,19 @@ def _found(ask: Ask) -> Found:
     address = dict(pages.values_list("id", "address"))
     gone = tracked.missing(ask.workspace, ask.site.id, now, wanted)
     most = MISSING_MOST * ((now[1] - now[0]).days + 1)
-    rows, unknown = [], set()
+    rows, unknown, partly = [], set(), False
     for one, why in wanted.items():
         lacks = len(gone[one]) > most
         none = len(gone[one]) == (now[1] - now[0]).days + 1
         rows.append(
             _row(one, why, found[one], now, before, address.get(one.page, ""), len(gone[one]), lacks, none)
         )
-        if lacks and rows[-1].values["position"] is None:
-            unknown.add(rows[-1].id)
-    return Found(rows, compared, frozenset(unknown))
+        if rows[-1].values["position"] is None:
+            if lacks:
+                unknown.add(rows[-1].id)
+            elif gone[one]:
+                partly = True
+    return Found(rows, compared, frozenset(unknown), partly)
 
 
 def _row(
@@ -196,7 +201,8 @@ def _card(found: Found) -> Card:
         return Card(0, "searches followed", "Choose searches to follow, or give your pages target keywords.")
     said = [_moved(row, found.unknown) for row in found.rows]
     up, down, unseen = said.count(UP), said.count(DOWN), said.count(UNSEEN)
-    lost = f" {unseen:,} {'wasn’t' if unseen == 1 else 'weren’t'} seen." if unseen else ""
+    when = " on the days that have come in" if found.partly else ""
+    lost = f" {unseen:,} {'wasn’t' if unseen == 1 else 'weren’t'} seen{when}." if unseen else ""
     if found.unknown:
         lost += f" Too few days have come in for {len(found.unknown):,}."
     of = f"of {counted(total, 'search', 'searches')}"

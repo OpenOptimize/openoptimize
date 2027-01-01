@@ -47,23 +47,20 @@ def _queries(part: Part, texts: Collection[str]) -> set[str]:
     agree on capitals and spaces in every language."""
     if part.on == "query_words":
         pattern = counted_words(part)
-        return _where(texts, "t ~ %s", [] if pattern is None else [pattern])
+        return _where(texts, "t ~ ANY(%s)", [] if pattern is None else [pattern])
     if part.on == "query_is":
-        return _where(texts, "t ~* %s", [words.KINDS[kind] for kind in part.values])
+        return _where(texts, "t ~* ANY(%s)", [words.KINDS[kind] for kind in part.values])
     if part.test == "matches":
         return matching(texts, part.values)
     if part.test in ("is", "in"):
-        return _where(texts, "LOWER(t) = ANY(%s)", [[value.lower() for value in part.values]])
+        return _where(texts, "LOWER(t) = ANY(%s)", [value.lower() for value in part.values])
     before, after = {"contains": ("%", "%"), "starts_with": ("", "%"), "ends_with": ("%", "")}[part.test]
     like = [before + connection.ops.prep_for_like_query(value) + after for value in part.values]
-    return _where(texts, "UPPER(t) LIKE UPPER(%s)", like)
+    return _where(texts, "UPPER(t) LIKE ANY(ARRAY(SELECT UPPER(p) FROM unnest(%s::text[]) AS p))", like)
 
 
-def _where(texts: Collection[str], test: str, given: Collection[Any]) -> set[str]:
-    """Those that pass the test with any of what is given."""
-    found: set[str] = set()
+def _where(texts: Collection[str], test: str, given: list[str]) -> set[str]:
+    """Those that pass the test with any of what is given, in one go, as there can be many texts."""
     with connection.cursor() as cursor:
-        for one in given:
-            cursor.execute(f"SELECT t FROM unnest(%s::text[]) AS t WHERE {test}", [list(texts), one])
-            found.update(text for (text,) in cursor.fetchall())
-    return found
+        cursor.execute(f"SELECT t FROM unnest(%s::text[]) AS t WHERE {test}", [list(texts), given])
+        return {text for (text,) in cursor.fetchall()}

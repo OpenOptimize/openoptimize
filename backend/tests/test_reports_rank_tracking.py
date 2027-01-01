@@ -272,6 +272,21 @@ def test_one_followed_for_a_merged_page_wins_over_a_stop(fixture_site, stopped_f
 
 
 @database
+def test_not_seen_is_said_of_the_days_that_came_in(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    assert days_of(client, site, search="gone") == []
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 10, 6.0)] for n in range(60)})
+    follow(client, site, "gone")
+    said = get(client, site, RANKS)
+    assert "wasn't seen for it on these dates" in said["rows"][0]["why"]
+    assert "1 wasn’t seen. " in said["card"]["sentence"]
+    lose(site, {NEWEST - DAY * n for n in range(5, 12)})
+    said = get(client, site, RANKS)
+    assert "wasn't seen for it on the days that have come in" in said["rows"][0]["why"]
+    assert "1 wasn’t seen on the days that have come in." in said["card"]["sentence"]
+
+
+@database
 def test_a_quiet_day_is_not_a_missing_one(fixture_site):  # noqa: F811
     """Google lists no day on which nothing on the site was shown."""
     client, site, _, _ = fixture_site
