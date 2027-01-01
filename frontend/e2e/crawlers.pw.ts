@@ -266,7 +266,7 @@ test('visits from AI tools are beside each page, and say so when they aren’t k
   await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits' })
   await page.getByRole('combobox', { name: 'Visits' }).selectOption({ label: 'None found, not certain' })
   await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits', visited: 'unsure' })
-  const lacks = { missing: 0, sampled: 0, held_back: 0, rolled_up: 0 }
+  const lacks = { missing: 0, unfinished: 0, sampled: 0, held_back: 0, rolled_up: 0 }
   api.aiReads.visits = { state: 'absent', complete: false, ...lacks, sessions: 0, pages: 0 }
   for (const row of api.aiReads.rows) row.visits = null
   await page.goto('/sites/s1/crawlers?list=ai')

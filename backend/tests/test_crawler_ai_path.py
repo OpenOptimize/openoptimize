@@ -102,7 +102,9 @@ def test_dates_with_no_log_say_nothing_of_any_page(owner, read):
         "visits": {
             "state": "none",
             "complete": False,
-            **dict.fromkeys(("missing", "sampled", "held_back", "rolled_up", "sessions", "pages"), 0),
+            **dict.fromkeys(
+                ("missing", "unfinished", "sampled", "held_back", "rolled_up", "sessions", "pages"), 0
+            ),
         },
         "page": 1,
         "page_size": 50,

@@ -465,6 +465,7 @@ class AiVisitsOut(Schema):
     # Whether a page none were found for had none. The days after it are why not.
     complete: bool
     missing: int
+    unfinished: int
     sampled: int
     held_back: int
     rolled_up: int

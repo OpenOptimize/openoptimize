@@ -235,8 +235,8 @@ visits, or without.
 - A page that is read and has no visits may not be used in answers, or may be used
   without a link. Neither can be seen from here.
 - The real number is higher, as many visits arrive with no source.
-- A dash means the number isn't known. While days are missing from Google's figures, or
-  Google left small numbers out, a page with no visits found has a dash and not 0. Choose
+- A dash means the number isn't known. Google takes two or three days to finish counting.
+  While days are missing or not finished, or Google left small numbers out, a page with no visits found has a dash and not 0. Choose
   **None found, not certain** to list those.
 - On dates with no log, the visits are still here, and what crawlers read has a dash.
 - The visits are from any AI tool, whichever crawlers you choose.

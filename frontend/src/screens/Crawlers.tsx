@@ -23,6 +23,7 @@ function lacking(v: AiReads['visits']): string {
   if (v.complete) return ''
   const said = [
     v.missing > 0 && `${plural(v.missing, 'day')} of its figures ${v.missing === 1 ? 'is' : 'are'} missing.`,
+    v.unfinished > 0 && `Google may not have finished counting ${plural(v.unfinished, 'day')}.`,
     v.sampled > 0 && `Google worked out ${plural(v.sampled, 'day')} from a sample.`,
     v.held_back > 0 && `Google held back small figures on ${plural(v.held_back, 'day')}.`,
     v.rolled_up > 0 && `Google put its smallest rows together on ${plural(v.rolled_up, 'day')}.`,
@@ -298,7 +299,7 @@ function Screen({ site }: { site: Site }) {
                       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" maxLength={1000} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                     </label>
                   {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
-                  {list === 'ai' && (ai?.visits.state === 'held' || !!get('visited')) && <Pick label="Visits" value={get('visited')} set={(v) => change({ visited: v, open: '' })} options={[['', 'Visits or none'], ['yes', 'Visited from AI'], ...(ai?.visits.complete || get('visited') === 'no' ? [['no', 'No visits from AI'] as [string, string]] : []), ...((ai && !ai.visits.complete) || get('visited') === 'unsure' ? [['unsure', 'None found, not certain'] as [string, string]] : [])]} />}
+                  {list === 'ai' && (ai?.visits.state === 'held' || !!get('visited')) && <Pick label="Visits" value={get('visited')} set={(v) => change({ visited: v, open: '' })} options={[['', 'Visits or none'], ['yes', 'Visited from AI'], ...(ai?.visits.complete || get('visited') === 'no' ? [['no', 'No visits from AI'] as [string, string]] : []), ...((ai?.visits.state === 'held' && !ai.visits.complete) || get('visited') === 'unsure' ? [['unsure', 'None found, not certain'] as [string, string]] : [])]} />}
                   {list === 'ai' && <Pick label="Step" value={get('step')} set={(v) => change({ step: v, open: '' })} options={[['', `All pages${ai?.steps ? `, ${count(ai.steps.read + ai.steps.asked + ai.steps.never)}` : ''}`], ...(Object.keys(STEPS) as AiStep[]).map((s): [string, string] => [s, `${STEPS[s]}${ai?.steps ? `, ${count(ai.steps[s])}` : ''}`])]} />}
                   {(list === 'pages' || list === 'ai' || list === 'unknown') && narrow && <SortBy value={sort} set={(s) => change({ sort: s, direction: '' })} options={sorts.map((s) => [s, sortName(s)])} />}
                   {save}

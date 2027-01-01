@@ -113,6 +113,8 @@ class Visits:
     state: str
     # Days with no figures, or without those of one of the site's properties.
     missing: int = 0
+    # Days held as they were before Google had finished counting them: the newest two or three.
+    unfinished: int = 0
     # Days Google worked out from a sample, held small figures back on, or put its smallest rows together on.
     sampled: int = 0
     held_back: int = 0
@@ -124,7 +126,8 @@ class Visits:
     @property
     def complete(self) -> bool:
         """Whether a page none were found for had none."""
-        return self.state == "held" and not (self.missing or self.sampled or self.held_back or self.rolled_up)
+        lacks = self.missing or self.unfinished or self.sampled or self.held_back or self.rolled_up
+        return self.state == "held" and not lacks
 
 
 def add_visits(log: CrawlerLog, period: Period, found: list[Row]) -> Visits:
@@ -146,6 +149,7 @@ def add_visits(log: CrawlerLog, period: Period, found: list[Row]) -> Visits:
     said = Visits(
         "held",
         missing=len(cover["gaps"]) + cover["short"],
+        unfinished=visits.unfinished(workspace, site_id, Split.SOURCE, period),
         sampled=cover["sampled"],
         held_back=cover["held_back"],
         rolled_up=cover["rolled_up"],

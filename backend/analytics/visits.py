@@ -24,7 +24,7 @@ from googledata.sitepages import Period
 from sites.models import Page, PageUrl, SitePage
 
 from . import ai_tools, figures, kinds, upkeep
-from .importing import UNCOUNTED, zone_of
+from .importing import UNCOUNTED, counted, zone_of
 from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, AnalyticsSource, Kind
 from .properties import BUSY, of_site
 
@@ -221,6 +221,19 @@ def from_ai(workspace, site_id, period: Period) -> dict[str, int]:
     rows = _rows(workspace, site_id, Kind.SOURCE, period, Asked([period], cut="ai"))
     summed = rows.order_by().values_list("place__key").annotate(n=Sum("sessions"))
     return dict(summed)
+
+
+def unfinished(workspace, site_id, kind: Kind, period: Period) -> int:
+    """How many of these days are held as they were before Google had finished counting them."""
+    found = {p.id: p for p in of_site(workspace, site_id)}
+    parts = figures.days_held(workspace, list(found.values()), kind).filter(day__range=period)
+    return len(
+        {
+            day
+            for property_id, day, asked in parts.values_list("property_id", "day", "asked")
+            if not counted(day, _today(found[property_id], asked))
+        }
+    )
 
 
 def _sums(kind: Kind) -> dict[str, Any]:

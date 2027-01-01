@@ -32,6 +32,10 @@ WEEK = 7
 CHART_DAYS = 91
 # Days are looked at from this hour on, in UTC, so that the last of one has had time to come in.
 FROM_HOUR = 2
+# A log older than this, such as last year's added by hand, says nothing of how things are now.
+STALE = 14
+# The longest to wait for something that has skipped days before, so one long gap doesn't hide the next.
+PATIENCE_MAX = 14
 # How long a crawler can be gone, or errors be up, before that is how things are now.
 SETTLED = 28
 # Of the days there are, how many of a week it takes to say anything of it.
@@ -57,6 +61,10 @@ def newest(workspace: Workspace, site_id: UUID) -> date | None:
     day = min(held[-1], timezone.now().astimezone(UTC).date()) - DAY
     if day < held[0]:
         raise CannotSay("There isn't a whole day of the log yet.")
+    if day < timezone.now().astimezone(UTC).date() - DAY * STALE:
+        raise CannotSay(
+            f"The last whole day of the log is {_on(day)}, too long ago to say how things are now."
+        )
     return day
 
 
@@ -132,6 +140,11 @@ def _longest_gap(came: set[date], days: list[date]) -> int:
     return longest
 
 
+def _patience(days: int, came: set[date], before: list[date]) -> int:
+    """How many days without it to wait for: longer for one that skips days, by the most it has skipped."""
+    return max(days, min(PATIENCE_MAX, 2 * _longest_gap(came, before) + 1))
+
+
 def _pages(log: CrawlerLog, rows: QuerySet) -> list[Item]:
     """The addresses behind these totals by address, most asked for first."""
     rows = rows.exclude(address__host="").order_by()
@@ -186,9 +199,8 @@ def stopped(look: Look) -> list[Found]:
         before = [day for day in _span(last, SETTLED) if day in held]
         came = sum(day in days for day in before)
         asked = sum(days.get(day, 0) for day in before)
-        # Only days something else came in for show that this one didn't. One that skips days is given
-        # longer, by the most it has skipped.
-        patience = max(look.settings.days, 2 * _longest_gap(set(days), before) + 1)
+        # Only days something else came in for show that this one didn't.
+        patience = _patience(look.settings.days, set(days), before)
         gone = len(since) >= patience and (look.day - last).days <= SETTLED
         # One that only comes now and then hasn't stopped.
         steady = len(before) >= 2 * WEEK and 2 * came >= len(before) and asked >= look.settings.least
@@ -278,7 +290,9 @@ def _errors(look: Look, log: CrawlerLog, held: set[date], now: list[date]) -> li
     first = look.day - DAY * (CHART_DAYS - 1)
     pages = figures._page_rows(log, Asked()).filter(day__range=(first, look.day))
     every = _by_day(pages)
-    missing = pages.filter(status__in=notfound.NOT_THERE)
+    # Not those of addresses past the most that are kept apart: they share one row, and nothing says which
+    # of them ever worked.
+    missing = pages.filter(status__in=notfound.NOT_THERE).exclude(address__host="")
     spelled = missing.annotate(spelled=Concat(F("address__host"), F("address__path")))
     never = notfound.never_there(log, spelled, worked=notfound.GIVEN)
     kinds = {
@@ -300,7 +314,8 @@ def _errors(look: Look, log: CrawlerLog, held: set[date], now: list[date]) -> li
                 subject=subject,
                 title=title,
                 severity=LOOK,
-                what=f"{what} The last 7 days beside the 7 up to {_on(rise.before[-1])}, before it rose.",
+                what=f"{what} The 7 days up to {_on(look.day)} beside the 7 up to "
+                f"{_on(rise.before[-1])}, before it rose.",
                 figures=[
                     Figure("Requests answered so", bad, was),
                     Figure("Share of requests", _share(bad, asked), _share(was, asked_was), "%"),
@@ -319,6 +334,10 @@ def _rise(look: Look, held: set[date], counts: _Counts) -> tuple[_Rise | None, b
     gone through in turn, as the alert kept from last time can be of an earlier rise."""
     rise: _Rise | None = None
     unsure = False
+
+    def rose(now: list[date], before: list[date], *, going: bool) -> bool:
+        return _rose(look.settings, *counts.of(now), *counts.of(before), going=going)
+
     for day in _span(look.day, CHART_DAYS)[2 * WEEK - 1 :]:
         now = _span(day, WEEK)
         unsure = False
@@ -326,13 +345,17 @@ def _rise(look: Look, held: set[date], counts: _Counts) -> tuple[_Rise | None, b
             continue
         if rise and (day - rise.began).days > SETTLED:
             rise = None
-        before = rise.before if rise else _span(now[0] - DAY, WEEK)
+        just = _span(now[0] - DAY, WEEK)
+        # A level that had settled can rise again, and that one's days are its own.
+        if rise and just[0] >= rise.began and _held(just, held) >= ENOUGH and rose(now, just, going=False):
+            rise = None
+        before = rise.before if rise else just
         (bad, asked), (was, asked_was) = counts.of(now), counts.of(before)
         if _held(before, held) < ENOUGH or not asked_was:
             # Nothing to put it beside, which matters only if there are errors.
             unsure = bad >= look.settings.least
             continue
-        if not _rose(look.settings, bad, asked, was, asked_was, going=rise is not None):
+        if not rose(now, before, going=rise is not None):
             rise = None
         elif rise is None:
             # The first day nearer to what it is now than to what it was.
@@ -391,11 +414,12 @@ def blocked(look: Look) -> list[Found]:
         going = look.was(crawler)
         easier = 0.5 if going else 1
         few = every < look.settings.least * easier
-        if going and few and every == no and _came_lately(pages, crawler, look.day):
-            # It hardly came and wasn't let in, which doesn't show it would be.
+        mostly = no * 100 >= every * look.settings.percent * easier
+        if going and few and mostly and _came_lately(pages, crawler, look.day):
+            # It hardly came and was mostly still refused, which doesn't show it would be let in.
             look.unsure.add(crawler)
             continue
-        if no < look.settings.least * easier or no * 100 < every * look.settings.percent * easier:
+        if no < look.settings.least * easier or not mostly:
             continue
         refused = pages.filter(crawler=crawler, status__in=REFUSED)
         by_day = _by_day(refused)
@@ -410,8 +434,8 @@ def blocked(look: Look) -> list[Found]:
                 subject=crawler,
                 title=f"{name} is being turned away",
                 severity=LOOK if figures.kind_of(crawler) == Kind.AI_ANSWERS else WATCH,
-                what=f"{no:,} of its {_count(every, 'request')} for pages in the last 7 days were refused, "
-                f"with {answered}.",
+                what=f"{no:,} of its {_count(every, 'request')} for pages in the 7 days up to "
+                f"{_on(look.day)} were refused, with {answered}.",
                 figures=[
                     Figure("Refused", no),
                     Figure("Share of its requests", _share(no, every), None, "%"),
@@ -465,7 +489,7 @@ def silent(look: Look) -> list[Found]:
     last = max(sent)
     quiet = (today - last).days - 1
     # A site that few crawlers read has days without any, so it is given longer by the most it has had.
-    patience = max(look.settings.days, 2 * _longest_gap(sent, _span(last, SETTLED)) + 1)
+    patience = _patience(look.settings.days, sent, _span(last, SETTLED))
     if quiet < patience or _held(_span(last, WEEK), sent) < ENOUGH:
         return []
     if LogBatch.objects.in_workspace(look.workspace).filter(log=log, upload=None).exists():

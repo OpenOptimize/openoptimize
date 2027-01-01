@@ -288,7 +288,8 @@ class PagesReadByAiOut(DatedOut):
     )
     visits_state: Literal["none", "absent", "partial", "whole"] = Field(
         description="`none` without Google Analytics, `absent` when it has nothing for these dates, "
-        "`partial` when some of its figures are missing or Google left some out, or `whole`."
+        "`partial` when some of its figures are missing, not fully counted yet or "
+        "left out by Google, or `whole`."
     )
     total_rows: int
     rows: list[PageReadByAiRow]
@@ -665,6 +666,7 @@ def _of_visits(visits: aipath.Visits) -> list[str]:
         f"{'1 day' if n == 1 else f'{n} days'} {why}"
         for n, why in (
             (visits.missing, "missing, in whole or in part"),
+            (visits.unfinished, "not fully counted by Google when last asked for"),
             (visits.sampled, "worked out by Google from a sample"),
             (visits.held_back, "with small figures held back by Google"),
             (visits.rolled_up, "with the smallest rows put together by Google"),

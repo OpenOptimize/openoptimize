@@ -7073,7 +7073,7 @@
             "type": "integer"
           },
           "visits_state": {
-            "description": "`none` without Google Analytics, `absent` when it has nothing for these dates, `partial` when some of its figures are missing or Google left some out, or `whole`.",
+            "description": "`none` without Google Analytics, `absent` when it has nothing for these dates, `partial` when some of its figures are missing, not fully counted yet or left out by Google, or `whole`.",
             "enum": [
               "none",
               "absent",

@@ -11,7 +11,7 @@ from alerts import registry, runs
 from alerts.models import Alert, SiteCheck
 from briefs import jobs
 from briefs.models import Job
-from crawlers import alerting
+from crawlers import alerting, counting
 from crawlers.models import CrawlerLog, LogBatch, LogDay
 from sites.models import Site
 
@@ -74,6 +74,23 @@ def test_it_waits_for_enough_days(owner, site):  # noqa: F811
     bring(owner, site, *steady(40, 1), *steady(40, 5, BINGBOT))
     assert alerting.stopped(look(site, of="stopped")) == []
     assert names(alerting.stopped(look(site, of="stopped", days=4))) == ["bingbot"]
+
+
+def test_one_long_gap_doesnt_hide_the_next(owner, site):  # noqa: F811
+    came = [
+        asked("/au/a", BINGBOT, ago(day, m))
+        for day in (*range(45, 30, -1), *range(20, 15, -1))
+        for m in range(3)
+    ]
+    bring(owner, site, *steady(45, 0), *came)
+    assert names(alerting.stopped(look(site, of="stopped"))) == ["bingbot"]
+    assert alerting.stopped(look(site, of="stopped", back=3)) == []
+
+
+def test_an_old_log_says_nothing_of_now(owner, site):  # noqa: F811
+    bring(owner, site, *steady(60, 20), *steady(60, 30, BINGBOT))
+    assert not Alert.objects.exists()
+    assert "too long ago" in SiteCheck.objects.get(check_name="crawlers.stopped").unsure
 
 
 def test_days_with_no_log_dont_count_as_days_without_it(owner, site):  # noqa: F811
@@ -199,6 +216,21 @@ def test_a_second_rise_is_told_whatever_is_kept_of_the_first(owner, site):  # no
         assert names(found) == ["server"] and found[0].began == TODAY - 14 * DAY
 
 
+def test_a_rise_on_top_of_a_rise_starts_again(owner, site):  # noqa: F811
+    bring(owner, site, *steady(70, 1), *steady(70, 1, path="/au/b"), *errors(40, 1, 5), *errors(20, 1, 60))
+    for back in (14, 10, 1):
+        found = alerting.errors(look(site, of="errors", back=back))
+        assert names(found) == ["server"] and found[0].began == TODAY - 20 * DAY
+
+
+def test_addresses_past_the_most_kept_apart_arent_pages_that_worked(owner, site, monkeypatch):  # noqa: F811
+    bring(owner, site, *steady(20, 1))
+    monkeypatch.setattr(counting, "ADDRESSES_MAX", 1)
+    more = [*errors(20, 1, 1, status=200, path="/au/new"), *errors(7, 1, 9, status=404, path="/au/made-up")]
+    bring(owner, site, *more, name="b.log")
+    assert alerting.errors(look(site, of="errors")) == []
+
+
 def test_it_began_on_the_day_it_rose(owner, site):  # noqa: F811
     bring(owner, site, *steady(30, 1), *errors(1, 1, 30))
     assert alerting.errors(look(site, of="errors"))[0].began == TODAY - DAY
@@ -276,6 +308,9 @@ def test_one_that_hardly_came_since_may_still_be_turned_away(owner, site):  # no
     bring(owner, site, *steady(3, 2, GPTBOT), name="b.log")
     let_in = look(site, of="blocked", going={"gptbot": going(TODAY - 12 * DAY)})
     assert alerting.blocked(let_in) == [] and let_in.unsure == set()
+    bring(owner, site, *steady(3, 2, GPTBOT, status=403), name="c.log")
+    half = look(site, of="blocked", going={"gptbot": going(TODAY - 12 * DAY)})
+    assert alerting.blocked(half) == [] and half.unsure == {"gptbot"}
     later = look(site, of="blocked", going={"claudebot": going(TODAY - 12 * DAY)})
     assert alerting.blocked(later) == [] and later.unsure == set()
 

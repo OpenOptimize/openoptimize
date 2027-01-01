@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import timedelta
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from analytics.models import AnalyticsPart, Kind
 from crawlers.models import LogDay
@@ -22,8 +24,13 @@ from .test_crawlers_screen import ago, checked  # noqa: F401 - a fixture
 # `Held` puts figures in without the locks an import takes.
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.no_lock_order_check]
 CHATGPT = ("chatgpt.com", "referral")
-LACKS = dict.fromkeys(("missing", "sampled", "held_back", "rolled_up"), 0)
+LACKS = dict.fromkeys(("missing", "unfinished", "sampled", "held_back", "rolled_up"), 0)
 WHOLE = {"state": "held", "complete": True, **LACKS, "sessions": 0, "pages": 0}
+
+
+def settle() -> None:
+    """As if every day had been asked for once Google had finished counting it."""
+    AnalyticsPart.objects.update(asked=timezone.now() + timedelta(days=3))
 
 
 @pytest.fixture
@@ -31,6 +38,7 @@ def came(read):  # noqa: F811
     at, ids = read
     host = PageUrl.objects.get(page=ids["/au/a"]).key.split("/")[0]
     held = Held(at["id"])
+    settle()
     held.visit(3, "/au/a", host=host, source=CHATGPT, sessions=4)
     held.visit(4, "/au/a", host=host, source=("perplexity.ai", "referral"), sessions=2)
     held.visit(3, "/au/a", host=host, sessions=50)
@@ -83,6 +91,7 @@ def test_visits_that_arent_known_are_never_none(owner, read):  # noqa: F811
     assert get(owner, at, visited="no")["rows"] == [] == get(owner, at, visited="yes")["rows"]
     assert "Visits" not in owner.get(f"/api/sites/{at['id']}/crawlers/ai.csv").content.decode()
     Held(at["id"])
+    settle()
     assert get(owner, at)["visits"] == WHOLE
     parts = AnalyticsPart.objects.filter(kind=Kind.SOURCE)
     parts.filter(day__in=parts.order_by("-day").values_list("day", flat=True)[:2]).delete()
@@ -104,7 +113,10 @@ def spoil(how: str) -> None:
     """Leave one day's figures less than whole."""
     parts = AnalyticsPart.objects.filter(kind=Kind.SOURCE)
     day = parts.filter(day=ago(3).date())
-    day.delete() if how == "missing" else day.update(**{how: True})
+    if how == "missing":
+        day.delete()
+    else:
+        day.update(**({"asked": ago(2)} if how == "unfinished" else {how: True}))
 
 
 @pytest.mark.parametrize("how", LACKS)
@@ -124,6 +136,13 @@ def test_none_found_in_figures_that_arent_whole_is_not_none(owner, ask, came, ho
     public = ask(f"/sites/{at['id']}/crawlers/ai")
     assert public["visits_state"] == "partial" and [r["visits"] for r in public["rows"]] == [6, None, 1, None]
     assert any("aren't whole: 1 day" in note for note in public["notes"])
+
+
+def test_days_google_is_still_counting_arent_whole(owner, came):
+    at, _ids, _host, _held = came
+    AnalyticsPart.objects.update(asked=timezone.now())
+    said = get(owner, at)["visits"]
+    assert said["unfinished"] == 2 and not said["complete"]
 
 
 def test_visits_on_a_day_with_no_log_are_still_here(owner, ask, came):  # noqa: F811
