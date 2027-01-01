@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen, ChartLine, ChartNoAxesColumn, Check, ChevronsUpDown, CircleHelp, FileText, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, Bot, ChartLine, ChartNoAxesColumn, Check, ChevronsUpDown, CircleHelp, ClipboardList, FileSearch, FileText, Folders, Gauge, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, type LucideIcon, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, ScanSearch, Search, Settings, UserRound } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { SiteIcons, SiteMark } from './SiteIcon'
+import { pressing, useCounts, useLoadCounts } from '@/lib/alerts'
 import { initials } from '@/lib/format'
 import { MAC, useFocusing } from '@/lib/focus'
 import { useLook } from '@/lib/look'
@@ -65,6 +66,7 @@ function BriefSearch() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  const phone = useNarrow(640)
   useEffect(() => {
     if (!onList) setText('')
   }, [onList])
@@ -84,7 +86,7 @@ function BriefSearch() {
           else next.delete('q')
           navigate(next.toString() ? `/briefs?${next}` : '/briefs', { replace: onList })
         }}
-        placeholder="Search briefs and keywords"
+        placeholder={phone ? 'Search briefs' : 'Search briefs and keywords'}
         aria-label="Search briefs and keywords"
         className="min-w-0 flex-1 text-ellipsis bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
       />
@@ -128,15 +130,29 @@ const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Acti
   { path: 'overview', label: 'Overview', icon: LayoutDashboard },
   { path: 'opportunities', label: 'Opportunities', icon: Lightbulb, needs: 'manage' },
   { path: 'pages', label: 'Pages', icon: Globe },
+  { path: 'groups', label: 'Groups', icon: Folders },
+  { path: 'reports', label: 'Reports', icon: ClipboardList, needs: 'manage' },
   { path: 'changes', label: 'Changes', icon: History },
+  { path: 'alerts', label: 'Alerts', icon: Bell, needs: 'manage' },
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
   { path: 'analytics', label: 'Analytics', icon: ChartNoAxesColumn, needs: 'manage' },
+  { path: 'bing', label: 'Bing', icon: ScanSearch, needs: 'manage' },
+  { path: 'crawlers', label: 'Crawlers', icon: Bot, needs: 'manage' },
+  { path: 'indexing', label: 'Indexing', icon: FileSearch, needs: 'manage' },
+  { path: 'web-vitals', label: 'Core Web Vitals', icon: Gauge, needs: 'manage' },
 ]
+
+/** How many wait for someone. Seen only: the name of what it is in says it in words, as a lone number means nothing. */
+function Waiting({ n, hide = '' }: { n: number; hide?: string }) {
+  return n > 0 && <span aria-hidden className={`ml-auto text-[12px] tabular-nums text-muted-foreground ${hide}`}>{n > 99 ? '99+' : n}</span>
+}
+const withOpen = (name: string, n: number) => (n > 0 ? `${name}, ${n} open` : name)
 
 /** The site's name heads its screens and is how to change to another. With no site there is only a way to add one. */
 function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?: () => void }) {
   const { can } = useSession()
   const { sites } = useSites()
+  const counts = useCounts()
   const navigate = useNavigate()
   const location = useLocation()
   const at = useMatch('/sites/:id/*')
@@ -157,8 +173,10 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
     onPick?.()
     navigate(to)
   }
+  const alerts = pressing(counts?.[site.id])
+  const everywhere = sites.reduce((n, s) => n + pressing(counts?.[s.id]), 0)
   // Another site opens on the screen being looked at.
-  const screen = siteScreens.find((s) => s.path === at?.params['*'])?.path ?? 'overview'
+  const screen = siteScreens.find((s) => s.path === at?.params['*']?.split('/')[0])?.path ?? 'overview'
   return (
     <nav className="mb-3" aria-label={site.name}>
       <Popover open={open} onOpenChange={setOpen}>
@@ -174,12 +192,16 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
             </button>
           ))}
           {sites.length > 1 && <button className="nav-item flex-none max-sm:h-10" onClick={() => go('/sites')}><LayoutGrid className="size-[18px]" />All sites</button>}
+          {sites.length > 1 && can('manage') && <button className="nav-item flex-none max-sm:h-10" aria-label={withOpen('Alerts for all sites', everywhere)} onClick={() => go('/alerts')}><Bell className="size-[18px]" />Alerts for all sites<Waiting n={everywhere} /></button>}
           {can('manage') && <button className="nav-item flex-none max-sm:h-10" onClick={() => go(add)}><Plus className="size-[18px]" />Add site</button>}
         </PopoverContent>
       </Popover>
       {siteScreens.filter((s) => !s.needs || can(s.needs)).map((s) => {
         const to = `/sites/${site.id}/${s.path}`
-        return <NavLink key={s.path} to={to} title={s.label} onClick={onPick} className={`nav-item ${item}`} aria-current={location.pathname === to ? 'page' : undefined}><s.icon className="size-4 flex-none" /><span className={hide}>{s.label}</span></NavLink>
+        return <NavLink key={s.path} to={to} title={s.label} onClick={onPick} className={`nav-item ${item}`} aria-current={location.pathname === to || location.pathname.startsWith(`${to}/`) ? 'page' : undefined} aria-label={s.path === 'alerts' ? withOpen(s.label, alerts) : undefined}>
+          <span className="relative flex-none"><s.icon className="size-4" />{s.path === 'alerts' && alerts > 0 && hide !== '' && <span aria-hidden className={`absolute -right-1 -top-1 size-2 rounded-full bg-over ${hide === 'sr-only' ? '' : 'xl:hidden'}`} />}</span>
+          <span className={hide}>{s.label}</span>{s.path === 'alerts' && <Waiting n={alerts} hide={hide} />}
+        </NavLink>
       })}
     </nav>
   )
@@ -291,6 +313,7 @@ export function Shell() {
   const location = useLocation()
   const { can, workspace } = useSession()
   useLoadSites(workspace.id, can('see_all'))
+  useLoadCounts(workspace.id, can('manage'))
   const { sites } = useSites()
   const groups = menu
     .map((g) => ({ ...g, items: g.items.filter((it) => can(it.need) && (!it.guest || workspace.role === 'guest')) }))

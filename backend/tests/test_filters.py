@@ -88,6 +88,7 @@ def test_groups_that_change_nothing_are_taken_out():
         '[{"on": "clicks", "operator": "at_least", "value": "nan"}]',
         '[{"on": "clicks", "operator": "at_least", "value": 1' + "0" * 400 + "}]",
         '[{"on": "clicks", "operator": "at_least", "value": "inf"}]',
+        '[{"on": "clicks", "operator": "at_least", "value": true}]',
         '[{"on": "clicks", "operator": "between", "value": "1"}]',
         '[{"on": "title", "operator": "is", "value": "Only pages have one"}]',
     ],

@@ -101,7 +101,8 @@ SECRET_KEY = _secret_key()
 # Seals share link tokens, webhook secrets and Google connections in the database
 # (docs/decisions/0042, 0044, 0070).
 # Changing it keeps links opening but stops them being copied again, and stops every webhook
-# sealed with the old key from sending until it is made again or the old key is set back.
+# sealed with the old key from sending until it is made again or the old key is set back. Slack
+# addresses for alerts have to be pasted again (docs/decisions/0214).
 LINK_KEY = os.environ.get("OPENOPTIMIZE_LINK_KEY") or SECRET_KEY
 DEBUG = _flag("DJANGO_DEBUG")
 ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
@@ -140,7 +141,13 @@ INSTALLED_APPS = [
     "usage",
     "sites",
     "googledata",
+    "crawlers",
+    "reports",
+    "googleindex",
+    "webvitals",
     "analytics",
+    "bing",
+    "portfolio",
     "changes",
     "filters",
     "alerts",
@@ -244,6 +251,8 @@ def _limit(name: str, default: int) -> int:
 # Whether to ask Google for the icons of websites a brief lists (docs/decisions/0098). Off, each
 # shows two letters of its name instead.
 SITE_ICONS = _flag("OPENOPTIMIZE_SITE_ICONS", True)
+# Whether to read Google's public list of its search updates (docs/decisions/0171).
+SEARCH_UPDATES = _flag("OPENOPTIMIZE_SEARCH_UPDATES", True)
 
 # Requests one share link may make in each window. 0 turns a limit off. See
 # docs/decisions/0031.
@@ -262,6 +271,13 @@ SHARED_LIMITS = {
 # or revoked). Requests with a working link never count here, so one person at a
 # shared address cannot stop everyone else there.
 SHARED_MISSES_PER_ADDRESS = _limit("OPENOPTIMIZE_SHARED_MISSES_PER_ADDRESS", 60)
+
+# Batches one site may send to its crawler address in each window (docs/decisions/0185).
+CRAWLER_BATCHES_PER_SITE = _limit("OPENOPTIMIZE_CRAWLER_BATCHES_PER_SITE", 120)
+# The largest log file someone may add. It is read as it arrives and never written to the disk.
+CRAWLER_FILE_MAX_BYTES = max(1, int(os.environ.get("OPENOPTIMIZE_CRAWLER_FILE_MAX_MB") or 2000)) * 1_000_000
+# How long each single request from a crawler is kept. The totals for each day are kept for good.
+CRAWLER_REQUEST_DAYS = max(1, int(os.environ.get("OPENOPTIMIZE_CRAWLER_REQUEST_DAYS") or 90))
 
 LANGUAGE_CODE = "en-au"
 TIME_ZONE = "UTC"

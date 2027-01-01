@@ -88,6 +88,15 @@ def _held_by(site_url: str) -> Q:
     return Q(address__host=domain) | Q(address__host__endswith="." + domain)
 
 
+def holds(site_url: str, address: str) -> bool:
+    """The same, of one address."""
+    domain = domain_of(site_url)
+    if domain is None:
+        return address.startswith(site_url)
+    host = urlsplit(address).hostname or ""
+    return host == domain or host.endswith("." + domain)
+
+
 def _overlap(narrower: str, broader: str) -> bool:
     """Whether an address could be in both. Those that can't share one never affect each other,
     and a workspace can use a great many."""
@@ -370,6 +379,8 @@ def kind_figures(
         lacks = known - have
         if lacks and any(found.filter(here, day__in=lacks).exists() for found in seen):
             continue
+        if lacks and source == Source.WEB and _unpaged(workspace, properties, lacks):
+            continue
         # A site covers `http` beside `https`, and a property one of them. Looked up by address
         # first: most sites have none outside, and the tables are big.
         outside = list(
@@ -382,6 +393,64 @@ def kind_figures(
             found = own_figures(workspace, prop.id, source, own, periods)
             return SiteFigures(found.counted, found.rows.filter(day__in=have), found.partial, prop.id)
     return by_page
+
+
+def _unpaged(workspace, properties: list[Property], days: set[date]) -> set[date]:
+    """Those of the days one of the properties has web search on, with its pages still to come. Until
+    they do, nobody can say that none of it was the site's: a narrower property that lists nothing
+    has `http` or `https` alone, and a site is both."""
+    totals = PropertyTotal.objects.in_workspace(workspace).filter(
+        property__in=properties, source=Source.WEB, day__in=days, impressions__gt=0
+    )
+    read = SearchDay.objects.in_workspace(workspace).filter(
+        property=OuterRef("property"), day=OuterRef("day")
+    )
+    return set(totals.filter(~Exists(read)).values_list("day", flat=True))
+
+
+@dataclass(frozen=True)
+class OwnDays:
+    """One of the properties that could stand for the whole site, day by day."""
+
+    property: Property
+    held: set[date]
+    # Those on which its own total isn't the site's.
+    unfit: set[date]
+
+
+def own_days(workspace, site_id, properties: list[Property], first: date, last: date) -> list[OwnDays]:
+    """What `kind_figures` asks of a property's own web totals, answered for each day, in the order
+    it asks. Between any two days it takes the first property that holds one of them and is unfit
+    on none, or else counts by page. A test holds the two together."""
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    likely = [p for p in properties if _same_folder(p.site_url, scopes)]
+    if not likely:
+        return []
+    within = Q(property__in=properties, day__gte=first, day__lte=last)
+    parts = SearchPart.objects.in_workspace(workspace).filter(within, source=Source.WEB)
+    days = SearchDay.objects.in_workspace(workspace).filter(within)
+    known = {day for rows in (parts, days) for day in rows.values_list("day", flat=True).distinct()}
+    seen = [rows.filter(within) for rows in _naming_pages(workspace, Source.WEB)]
+    here = in_scopes(scopes)
+
+    def when(which: Q) -> set[date]:
+        return {day for rows in seen for day in rows.filter(which).values_list("day", flat=True).distinct()}
+
+    found = []
+    for prop in likely:
+        held = set(parts.filter(property=prop, kind=Kind.TOTAL).values_list("day", flat=True))
+        lacks = known - held
+        outside = list(
+            SearchAddress.objects.in_workspace(workspace)
+            .filter(in_scopes(scopes, at=""))
+            .exclude(address__startswith=prop.site_url)
+            .values_list("id", flat=True)
+        )
+        unfit = when(here & Q(day__in=lacks)) | _unpaged(workspace, properties, lacks) if lacks else set()
+        if outside:
+            unfit |= when(Q(address__in=outside))
+        found.append(OwnDays(prop, held, unfit))
+    return found
 
 
 def exact(workspace, site_id, properties: list[Property]) -> set[UUID]:
@@ -490,6 +559,13 @@ def absent(
             if any(within):
                 found.append(Absent(prop, period, *within))
     return found
+
+
+def behind(prop: Property, own: set[date], others: set[date]) -> set[date]:
+    """The days after a property's last that others have, and that it can't be known to have had nothing
+    on. `never_asked` can't tell for the newest ones, as Google may not have finished them."""
+    last = max(own, default=date.min)
+    return {day for day in others if day > last and not _looked(prop, day)}
 
 
 def never_asked(

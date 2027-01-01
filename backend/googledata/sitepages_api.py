@@ -26,7 +26,7 @@ from accounts.models import Workspace, hold_workspace
 from analytics import visits
 from analytics.properties import of_site
 from analytics.shapes import FiguresOut, Measure
-from filters import tree
+from filters import kept, tree
 from filters.pages import keep
 from sites import api as sites_api
 from sites import scoring
@@ -238,6 +238,11 @@ def _asked(request: HttpRequest, site_id: UUID, span: str, compare: str) -> Aske
         raise HttpError(404, GONE) from None
     if not place.allows(Action.MANAGE):
         return Asked(workspace, None, None)
+    return asked_of(workspace, site_id, span, compare)
+
+
+def asked_of(workspace: Workspace, site_id: UUID, span: str, compare: str) -> Asked:
+    """For someone who is known to be allowed the figures."""
     stand = sitepages.standing(workspace, site_id)
     if stand.first is None or stand.last is None:
         return Asked(workspace, stand, None)
@@ -267,13 +272,13 @@ def narrowed(
     asked: Asked, site_id: UUID, rows: list[sitepages.Row], search: str, filters: str
 ) -> list[sitepages.Row]:
     try:
-        group = tree.read(filters, tree.PAGES)
+        group = kept.read(asked.workspace, site_id, filters, tree.PAGES)
+        # One by a change is kept for when there is a fair one again.
+        if not sitepages.even(asked.periods or []):
+            group = tree.without_changes(group)
+        return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
     except tree.Refused as e:
         raise HttpError(400, str(e)) from None
-    # One by a change is kept for when there is a fair one again.
-    if not sitepages.even(asked.periods or []):
-        group = tree.without_changes(group)
-    return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
 
 
 def _row(row: sitepages.Row, paid: set[str]) -> dict:

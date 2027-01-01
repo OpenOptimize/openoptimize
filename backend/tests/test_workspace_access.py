@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
@@ -34,16 +35,22 @@ from accounts.models import (
     hold_workspace,
     new_link_token,
 )
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck
 from analytics.models import AnalyticsProperty
+from bing.models import BingKey, BingLink, BingSite
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from changes.models import Note
+from changes.models import Move, Note, PageVersion, SeoTest, SeoTestPage
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import Property, WorkspaceConnection
+from portfolio.models import GroupedSite, OverviewLayout, SiteChoice, SiteMove
+from portfolio.models import SiteGroup as GroupOfSites
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
-from sites.models import Page, Site, SitePage
+from reports.models import FollowedSearch, SavedReport
+from sites.models import Page, PageUrl, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
 from workspaces.models import ExportPart, WorkspaceExport
@@ -51,7 +58,7 @@ from workspaces.removed import purge_suspended
 
 from .helpers import DOC, OWNER, member_of, send
 from .test_publicapi import bearer, sent  # noqa: F401 - a fixture
-from .test_security import BODIES, PRIVATE, fill
+from .test_security import BODIES, PRIVATE, QUERIES, fill
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -204,6 +211,7 @@ def _ids(place) -> dict:
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    site_move = SiteMove.objects.create(workspace=a, old=site, new=site, moved_on="2026-01-02")
     now = timezone.now()
     page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
     SitePage.objects.create(workspace=a, site=site, page=page)
@@ -222,6 +230,42 @@ def _ids(place) -> dict:
     note = Note.objects.create(
         workspace=a, site=site, about="site", start=now.date(), end=now.date(), text="A note"
     )
+    # What the page said, and then something else.
+    week_ago = now - timedelta(days=7)
+    PageVersion.objects.create(
+        workspace=a,
+        page=page,
+        site=site,
+        address=page.address,
+        title="Before",
+        found=week_ago,
+        seen=week_ago,
+    )
+    change = PageVersion.objects.create(
+        workspace=a,
+        page=page,
+        site=site,
+        address=page.address,
+        title="After",
+        found=now,
+        seen=now,
+        since=week_ago,
+        changed=["title"],
+    )
+    test = SeoTest.objects.create(workspace=a, site=site, name="A test", changed=now.date(), weeks=4)
+    SeoTestPage.objects.create(workspace=a, test=test, key="a.example/a", address=page.address)
+    for path, kind in (("/a", PageUrl.Kind.CURRENT), ("/old", PageUrl.Kind.FORMER)):
+        PageUrl.objects.create(
+            workspace=a, page=page, key=f"a.example{path}", host="a.example", path=path, kind=kind
+        )
+    move = Move.objects.create(
+        workspace=a,
+        old="https://a.example/old",
+        old_key="a.example/old",
+        new=page.address,
+        new_key="a.example/a",
+        how=Move.How.PERSON,
+    )
     version = DraftVersion.objects.create(
         workspace=a,
         brief=brief,
@@ -234,10 +278,57 @@ def _ids(place) -> dict:
         featured_mode="first",
         social_mode="featured",
     )
+    alert = Alert.objects.create(
+        workspace=a,
+        site=site,
+        check_name="search.clicks-fell",
+        severity="look",
+        title="Clicks fell",
+        updated=now,
+        changed=now,
+    )
+    own = OwnAlert.objects.create(workspace=a, site=site, name="Our own", rule={"metric": "clicks"})
+    to = Destination.objects.create(
+        workspace=a, site=site, kind="webhook", webhook=hook, levels=["look"], by=place["people"]["owner"]
+    )
+    bing_key = BingKey.objects.create(workspace=a, key_sealed="unreadable", added=now)
+    bing_site = BingSite.objects.create(
+        workspace=a, key=bing_key, url="https://a.example/", first_asked_at=now
+    )
+    BingLink.objects.create(workspace=a, site=site, bing_site=bing_site)
+    filters = [{"on": "address", "operator": "contains", "value": "b"}]
+    group = SiteGroup.objects.create(workspace=a, site=site, kind="page", name="Theirs", rules=filters)
+    # Routes name both kinds of group `group_id`, so one id is a group of each.
+    GroupOfSites.objects.create(
+        id=group.id, workspace=a, name="A group", owner=place["people"]["owner"], shared=True
+    )
+    saved = SavedFilter.objects.create(
+        workspace=a,
+        site=site,
+        name="Theirs",
+        conditions=filters,
+        shared=True,
+        made_by=place["people"]["owner"],
+    )
     return {
+        "by": "words",
+        "group_id": group.id,
+        "filter_id": saved.id,
+        "kept_filter_id": KeptFilter.objects.create(
+            workspace=a, site=site, digest="0", conditions=filters
+        ).id,
+        "key_id": bing_key.id,
+        "bing_site_id": bing_site.id,
+        "alert_id": alert.id,
+        "place_id": to.id,
+        "own_id": own.id,
+        "name": alert.check_name,
         "version_id": version.id,
         "attempt_id": attempt.id,
         "note_id": note.id,
+        "change_id": change.id,
+        "test_id": test.id,
+        "move_id": move.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
@@ -251,6 +342,12 @@ def _ids(place) -> dict:
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
+        "what": "script",
+        "saved_id": SavedReport.objects.create(
+            workspace=a, site=site, report="close-to-the-top", name="A report"
+        ).id,
+        "key": "close-to-the-top",
+        "site_move_id": site_move.id,
         "page_id": page.id,
         "kept_id": AnalyticsProperty.objects.create(workspace=a, number="1", name="A property").id,
         "property_id": Property.objects.create(
@@ -260,6 +357,11 @@ def _ids(place) -> dict:
             workspace=a, subject="1001", email="sam@agency.example", token_sealed="unread", connected=now
         ).id,
     }
+
+
+def _filled(path: str, ids: dict) -> str:
+    """Moves of sites and of pages have the same name for their id."""
+    return fill(path, **(ids | {"move_id": ids["site_move_id"]} if "/site-moves/" in path else ids))
 
 
 def _unchanged(place, ids) -> None:
@@ -277,13 +379,31 @@ def _unchanged(place, ids) -> None:
     assert Workspace.objects.filter(id=place["a"].id).exists()
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
+    assert SiteMove.objects.filter(id=ids["site_move_id"], moved_on="2026-01-02").exists()
+    assert GroupOfSites.objects.filter(id=ids["group_id"], name="A group").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
+    assert SavedReport.objects.filter(id=ids["saved_id"], name="A report").exists()
+    assert SavedReport.objects.count() == 1 and not FollowedSearch.objects.exists()
+    assert Alert.objects.get(id=ids["alert_id"]).status == "open" and not SiteCheck.objects.exists()
+    assert [(own.id, own.name) for own in OwnAlert.objects.all()] == [(ids["own_id"], "Our own")]
+    assert [(to.id, to.levels) for to in Destination.objects.all()] == [(ids["place_id"], ["look"])]
+    assert not Webhook.objects.get(id=ids["hook_id"]).deliveries.exists()
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
     assert not Job.objects.filter(kind="publish").exists()
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
+    assert not BrandWords.objects.exists()
+    assert [(g.id, g.name) for g in SiteGroup.objects.all()] == [(ids["group_id"], "Theirs")]
+    saved = SavedFilter.objects.get()
+    assert (saved.id, saved.conditions[0]["value"]) == (ids["filter_id"], "b")
+    assert BingKey.objects.filter(id=ids["key_id"], problem="").exists()
+    assert BingLink.objects.filter(bing_site_id=ids["bing_site_id"]).exists()
+    assert not Job.objects.filter(kind="import_bing").exists()
     assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
+    assert PageVersion.objects.count() == 2
+    assert [(move.id, move.apart) for move in Move.objects.all()] == [(ids["move_id"], False)]
+    assert [test.id for test in SeoTest.objects.all()] == [ids["test_id"]]
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
     assert not Budget.objects.exists()
@@ -306,6 +426,12 @@ OWN_LOGIN = {
     ("POST", "/api/session/workspace"),
     ("POST", "/api/leave"),
 }
+# What anyone who sees the workspace may keep for themselves, and nobody else sees.
+EACH_THEIR_OWN = {
+    ("PUT", "/api/overview-layout"),
+    ("PUT", "/api/all-sites/{site_id}/choice"),
+    ("POST", "/api/site-groups"),
+}
 # Valid bodies, so a refusal comes from the access check rather than from the schema.
 SPLIT = {"score_split": {"coverage": 60, "usage": 15, "structure": 25}}
 OWN_BODIES = {
@@ -318,7 +444,14 @@ OWN_BODIES = {
     ("POST", "/api/folders"): {"name": "A folder"},
     ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
+    ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
+    ("POST", "/api/sites/{site_id}/moves"): {
+        "moves": [{"old": "https://example.com/a", "new": "https://example.com/b"}]
+    },
     ("POST", "/api/tags"): {"name": "A tag"},
+    ("POST", "/api/sites/{site_id}/saved-reports"): {"report": "close-to-the-top", "name": "Another"},
+    ("PUT", "/api/sites/{site_id}/followed"): {"searches": ["a search"]},
+    ("PUT", "/api/sites/{site_id}/saved-reports/{saved_id}"): {"name": "changed"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }
 
@@ -330,11 +463,19 @@ FILE = ("PUT", "/api/publishing/briefs/{brief_id}/settings")
 def _body(place, method: str, path: str):
     if method == "POST" and path in ("/api/workspace/delete", "/api/workspace/exports"):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
+    if (method, path) == ("POST", "/api/alerts/mark"):
+        return {"alerts": [str(Alert.objects.get(workspace=place["a"]).id)], "status": "resolved"}
+    if method in ("POST", "PUT") and re.fullmatch(r"/api/sites/{site_id}/alerts/places(/{place_id})?", path):
+        hook = str(Webhook.objects.get(workspace=place["a"]).id)
+        return {"kind": "webhook", "webhook": hook, "levels": ["look", "watch"]}
     if (method, path) in (SEND, FILE):
         chosen = {"connection": str(PublishConnection.objects.get(workspace=place["a"]).id)}
         return chosen | ({"status": "pending"} if (method, path) == FILE else {})
     if (method, path) == ("PUT", "/api/usage/budget"):
         return {"workspace": str(place["a"].id), "usd": 5}
+    if (method, path) == ("POST", "/api/sites/{site_id}/seo-tests"):
+        page = Page.objects.get(workspace=place["a"], address="https://a.example/a")
+        return {"name": "x", "weeks": 4, "changed": "2026-11-10", "pages": [str(page.id)]}
     return OWN_BODIES.get((method, path))
 
 
@@ -344,7 +485,9 @@ def test_a_login_in_the_organization_without_access_to_a_workspace_reaches_nothi
     of asking `access` about the workspace: Nora is in it, with no workspace."""
     ids = _ids(place)
     nora = _login("nora@example.com")
-    response = send(nora, method.lower(), fill(path, **ids), _body(place, method, path))
+    response = send(
+        nora, method.lower(), _filled(path, ids) + QUERIES.get((method, path), ""), _body(place, method, path)
+    )
     assert response.status_code in (403, 404), (response.status_code, response.content[:200])
     _unchanged(place, ids)
 
@@ -362,6 +505,8 @@ OWNER_REFUSED = {
     # Sending a link by email needs the link itself, which only the request that made it saw.
     ("POST", "/api/invites/{invite_id}/email"),
     ("POST", "/api/people/{user_id}/reset-link/email"),
+    # Adding a key asks Bing about it, and no test reaches Bing.
+    ("POST", "/api/bing/keys"),
     # A download needs an archive the worker has built.
     ("GET", "/api/workspace/exports/{export_id}/download"),
 }
@@ -372,6 +517,7 @@ CONTROLLED = [r for r in PRIVATE if r not in OWN_LOGIN and r not in OWNER_REFUSE
 # Each is the status that reason gives, so anything else (a 422, a 500) still fails.
 CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/briefs/{brief_id}/draft/import"): 409,  # the draft is not empty
+    ("POST", "/api/site-moves"): 404,  # there are no such sites
     ("POST", "/api/briefs/{brief_id}/duplicate"): 409,  # the brief is not finished
     ("POST", "/api/briefs/{brief_id}/pages"): 409,  # not waiting for its pages
     ("POST", "/api/briefs/{brief_id}/also"): 409,  # the same
@@ -387,18 +533,34 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/table"): 400,
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
+    ("POST", "/api/sites/{site_id}/moves/{move_id}/together"): 409,  # they are one page already
     # Nor any from Google Analytics.
     ("GET", "/api/sites/{site_id}/visits/table"): 400,
     ("GET", "/api/sites/{site_id}/visits/page"): 400,
     ("GET", "/api/sites/{site_id}/visits.csv"): 400,
     ("GET", "/api/sites/{site_id}/visits/beside"): 400,
     ("GET", "/api/sites/{site_id}/not-found.csv"): 400,
+    ("GET", "/api/sites/{site_id}/reports/{key}/card"): 400,
+    ("GET", "/api/sites/{site_id}/performance/brand/{by}"): 400,
+    ("GET", "/api/sites/{site_id}/performance/anonymized"): 400,
+    ("POST", "/api/sites/{site_id}/alerts/own/try"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
+    ("PUT", "/api/sites/{site_id}/google-index/automatic"): 400,  # nor for this
+    ("POST", "/api/sites/{site_id}/google-index/check"): 400,  # nor for this
+    ("POST", "/api/sites/{site_id}/google-index/sitemaps"): 400,  # nor for this
+    ("PUT", "/api/sites/{site_id}/web-vitals/automatic"): 400,  # the install has no key for these
+    ("POST", "/api/sites/{site_id}/web-vitals/again"): 400,
     ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
     ("POST", "/api/sites/{site_id}/analytics/automatic"): 409,  # the site has none of these either
     ("POST", "/api/analytics/kept/{kept_id}/delete"): 409,  # nothing is kept here either
+    ("POST", "/api/bing/kept/{bing_site_id}/delete"): 409,  # a site uses it
+    ("GET", "/api/sites/{site_id}/bing/performance/table"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance.csv"): 404,
+    ("GET", "/api/sites/{site_id}/bing/links/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/beside"): 404,
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet
@@ -418,6 +580,17 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PATCH", "/api/briefs/{brief_id}/targets"): 409,  # nor for this
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
+    # No crawler's visit has come in for the site, and no address is given.
+    ("GET", "/api/sites/{site_id}/crawlers.csv"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/pages"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/missed"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/ai"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/unknown"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/unknown.csv"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/ai.csv"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/address"): 400,
+    # The site has no address to send to yet.
+    ("GET", "/api/sites/{site_id}/crawler-log/senders/{what}"): 409,
 }
 
 
@@ -426,7 +599,12 @@ def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
     """The control for the two tests below: an owner, with the same ids and bodies, gets
     past the lookup. A 403 or 404 there comes from access, not from a missing row."""
     ids = _ids(place)
-    response = send(place["owner"], method.lower(), fill(path, **ids), _body(place, method, path))
+    response = send(
+        place["owner"],
+        method.lower(),
+        _filled(path, ids) + QUERIES.get((method, path), ""),
+        _body(place, method, path),
+    )
     expected = CONTROL_STATUS.get((method, path))
     if expected is None:
         assert response.status_code < 400, (response.status_code, response.content[:200])
@@ -434,11 +612,23 @@ def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
         assert response.status_code == expected, (response.status_code, response.content[:200])
 
 
-@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN])
+# A viewer keeps filters of their own, which nobody else sees. test_saved_filters.py has the rest.
+VIEWERS_OWN = {
+    ("POST", "/api/sites/{site_id}/saved-filters"),
+    ("POST", "/api/sites/{site_id}/kept-filters"),
+}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN and r not in VIEWERS_OWN | EACH_THEIR_OWN],
+)
 def test_a_viewer_changes_nothing_through_the_app(place, method, path):
     ids = _ids(place)
     vic = _login("vic@example.com")
-    response = send(vic, method.lower(), fill(path, **ids), _body(place, method, path))
+    response = send(
+        vic, method.lower(), _filled(path, ids) + QUERIES.get((method, path), ""), _body(place, method, path)
+    )
     assert response.status_code in (403, 404), (response.status_code, response.content[:200])
     _unchanged(place, ids)
 
@@ -800,6 +990,13 @@ def test_after_ninety_days_a_removal_is_final(place):
     mel, vic = place["people"]["member"], place["people"]["viewer"]
     # Vic wrote a brief, so her login stays to keep her name on it.
     _brief(place["a"], "vic's", by=vic)
+    # A pinned site is nobody else's, so it keeps no login.
+    site = Site.objects.create(workspace=place["a"], name="Pinned", home="https://example.com/")
+    SiteChoice.objects.create(workspace=place["a"], site=site, user=mel, pinned=True)
+    OverviewLayout.objects.create(workspace=place["a"], user=mel, boxes=[])
+    private = GroupOfSites.objects.create(workspace=place["a"], name="Mel's", owner=mel)
+    GroupedSite.objects.create(workspace=place["a"], group=private, site=site)
+    shared = GroupOfSites.objects.create(workspace=place["a"], name="Ours", owner=mel, shared=True)
     for person in (mel, vic):
         send(owner, "delete", f"/api/people/{person.id}")
     Membership.objects.filter(user__in=[mel, vic]).update(suspended=timezone.now() - timedelta(days=91))
@@ -809,6 +1006,7 @@ def test_after_ninety_days_a_removal_is_final(place):
     assert not WorkspaceAccess.objects.filter(membership__user__in=[mel, vic]).exists()
     assert not User.objects.filter(id=mel.id).exists()
     assert User.objects.get(id=vic.id).is_active is False
+    assert list(GroupOfSites.objects.values_list("id", "owner")) == [(shared.id, None)]
     assert purge_suspended() == 0
 
 

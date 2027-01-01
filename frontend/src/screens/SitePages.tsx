@@ -51,7 +51,7 @@ function Pages({ site }: { site: Site }) {
   const can = useCan()
   const [params, change] = useAddress()
   const [text, setText] = useState(params.get('q') ?? '')
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const [hidden, setHidden] = useState(readHidden)
   const [titles, flipTitles] = useTitles()
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)

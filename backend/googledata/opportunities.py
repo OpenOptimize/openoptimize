@@ -8,17 +8,12 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from django.db.models import Sum
-
 from sites.limits import Limits
 
-from .sitepages import Period, Row, figures_by_page, of_queries
+from .clickrate import GOAL, clicked_at, more_clicks
+from .sitepages import Period, Row, figures_by_page
 
 LOSING, CLOSE = "losing", "close"
-# Where a page is taken to be able to come, for the clicks that could bring.
-GOAL = 3
-# Fewer than this and the share of people who click there is chance.
-SHOWN_LEAST, CLICKED_LEAST = 1000, 20
 
 
 @dataclass(frozen=True)
@@ -50,28 +45,41 @@ def judge(
         return None, {}
     lost = _lost(workspace, site_id, periods, missing) if len(periods) > 1 else {}
     site = sum(before for before, _now in lost.values())
-    least = min(max(site * limits.losing_share / 100, limits.losing_least), limits.losing_most)
-    rate = clicked_at_goal(workspace, site_id, periods[0])
+    least = least_lost(site, limits)
+    rate = clicked_at(workspace, site_id, periods[0])
     said = {}
     for row in rows:
         before, now = lost.get(row.id, (0, 0))
         fell = before - now
         why = []
-        if fell >= least and fell * 100 >= before * limits.losing_percent:
+        if has_fallen(before, now, least, limits.losing_percent):
             why.append(LOSING)
         found = row.found or {}
-        place = found.get("position")
-        if (
-            place is not None
-            and limits.close_from <= place <= limits.close_to
-            and found["impressions"] >= limits.close_impressions
-        ):
+        band = limits.close_from, limits.close_to
+        if is_close(found.get("position"), found.get("impressions", 0), *band, limits.close_impressions):
             why.append(CLOSE)
         row.why = tuple(why)
         if why and rate is not None:
             said[row.id] = made = _estimate(row, max(fell, 0), rate)
             row.potential = made.clicks
     return rate, said
+
+
+def least_lost(site_clicks: int, limits: Limits) -> float:
+    """The fewest clicks a page has to have lost, from all the clicks its site had before."""
+    return min(max(site_clicks * limits.losing_share / 100, limits.losing_least), limits.losing_most)
+
+
+def has_fallen(before: int, now: int, least: float, percent: float) -> bool:
+    """Whether a page has lost enough clicks to look at. Reports asks this too (docs/decisions/0151)."""
+    fell = before - now
+    return fell >= least and fell * 100 >= before * percent
+
+
+def is_close(position: float | None, impressions: int, first: float, last: float, least: int) -> bool:
+    """Whether a page or a search is near enough to the top, and shown often enough, to be worth a
+    push. Both ends count. Reports asks this too (docs/decisions/0150)."""
+    return position is not None and first <= position <= last and impressions >= least
 
 
 def _lost(workspace, site_id, periods: list[Period], missing: Collection[date]) -> dict:
@@ -83,18 +91,11 @@ def _lost(workspace, site_id, periods: list[Period], missing: Collection[date]) 
     return {id_: (f["previous"]["clicks"], f["clicks"]) for id_, f in found.items()}
 
 
-def clicked_at_goal(workspace, site_id, period: Period) -> float | None:
-    rows = of_queries(workspace, site_id, period).order_by()
-    near = rows.filter(position__gte=GOAL - 0.5, position__lt=GOAL + 0.5)
-    sums = near.aggregate(clicks=Sum("clicks"), impressions=Sum("impressions"))
-    clicks, shown = sums["clicks"] or 0, sums["impressions"] or 0
-    return clicks / shown if shown >= SHOWN_LEAST and clicks >= CLICKED_LEAST else None
-
-
 def _estimate(row: Row, lost: int, rate: float) -> Estimate:
     """The larger of the two, never both: a page that fell is often shown lower for its keyword."""
     own = row.placed
     if own is None or own.position <= GOAL:
         return Estimate(lost, lost, None, None, None, None)
     then = round(own.impressions * rate)
-    return Estimate(max(lost, then - own.clicks), lost, own.impressions, own.clicks, own.position, then)
+    more = more_clicks(own.clicks, own.impressions, rate)
+    return Estimate(max(lost, more), lost, own.impressions, own.clicks, own.position, then)

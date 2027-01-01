@@ -7,9 +7,17 @@ import { z } from 'zod'
 import { type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
 import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
 import { registerAnalytics } from './analytics.ts'
+import { registerBing } from './bing.ts'
 import { registerLinks } from './links.ts'
 import { markdownToBlocks } from './markdown.ts'
+import { registerSiteLinks } from './siteLinks.ts'
 import { fail, guarded, ok } from './results.ts'
+import { registerReports } from './reports.ts'
+import { registerChanges } from './changes.ts'
+import { registerCrawlers } from './crawlers.ts'
+import { registerIndexing } from './indexing.ts'
+import { registerAlerts } from './alerts.ts'
+import { registerAllSites } from './allSites.ts'
 import { registerSearchConsole } from './searchConsole.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -54,7 +62,12 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Once a draft is saved, get_links lists the pages of the same site it could link to, add_link links one and skip_link sets one aside. ' +
         'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits. ' +
-        'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start.',
+        'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start. ' +
+        'For a site’s internal links, get_internal_links_report says what to fix and get_page_links covers one page. ' +
+        'get_indexing says which of a site’s pages Google has in its index and get_core_web_vitals how fast people find them. ' +
+        'When a site’s server log is sent here, get_crawlers says which search engines and AI tools read it, list_crawled_pages which pages they were given, refused or never asked for, and get_page_crawlers the same for one page. ' +
+        'Asked what changed or what needs a look, start with list_alerts, then get_alert for the pages and searches behind one. ' +
+        'For several sites at once use compare_sites, sites_needing_attention and changes_across_sites, and check_site_move for a site that moved to a new address.',
     },
   )
 
@@ -446,6 +459,14 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
   registerLinks(server, api)
   registerSearchConsole(server, api)
   registerAnalytics(server, api)
+  registerReports(server, api)
+  registerChanges(server, api)
+  registerCrawlers(server, api)
+  registerSiteLinks(server, api)
+  registerIndexing(server, api)
+  registerBing(server, api)
+  registerAlerts(server, api)
+  registerAllSites(server, api)
 
   return server
 }

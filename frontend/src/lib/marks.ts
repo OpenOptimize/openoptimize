@@ -5,7 +5,14 @@ import type { DayRange, Mark, MarkKind } from './types'
 export const MARK_KINDS: { kind: MarkKind; label: string }[] = [
   { kind: 'note', label: 'Notes' },
   { kind: 'send', label: 'Sent from this app' },
+  { kind: 'update', label: 'Google updates' },
+  { kind: 'page', label: 'Page changes' },
+  { kind: 'test', label: 'SEO tests' },
+  { kind: 'move', label: 'Moved pages' },
 ]
+
+/** Off until someone turns them on: a site's pages change most weeks. */
+export const QUIET: MarkKind[] = ['page']
 
 export type Placed = { mark: Mark; from: number; to: number }
 
@@ -43,4 +50,6 @@ export function marksAt(placed: Placed[], n: number, step: number, reach = 5): M
 }
 
 /** Today as Google counts it, in California. Its figures for a day are for that day there. */
-export const googleToday = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+export const googleToday = (now = new Date()) => googleDay(now)
+/** The day Google counts a moment in, so a list and the marks on a chart give the same day. */
+export const googleDay = (at: Date | string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })

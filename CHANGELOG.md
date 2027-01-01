@@ -20,6 +20,48 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Find missing pages people land on.** **Analytics** has **Pages not found**: addresses your site has no page at, where people came from, which ones an
   AI tool likely made up, and the closest page you do have. Export them to start a list of redirects. It goes by the page's title, and you can say what
   yours says (decision 0146).
+- **Reports: filters.** Choose which rows a report lists by words, address, clicks, impressions, CTR or position, as on the other site screens (decision 0159). Reports
+  that go back over months also open sooner on a large site.
+- **Search reports in the API and MCP server.** List a site's reports and run any of them with the same figures, reasons and notes as the app, with
+  `GET /api/v1/sites/{id}/reports`, or `list_reports` and `run_report` from an AI agent (decision 0158). A new guide page explains
+  the reports.
+- **Reports: Rank tracking.** Follow searches for the whole site or for one page, and see where you come for them each day, going back over everything stored.
+  Target keywords are followed by default. Positions are Search Console's averages, not live checks (decision 0157).
+- **Reports: Days and weekdays, and Pages by month.** See every day on a calendar, and which days of the week each page does best on. See each page in every
+  month, shaded against its own best (decisions 0155 and 0156).
+- **Reports: Searches by position.** See how many searches your site appears for in each group of positions, for every 28 days or week stored
+  (decision 0154).
+- **Reports: Rising pages, Steady pages, New and lost searches, and New and lost pages.** See which pages are well up on the months before, which
+  have stayed level for six months, and what your site has started or stopped appearing for (decision 0153).
+- **Reports: Pages competing for one search** lists searches where Google keeps changing which of your pages it puts first, with the clicks at
+  stake and the page that led each day. It leaves out those that do no harm, and says why (decision 0152).
+- **Reports: Low CTR for its position** lists searches clicked far less than your site's others at the same position. **Pages losing clicks** sets each page
+  beside its own best 28 days, and leaves out those that are no lower than at this time last year (decision 0151).
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
+- **The API and AI agents can read what changed on a site.** Notes, sent pages, Google's updates, page changes, SEO tests and moved pages, each with what to know before using it. There are seven new
+  endpoints under `/api/v1/sites/{id}/` and seven new tools for agents. See [the guide](docs/guide/api.md#read-what-changed) and decision 0175.
+- **A page that moves keeps its history.** When a page redirects to a new address, or you say it moved, the old and new addresses are one page everywhere figures are shown. **Changes → Moved pages** lists them, joins one or
+  a pasted list, and undoes any of them, redirects from before this too. Two you separate stay apart, whatever the redirect says (decision 0174).
+- **Test what a change does.** Pick the pages you changed and the day, and **Changes → SEO tests** compares their clicks before and after with similar pages on your site that didn't change. It gives a range, not one
+  figure, and says when it is too early or there is too little data. After updating a live page from OpenOptimize you can start one in a click, with its content score before and after (decision 0173).
+- **See how your pages change.** Each read of a site is compared with the last: titles, descriptions, headings, text, links, canonicals, robots rules, status and redirects. **Changes → Page changes** shows what was
+  there and what is there now. Sites are read again every week from the next time you read their pages, for free and at their own reading speed, until you turn it off (decision 0172).
+- **See what Google's search updates did to your site.** Each is marked on every chart, and **Changes → Google updates** says whether clicks changed by more than they ordinarily do, with the pages and
+  searches that moved most. It says so when it is too early or there is too little data to tell. Your server reads Google's public list every six hours; `OPENOPTIMIZE_SEARCH_UPDATES=0` turns that
+  off (decision 0171).
+- **Crawlers**: see which search engines and AI tools read a site, which pages they asked for and which they haven't, and what your server gave them. Each request is
+  checked against the crawler's maker, so fakes are left out. Add a log file, or keep it up to date with a Cloudflare
+  Worker, a WordPress plugin or a script that follows your server's log. Each comes with your site's details filled in (decisions 0187 and 0188).
+- See which pages AI crawlers were given, were turned away from, or never asked for (decision 0189). With Google Analytics connected, see which of
+  them people came to from an AI tool (decision 0193).
+- See the addresses crawlers asked for that were never there, with the closest page you have (decision 0190).
+- The public API and the MCP server can say what crawlers did on a site (decision 0191).
+- Alerts say when a crawler stopped coming, crawlers get more errors, an AI crawler is turned away, or a site's log
+  stopped arriving (decision 0192).
+- **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
+  as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
 - **See visits from AI tools.** **Analytics** has a list of the visits that came from links in ChatGPT, Perplexity, Gemini, Claude, Copilot and other AI
   tools. Press one to see its landing pages and its days, or see them all together. Many such visits arrive with no source, and the screen says so
   (decision 0145).
@@ -28,6 +70,14 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **See Google Analytics for a site.** Its menu has **Analytics**: sessions, new people, engagement, key events and revenue over time, by channel, source,
   landing page, country, device, key event or date. Press a row to see only that. A landing page shows where its visits came from, and leads to its brief
   (decision 0143).
+- **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
+- **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
+- **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,
+  with the sentence and the words to link. No content score changes. Scorer 0.12.0 (decision 0208).
+- **A page's panel shows its internal links:** the pages that link to it, what it links to, the words used, and which of those links are broken
+  or go through a redirect (decision 0207).
+- **Reports now has Internal links:** pages nothing links to in its text, pages with few links that Google shows, broken links and links through a
+  redirect, pages far from the home page, and the words used to link to each page (decision 0206).
 - **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
   property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
   name in Settings → Sites (decision 0142).
@@ -40,10 +90,55 @@ A brief keeps the builder version it was built with until you rebuild it.
   says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you
   reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
   the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
+- **Groups, branded and anonymized queries in the API and MCP.** Read a site's groups and how each did, compare branded searches with the rest, and see how much
+  Google anonymizes. Questions to Search Console can name a group and join conditions with "or" (decision 0166).
+- **Get groups suggested.** **Groups** suggests page groups from a site's folders and keyword groups from searches that share words and pages. Look at what
+  each finds before you save it (decision 0165).
+- **Follow parts of a site as groups.** A site has a new screen, **Groups**. Group pages by folder, by brief tag or by any rule on their URLs, and searches
+  by their words, or choose them by hand. New pages and searches join by themselves. Each group has its figures, its trend and what in it is rising and
+  falling. Any group, or every group marked as a priority, is also a filter on Pages, Opportunities and Search Console (decision 0164).
+- **See how much Google anonymizes.** Search Console has an **Anonymized** list: the share of clicks and impressions from searches Google counts but doesn't name,
+  over time and by page. Days that aren't fully imported are left out and never counted as anonymized (decision 0163).
+- **Tell branded searches from the rest.** Search Console has a **Branded** list. Add the names people use for a site, see which searches they find
+  before you save, and compare your split with Google's own. Misspellings of longer names count too. **Branded** and **Not branded** are filters on Search
+  Console, Pages and Opportunities (decision 0162).
+- **Save filters and use them again.** Save the filters in use under a name, keep them to yourself or share them with the workspace. A pasted list can now
+  have thousands of lines and still be linked to. Shared filters are in the workspace's export (decision 0161).
+- **Alerts for each site.** Each time new Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer shown, pages
+  rising, searches that left or reached the top 10, and figures that stopped coming in. **Alerts** in the site's menu shows what changed, day by day, with the pages or
+  searches behind it and what to do next. Resolve, snooze or dismiss each one, and choose the checks and their limits for each site. For owners and admins. A worker thread is
+  kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
+- **Set up your own alerts.** Pick clicks, impressions, CTR or position, some pages, searches, countries or devices, and a change or a limit. Before you save, it shows how
+  often it would have told you in the last 90 days (decision 0213).
+- **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
+  are kept encrypted (decision 0214).
+- **A slow webhook no longer holds up new briefs.** Webhooks are sent by a worker thread of their own (`WORKER_WEBHOOK_THREADS`), and more forms of private address are refused (decision 0214).
+- **A weekly summary** of one site or all of them, in the same places: clicks against the week before, what rose and fell, open alerts and what you published (decision 0215).
+- **Read alerts from the API and an AI agent.** `GET /api/v1/alerts` and the MCP tools `list_alerts` and `get_alert` give what changed, what is behind it and what a list leaves out (decision 0216).
+- **Read several sites at once through the API and the MCP server**: how each did, group totals, what needs attention, what rose and fell across them, and site
+  moves. Every answer says in words what it leaves out. See [the guide](docs/guide/api.md#compare-several-sites) and decision 0227.
+- **Overview has one chart, and you choose what is on it.** Clicks, impressions, CTR and position share a chart, each on its own scale. **Customize** picks which boxes
+  show and their order, for you only. See [the guide](docs/guide/overview.md#overview) and decision 0226.
+- **See what rose and fell across all your sites**, or a group of them: searches and pages, with each site's part. **Competing** shows searches where two of your sites are in
+  each other's way. See [the guide](docs/guide/overview.md#across-several-sites) and decision 0225.
+- **See how a move to a new address went.** Say which site took over and when, and both are on one chart with their total. Each old page is matched to its new one by redirect or
+  address, and those that haven't come across are listed. See [the guide](docs/guide/overview.md#when-a-site-moves) and decision 0224.
+- **Add many sites at once** from the Search Console properties you have connected. Names and main countries are filled in for you to check, and it asks before
+  importing figures, as that can take hours. See [the guide](docs/guide/sites.md#add-several-at-once) and decision 0223.
+- **What needs attention, at the top of All sites.** Sites whose figures stopped coming in, then those that lost most clicks, each with why in one line and
+  the page that lost most. A fall that also came last year is left out. See [the guide](docs/guide/overview.md#needs-attention) and decision 0222.
+- **Groups of sites.** Put sites together by client, brand or anything else, for yourself or shared with the workspace. Each group has one total and one
+  chart, which counts no page twice and says which sites are left out and why. See [the guide](docs/guide/overview.md#groups) and decision 0221.
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
-  site reads every page in full once. Reports built on this come next (decision 0205).
+  site reads every page in full once. See decision 0205.
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
+- **Alerts.** Checks look at a site's figures, links and pages for problems and good news, and keep an alert for as long as each
+  lasts. A worker thread is kept for them, which `WORKER_ALERT_THREADS` changes (decision 0210).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
@@ -53,18 +148,48 @@ A brief keeps the builder version it was built with until you rebuild it.
   query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
   One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
   now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
-- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
-  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You choose what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
+- A Bing screen for each site: clicks, impressions and CTR over time beside an earlier period,
+  and the queries and pages Bing listed, with what is rising and falling.
+- Bing's crawling of a site over time, the addresses it had trouble with, and the pages other
+  sites link to, on the Bing screen.
+- Bing beside Google: a page's panel shows both, and a short report lists the queries one of
+  them has on its first page and the other doesn't.
+- The public API and MCP server read a site's Bing figures, and the guide says how to get a
+  key.
+- Alerts for Bing: clicks fell, and figures stopped coming in.
+- **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
+  impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
+  against a real Bing account (decision 0180).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
+- **Google can be asked whether each page of a site is in its index**, in turn, within what Google allows each Search Console property. Pages with clicks and new pages
+  go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
+- **Alerts for indexing and Core Web Vitals:** pages that dropped out of Google, new pages it hasn't indexed, too few pages in its index, and a site or pages that no
+  longer pass Core Web Vitals. Each has limits of its own for each site (decision 0201).
+- **Indexing, sitemaps and Core Web Vitals can be read through the API and by AI agents**, with what each answer leaves out in words. Only an owner's or admin's
+  token can, and nothing is asked of Google (decision 0200).
+- **Core Web Vitals**, a new screen under a site: how fast people using Chrome found the site and each page, on phones and on computers, over time, and the share of
+  clicks that go to pages that pass. A page Google has no figures for says so. It is off until someone starts it, and needs a free Google key,
+  `GOOGLE_CRUX_API_KEY`. New worker thread: `WORKER_VITALS_THREADS` (decision 0199).
+- **Indexing lists the sitemaps Search Console knows of**, with Google's errors and warnings, and how many of the pages in each are indexed. Each file is read once
+  a day while checking is on (decision 0198).
+- **Indexing shows what needs attention**: pages that dropped out of Google's index, new ones not in it after 14 days, pages in the sitemap that aren't indexed or
+  with clicks but not in it, pages Google picked another address for, and pages not crawled for 90 days. A site's sitemap is noted the next time its pages are found.
+- **Indexing**, a new screen under a site: how many pages Google has indexed over time, its reasons for the rest with what each means, and every page with its last crawl,
+  the address Google shows and its rich results. Open a page for its history. **Check now** asks about the pages you choose, and shows what is left of today's allowance. For
+  owners and admins (decision 0196).
+- **All sites shows every site side by side.** Each has its clicks, impressions, CTR, position, the change from the dates before and a small
+  chart, in a table or as cards. Sort by clicks, biggest fall or name, search, choose any dates, and pin or hide sites for yourself. All sites
+  share the same dates, and a change is only shown when every day of both is there, so a stopped import never looks like a fall. The worker adds up each
+  site's days ahead of time, so a hundred sites open quickly. **Opportunities** and **Pages** are no longer columns here: each site's own screens have them. See
+  [the guide](docs/guide/overview.md#all-sites) and decision 0220.
 
 ## 1.9.0
 

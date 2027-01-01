@@ -166,6 +166,8 @@ describe('Search Console tools', () => {
     ['query_search_console', { site_id: 's1', compare: { start: '2026-10-01', end: '2026-10-28', until: '2026-10-29' } }, 'until'],
     ['find_declining_pages', { site_id: 's1', min_clicks: 5 }, 'min_clicks'],
     ['find_search_opportunities', { site_id: 's1', dimensions: ['page'] }, 'dimensions'],
+    ['get_group_figures', { site_id: 's1', group: 'g1' }, 'group'],
+    ['get_anonymized_queries', { site_id: 's1', by: 'page' }, 'by'],
   ])('%s refuses a field it does not know, by name (%j)', async (name, args, field) => {
     const { calls, call } = await connect([{ body: [] }])
     const r = await call(name, args)
@@ -186,5 +188,57 @@ describe('Search Console tools', () => {
     const r = await call('query_search_console', { site_id: 's1', dimensions: ['hour', 'query'] })
     expect(r.isError).toBe(true)
     expect(text(r)).toContain('There is no split of Web search by hour, query.')
+  })
+
+  const dated = { source: 'web', start: '2026-11-01', end: '2026-11-28', compared_with: null, notes: ['Never add groups up.'] }
+
+  it('list_site_groups gives the IDs a question can use, and the question sends them on', async () => {
+    const { calls, call } = await connect([
+      { body: { groups: [{ id: 'g1', kind: 'page', name: 'Tools', priority: true, rules: [{ on: 'address', operator: 'starts_with', value: '/tools/' }], added: 2, removed: 0 }], notes: [] } },
+      { body: answer },
+    ])
+    const said = text(await call('list_site_groups', { site_id: 's1' }))
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/groups`)
+    expect(said).toContain('Tools [g1]: page group, PRIORITY')
+    expect(said).toContain('"/tools/"')
+    expect(said).toContain('2 added by hand')
+    const where = { any: [{ on: 'page_group', operator: 'is', value: 'g1' }, { all: [{ on: 'query_words', operator: 'at_least', value: 4 }] }] }
+    await call('query_search_console', { site_id: 's1', where })
+    expect(calls[1]?.body).toEqual({ where, limit: 50 })
+  })
+
+  it('get_group_figures says what is unknown and never gives it as none', async () => {
+    const groups = [
+      { id: 'g1', name: 'Tools', priority: false, count: 14, figures: counts, problem: '' },
+      { id: 'g2', name: 'Broken', priority: false, count: null, figures: null, problem: 'That pattern can’t be read.' },
+    ]
+    const { calls, call } = await connect([{ body: { ...dated, kind: 'page', groups } }])
+    const said = text(await call('get_group_figures', { site_id: 's1', compare: 'previous', device: 'mobile' }))
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/groups/figures?compare=previous&device=mobile`)
+    expect(said).toContain('Tools [g1] (14 pages): 5 clicks')
+    expect(said).toContain('Broken [g2]: unknown. That pattern can’t be read.')
+    expect(said.indexOf('Never add groups up')).toBeLessThan(said.indexOf('Tools'))
+  })
+
+  it('get_branded_searches gives both sides and what is on neither, or why not', async () => {
+    const split = { ...dated, by: 'words', branded: counts, other: { ...counts, clicks: 7 }, neither: { clicks: 3, impressions: 40 }, why: '' }
+    const { calls, call } = await connect([{ body: split }, { body: { ...split, branded: null, other: null, neither: null, why: 'Add brand words.' } }])
+    const said = text(await call('get_branded_searches', { site_id: 's1' }))
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/branded`)
+    expect(said).toContain('Branded: 5 clicks')
+    expect(said).toContain('Not branded: 7 clicks')
+    expect(said).toContain('On neither side: 3 clicks')
+    expect(text(await call('get_branded_searches', { site_id: 's1', by: 'google' }))).toContain('No split: Add brand words.')
+  })
+
+  it('get_anonymized_queries gives the share anonymized, or says it can’t be measured', async () => {
+    const total = { clicks: 200, impressions: 1000, anonymized_clicks: 50, anonymized_impressions: 700 }
+    const body = { ...dated, counted: 'property', total, previous: null, days_measured: 28, pages: [{ page: 'https://example.com/a', ...total }], pages_total: 9, why: '' }
+    const { calls, call } = await connect([{ body }, { body: { ...body, total: null, pages: [], why: 'Not in yet.' } }])
+    const said = text(await call('get_anonymized_queries', { site_id: 's1', of: 'impressions' }))
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/anonymized-queries?of=impressions`)
+    expect(said).toContain('50 of 200 clicks anonymized (25.0%)')
+    expect(said).toContain('Pages with the most anonymized, 1 of 9')
+    expect(text(await call('get_anonymized_queries', { site_id: 's1' }))).toContain('Can’t be measured: Not in yet.')
   })
 })

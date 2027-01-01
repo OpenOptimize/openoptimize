@@ -15,7 +15,6 @@ the property writes its figures.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import logging
 import time
 from collections import defaultdict
@@ -34,6 +33,7 @@ from accounts.models import Workspace
 from alerts import runs as alerts
 from briefs import jobs, schedules
 from briefs.models import Job
+from portfolio.models import CountedDay
 from sites import addresses
 
 from . import connections, console, google, kinds, provisional
@@ -52,6 +52,7 @@ from .models import (
     SearchQuery,
     SiteProperty,
     Source,
+    digest_of,
 )
 from .properties import (
     BUSY,
@@ -176,6 +177,8 @@ def someone_waits() -> bool:
     ready = Job.objects.filter(
         kind__in=jobs.LONG_KINDS, status=Job.Status.QUEUED, run_after__lte=timezone.now()
     ).exclude(kind__in=UNWAITED)
+    # A site's weekly read is queued by itself, for nobody (decision 0172).
+    ready = ready.exclude(payload__contains={"free": True})
     return ready.filter(~Q(kind__in=IMPORTS) | Q(payload__requested_by__isnull=False)).exists()
 
 
@@ -990,10 +993,6 @@ def _pause(job: Job, *, missed: bool = False) -> None:
 # --- writing a day -----------------------------------------------------------------------
 
 
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
-
-
 def _clean(text: str) -> str:
     # Postgres can't hold these two; everything else is kept as Google gave it.
     return text.replace("\x00", "").encode("utf-8", "replace").decode()
@@ -1001,7 +1000,7 @@ def _clean(text: str) -> str:
 
 def _numbers(model, property_id, workspace_id, texts: set[str], make) -> dict[str, int]:
     """The row number of each text, adding the ones not seen before."""
-    by_digest = {_digest(t): t for t in texts}
+    by_digest = {digest_of(t): t for t in texts}
     found: dict[str, int] = {}
     digests = sorted(by_digest)
     for n in range(0, len(digests), BATCH):
@@ -1175,6 +1174,8 @@ def remove(job: Job) -> None:
             elif not any(_delete_some(m, workspace_id, row.id) for m in (SearchQuery, SearchAddress)):
                 _delete(SearchGap, workspace_id, property_id=row.id)
                 schedules.drop(workspace_id, CHECK_JOB, row.id)
+                # Counted from what is now gone, for a site that no longer uses it.
+                _delete(CountedDay, workspace_id, property_id=row.id)
                 _delete(Property, workspace_id, id=row.id)
                 jobs.finish(job)
                 return

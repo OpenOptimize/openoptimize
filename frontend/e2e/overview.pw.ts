@@ -5,7 +5,7 @@ import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 import { fill as fillOpportunities } from './opportunities-data.ts'
 import { fill as fillFigures, numbers, SCREEN } from './search-console-data.ts'
 
-// A site's Overview, and All sites (decision 0116). Every figure is made up.
+// A site's Overview (decision 0116). Every figure is made up.
 
 const summary = (more: Partial<SiteSummary> = {}): SiteSummary => ({ pages: 120, scored: 14, search: SCREEN.search, now: numbers(100, 3900, 5.2), before: numbers(80, 3600, 6), opportunities: 3, ...more })
 function fill(api: MockApi) {
@@ -21,9 +21,11 @@ for (const width of [390, 768, 1100, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/sites/s1')
     await expect(page).toHaveURL('/sites/s1/overview')
-    await expect(panel(page, 'Clicks')).toContainText('100')
-    await expect(panel(page, 'Clicks')).toContainText('20')
-    for (const name of ['Clicks', 'Impressions', 'CTR', 'Position']) await expect(panel(page, name).getByRole('img')).toBeVisible()
+    const chart = panel(page, 'Performance')
+    await expect(chart.getByRole('button', { name: /clicks/i }).first()).toContainText('100')
+    await expect(chart.getByRole('button', { name: /clicks/i }).first()).toContainText('20')
+    for (const name of [/clicks/i, /impressions/i, /ctr/i, /position/i]) await expect(chart.getByRole('button', { name }).first()).toBeVisible()
+    await expect(chart.getByRole('img')).toBeVisible()
     await expect(page.getByText(/3 (to 30 )?Nov/).first()).toBeVisible()
     await expect(panel(page, 'Pages to work on').getByRole('button', { name: /^Optimize/ }).first()).toBeVisible()
     await expect(panel(page, 'Top queries').getByRole('row')).toHaveCount(4)
@@ -70,7 +72,7 @@ test('an import shows how far it has got, with the days already in', async ({ pa
   api.performance!.search = { ...SCREEN.search, importing: true, days_done: 40, days_total: 480 }
   await page.goto('/sites/s1/overview')
   await expect(page.getByText('40 of 480 days')).toBeVisible()
-  await expect(panel(page, 'Clicks')).toContainText('100')
+  await expect(panel(page, 'Performance')).toContainText('100')
 })
 
 test('before the first day is in, the import and the pages show', async ({ page, api }) => {
@@ -80,16 +82,59 @@ test('before the first day is in, the import and the pages show', async ({ page,
   await expect(panel(page, 'Pages found')).toBeVisible()
 })
 
-test('All sites shows how each is doing and where its import is', async ({ page, api }) => {
-  api.sites = [api.sites[0]!, { ...api.sites[0]!, id: 's2', name: 'Second', is_default: false }]
-  await page.goto('/sites')
-  const row = page.getByRole('row', { name: /Second/ })
-  await expect(row).toContainText('100')
-  await expect(row).toContainText('Up to')
-  await expect(row.getByRole('link', { name: '3 opportunities for Second' })).toHaveAttribute('href', '/sites/s2/opportunities')
-  api.summary = summary({ now: null, before: null, opportunities: null, search: { ...SCREEN.search, state: 'importing', importing: true, days_done: 12, days_total: 480, period: null, before: null } })
+test('each person chooses which boxes show, and in what order', async ({ page, api }) => {
+  await page.goto('/sites/s1/overview')
+  const boxes = () => page.getByRole('region').evaluateAll((all) => all.map((r) => r.getAttribute('aria-label')))
+  await expect(panel(page, 'Losing clicks')).toBeVisible()
+  expect(await boxes()).toEqual(['Performance', 'Pages to work on', 'Top queries', 'Gaining clicks', 'Losing clicks'])
+  await page.getByRole('button', { name: 'Customize' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Move Performance up' })).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: /Pages to work on/ }).uncheck()
+  await dialog.getByRole('button', { name: 'Move Losing clicks up' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await boxes()).toEqual(['Performance', 'Top queries', 'Losing clicks', 'Gaining clicks'])
+  // Kept for the next visit, where a box that is off asks for nothing.
+  api.opportunitiesAsked = []
   await page.reload()
-  await expect(row).toContainText('12 of 480 days')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expectNoPageOverflow(page)
+  await expect(panel(page, 'Gaining clicks')).toBeVisible()
+  expect(await boxes()).toEqual(['Performance', 'Top queries', 'Losing clicks', 'Gaining clicks'])
+  expect(api.opportunitiesAsked).toEqual([])
+  await page.getByRole('button', { name: 'Customize' }).click()
+  await dialog.getByRole('button', { name: 'Reset' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(panel(page, 'Pages to work on')).toBeVisible()
+  expect(api.overviewLayout.boxes).toEqual([])
+})
+
+for (const width of [390, 1440]) {
+  test(`a chart for each figure fits at ${width} px`, async ({ page, api }) => {
+    api.overviewLayout = { boxes: [{ name: 'each-figure', shown: true }, { name: 'performance', shown: false }] }
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites/s1/overview')
+    for (const name of ['Clicks', 'Impressions', 'CTR', 'Position']) await expect(panel(page, name).getByRole('img')).toBeVisible()
+    await expect(panel(page, 'Performance')).toHaveCount(0)
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Customize' }).click()
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Save' })).toBeInViewport()
+  })
+}
+
+test('dates nothing is known of never read as 0', async ({ page, api }) => {
+  const { chart, search } = api.performance!
+  const nothing = { clicks: 0, impressions: 0, ctr: null, position: null }
+  api.performance = {
+    ...api.performance!,
+    search: { ...search, before: null, missing: { days: 28, first: '2026-11-03', last: '2026-11-30' } },
+    chart: { ...chart!, absent: true, now: nothing, before: null, points: chart!.points.map((p) => ({ ...p, now: null, before: null })) },
+  }
+  await page.goto('/sites/s1/overview')
+  await expect(page.getByText('No figures for these dates.')).toBeVisible()
+  await expect(panel(page, 'Pages to work on')).toBeVisible()
+  for (const name of ['Performance', 'Top queries', 'Gaining clicks', 'Losing clicks']) await expect(panel(page, name)).toHaveCount(0)
+  expect(api.tablesAsked).toEqual([])
+  await page.goto('/sites/s1/search-console')
+  await expect(page.getByText('No figures for these dates.')).toBeVisible()
+  await expect(panel(page, 'Performance')).toHaveCount(0)
 })

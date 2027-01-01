@@ -10,6 +10,8 @@ from analytics.models import AnalyticsPart, Kind
 
 from .test_analytics_screen import HOST, Held, get, sessions, site, table  # noqa: F401
 
+pytestmark = [pytest.mark.django_db, pytest.mark.no_lock_order_check]
+
 
 @pytest.mark.parametrize(
     ("source", "medium", "tool"),

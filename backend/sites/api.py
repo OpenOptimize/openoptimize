@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.http import HttpRequest
 from ninja import Router, Schema, Status
@@ -31,13 +32,22 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from alerts import runs as alerts
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from analytics import properties as analytics
+from bing import linking as bing_linking
 from briefs.models import Brief
 from changes import notes as change_notes
+from changes import pagelog as page_changes
+from changes import seotests_gone as seo_tests
+from crawlers import logs as crawler_logs
 from engine.serp import LOCATIONS
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import properties as search_console
+from googleindex import checking as google_index
+from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteMove
 from publishing import holds as publish_holds
+from reports.models import FollowedSearch, SavedReport, SearchCount
+from webvitals import reading as web_vitals
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding, icons, indexing, limits
@@ -565,21 +575,55 @@ def delete_site(request: HttpRequest, site_id: UUID):
             PageScore,
             DismissedPage,
             DismissedIdea,
+            SavedReport,
+            FollowedSearch,
+            SearchCount,
+            SavedFilter,
+            KeptFilter,
+            BrandWords,
+            SiteGroup,
+            CountedDay,
+            SiteCount,
+            SiteChoice,
+            GroupedSite,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
+        moves = SiteMove.objects.in_workspace(workspace).filter(Q(old=site) | Q(new=site))
+        held = list(moves.select_for_update().order_by("id").values_list("id", flat=True))
+        moves = SiteMove._base_manager.filter(workspace=workspace, id__in=held)
+        moves._raw_delete(moves.db)
         change_notes.remove_for_site(workspace, site.id)
+        seo_tests.remove_for_site(workspace, site.id)
         publish_holds.remove_for_site(workspace, site.id)
+        google_index.leave(workspace, site.id)
+        web_vitals.leave(workspace, site.id)
         search_console.leave(workspace, site)
+        page_changes.remove_for_site(workspace, site.id)
+        crawler_logs.leave(workspace, site)
         analytics.leave(workspace, site)
+        bing_linking.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.
         briefs.filter(id__in=held).update(site=None)
-        for model in (SiteCheck, Alert):
-            rows = model.objects.in_workspace(workspace).filter(site=site)
+        # Read before any of them goes, which is when their news still names them.
+        alerts, places = (
+            list(model.objects.in_workspace(workspace).filter(site=site).values_list("id", flat=True))
+            for model in (Alert, Destination)
+        )
+        going = {
+            OwnAlert: Q(site=site),
+            SiteCheck: Q(site=site),
+            Alert: Q(site=site),
+            Destination: Q(site=site),
+            # One of these can be for every site, and still have this one's news to tell.
+            Told: Q(alert__in=alerts) | Q(destination__in=places),
+        }
+        for model, theirs in going.items():
+            rows = model.objects.in_workspace(workspace).filter(theirs)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
