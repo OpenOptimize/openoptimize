@@ -222,7 +222,10 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
             ("List", "Dismissed pages" if given.dismissed else "Pages to optimize"),
             ("Why", REASONS[given.why].capitalize() if given.why else ""),
             ("Search", given.q.strip()),
-            ("Filters", exports.filters(chosen(said.asked, given.filters))),
+            (
+                "Filters",
+                exports.filters(said.asked.workspace, site_id, chosen(said.asked, site_id, given.filters)),
+            ),
         ),
         [*exports.left_out(said.search), exports.ESTIMATE if said.rate is not None else exports.NO_ESTIMATE],
     )

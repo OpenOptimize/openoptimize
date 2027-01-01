@@ -8,10 +8,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import groupby
+from uuid import UUID
 
+from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from accounts.models import Workspace
 from googledata.properties import GOOGLE_ZONE
 from publishing.models import PublishAttempt
 from publishing.send import LIVE, SCHEDULED
@@ -38,6 +41,50 @@ def marks(asked: Asked) -> list[Mark]:
     if asked.last is not None:
         # A day later than any zone can put it.
         rows = rows.filter(finished__lt=datetime.combine(asked.last + timedelta(days=2), time.min, UTC))
+    found = []
+    for post_id, sends in _by_post(own, rows):
+        for row, at, new in sends:
+            day = google_day(at)
+            address = _in_site(_address(row, post_id), site)
+            if address is None or not asked.covers(day, day):
+                continue
+            found.append(
+                Mark(
+                    kind="send",
+                    id=str(row["id"]),
+                    start=day,
+                    end=day,
+                    title=PUBLISHED if new else UPDATED,
+                    pages={address[0]: address[1]},
+                    at=at,
+                    by=row["user__name"] or row["user__email"] or "",
+                    brief=row["publication__brief_id"],
+                )
+            )
+    return found
+
+
+def details(workspace: Workspace, found: list[Mark]) -> None:
+    """The content score and the draft's revision of each."""
+    own = PublishAttempt.objects.in_workspace(workspace).filter(id__in=[mark.id for mark in found])
+    more = {
+        str(id_): {"score": score, "revision": revision}
+        for id_, score, revision in own.values_list("id", "sent__score", "sent__revision")
+    }
+    for mark in found:
+        mark.more = more.get(mark.id, {})
+
+
+def seen(workspace: Workspace, publication_id: UUID, post_id: int) -> list[tuple[dict, datetime, bool]]:
+    """Each send of a post that readers saw, when they first did, and whether it was new to them."""
+    own = PublishAttempt.objects.in_workspace(workspace)
+    rows = own.filter(
+        publication_id=publication_id, post_id=post_id, finished__isnull=False, error="", asked=""
+    )
+    return [one for _, sends in _by_post(own, rows) for one in sends]
+
+
+def _by_post(own: QuerySet, rows: QuerySet) -> Iterator[tuple[int, list[tuple[dict, datetime, bool]]]]:
     # All of each post's sends, as whether it was there already is told by those before.
     said = list(
         rows.order_by("publication_id", "post_id", "finished", "id").values(
@@ -62,31 +109,8 @@ def marks(asked: Asked) -> list[Mark]:
     # Read apart: what was sent holds the whole post, and most rows aren't asked about.
     older = [r["id"] for r in said if r["post_status"] == SCHEDULED and r["post_due"] is None]
     asked_for = dict(own.filter(id__in=older).values_list("id", "sent__date_gmt"))
-    found = []
     for (_, post_id), sends in groupby(said, key=lambda r: (r["publication_id"], r["post_id"])):
-        for row, at, new in _went_live(list(sends), post_id, asked_for):
-            day = google_day(at)
-            address = _in_site(_address(row, post_id), site)
-            if address is None or not asked.covers(day, day):
-                continue
-            found.append(
-                Mark(
-                    kind="send",
-                    id=str(row["id"]),
-                    start=day,
-                    end=day,
-                    title=PUBLISHED if new else UPDATED,
-                    pages={address[0]: address[1]},
-                    at=at,
-                    by=row["user__name"] or row["user__email"] or "",
-                    brief=row["publication__brief_id"],
-                )
-            )
-    sent = own.filter(id__in=[mark.id for mark in found]).values_list("id", "sent__score", "sent__revision")
-    more = {str(id_): {"score": score, "revision": revision} for id_, score, revision in sent}
-    for mark in found:
-        mark.more = more[mark.id]
-    return found
+        yield post_id, list(_went_live(list(sends), post_id, asked_for))
 
 
 def _went_live(sends: list[dict], post_id: int, asked_for: dict) -> Iterator[tuple[dict, datetime, bool]]:

@@ -72,13 +72,13 @@ class LinkRow(Schema):
     last_used: datetime | None = Field(description="When it was last opened. Null if never.")
 
 
-@router.get("/sites/{site_id}/reports", response=list[ReportRow], summary="List a site's reports")
+@router.get("/sites/{site_id}/site-reports", response=list[ReportRow], summary="List a site's reports")
 def list_reports(request: HttpRequest, site_id: UUID):
     workspace, site = _site(request, site_id)
     return SiteReport.objects.in_workspace(workspace).filter(site=site)
 
 
-@router.get("/reports/{site_report_id}", response=ReportFigures, summary="Read what a report says")
+@router.get("/site-reports/{site_report_id}", response=ReportFigures, summary="Read what a report says")
 def read_report(request: HttpRequest, site_report_id: UUID):
     """The same figures and notes as in the app. It reads what has been imported and never calls Google.
     Read the `notes` of a section before using its figures."""

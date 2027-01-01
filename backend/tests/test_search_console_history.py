@@ -13,9 +13,10 @@ from django.utils import timezone
 from accounts.models import Membership, Organisation, Workspace
 from briefs import jobs, schedules
 from briefs.models import Job, Schedule
-from googledata import connections, figures, importing, properties, upkeep
+from googledata import figures, importing, properties, upkeep
 from googledata.models import (
     SOURCE_FIGURES,
+    OrganisationConnection,
     PageDay,
     Property,
     QueryDay,
@@ -168,10 +169,10 @@ def test_an_account_connected_at_the_other_level_carries_on_too(owner, fake, sit
     connect(owner, fake, level="organisation")
     next_look()
     assert owner.get("/api/search-console/warnings").json() == [] and clicks(site) == 3
-    # The one it was chosen with comes first again once it is back.
+    # It keeps the property, whoever is connected after it.
     connect(owner, fake)
-    ws = Workspace.objects.get()
-    assert connections.reader("workspace", ws) == WorkspaceConnection.objects.get()
+    next_look()
+    assert Property.objects.get().account == OrganisationConnection.objects.get().id
 
 
 @pytest.mark.parametrize("gone", [True, False])

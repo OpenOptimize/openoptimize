@@ -13,6 +13,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from sites import addresses as site_addresses
 from sites.models import PageUrl, SitePage
 
 from . import figures, kinds, query, sitepages
@@ -67,6 +68,8 @@ class Asked:
     to_the_last: bool = True
     # Queries or pages everything is kept to, for a link that shows only part of a site.
     only: tuple[query.Filter, ...] = ()
+    # Days that would have been compared with, had anything been known of them.
+    unknown: frozenset[date] = frozenset()
 
     @property
     def even(self) -> bool:
@@ -169,7 +172,7 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         said = query.ask(workspace, site_id, asked.question())
     except query.NotGiven:
         return NO_CHART
-    if _absent(said):
+    if absent(said):
         return {**NO_CHART, "missing": sorted(_missing(said))}
     held = _held(workspace, site_id, asked, said)
     rows = query.rows_of(workspace, site_id, asked.question())
@@ -180,11 +183,19 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         "counted": said["counted"],
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
-        "missing": sorted(_missing(said)),
-        "partial": of["partial"] or bool(said["days"]["cut_short"]),
+        "missing": sorted(_missing(said) | asked.unknown),
+        "partial": of["partial"] or bool(asked.unknown) or bool(said["days"]["cut_short"]),
         "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
         "absent": False,
     }
+
+
+def daily(workspace, site_id, source: Source, first: date, last: date) -> list[sitepages.Point]:
+    """The site's figures on every day, with none for a day nothing is known of."""
+    asked = Asked(source, [(first, last)])
+    held = _held(workspace, site_id, asked, query.ask(workspace, site_id, asked.question()))
+    rows = query.rows_of(workspace, site_id, asked.question())
+    return sitepages.points(rows, asked.periods, held, daily=True)
 
 
 def _missing(said: dict) -> set[date]:
@@ -193,9 +204,27 @@ def _missing(said: dict) -> set[date]:
     return {*days["missing"], *days["never_imported"], *days["blank"], *days["unsure"]}
 
 
-def _absent(said: dict) -> bool:
-    """Whether there is nothing to say of the dates themselves, whatever came in for those compared."""
+def absent(said: dict) -> bool:
+    """Whether there is nothing to say of the dates themselves, whatever came in for those compared. A
+    day one property lacks and another has is known in part."""
     return not said["days"]["reach"].known[0]
+
+
+def _dark(workspace, site_id, asked: Asked) -> set[date]:
+    """The days missing from dates nothing at all is known of, and none when anything is."""
+    try:
+        said = query.ask(workspace, site_id, asked.question(limit=1))
+    except query.NotGiven:
+        return sitepages.days_in(asked.periods)
+    return _missing(said) if absent(said) else set()
+
+
+def fairly(workspace, site_id, asked: Asked) -> Asked:
+    """Without the dates compared with when nothing is known of them: nothing rose or fell from that."""
+    if len(asked.periods) == 1:
+        return asked
+    dark = _dark(workspace, site_id, replace(asked, periods=asked.periods[1:]))
+    return replace(asked, periods=asked.periods[:1], unknown=frozenset(dark)) if dark else asked
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
@@ -280,7 +309,7 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
         said = query.ask(workspace, site_id, question)
     except query.NotGiven:
         return NO_ROWS
-    if _absent(said):
+    if absent(said):
         return {**NO_ROWS, "missing": sorted(_missing(said))}
     by = LISTS[listed.by]
     return {
@@ -305,7 +334,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         said = query.ask(workspace, site_id, asked.question())
     except query.NotGiven:
         return NO_ROWS
-    if _absent(said):
+    if absent(said):
         return {**NO_ROWS, "missing": sorted(_missing(said))}
     rows = query.rows_of(workspace, site_id, asked.question())
     held = _held(workspace, site_id, asked, said)
@@ -346,13 +375,19 @@ def bands(workspace, site_id, asked: Asked, listed: Listed, reach: query.Reach) 
 
 
 def pages_at(workspace, site_id, addresses: list[str]) -> dict[str, UUID]:
-    """Which of the site's pages each address Google gave is."""
+    """Which of the site's pages each address is, whether Google gave it or not."""
     keys = dict(
         SearchAddress.objects.in_workspace(workspace)
         .filter(property__in=of_site(workspace, site_id), address__in=addresses)
         .exclude(key="")
         .values_list("address", "key")
     )
+    # A site with no Search Console, or a report on its own pages, has addresses Google never gave.
+    for address in set(addresses) - set(keys):
+        try:
+            keys[address] = site_addresses.page_key(site_addresses.page_address(address))[0]
+        except site_addresses.Refused:
+            continue
     urls = PageUrl.objects.in_workspace(workspace).filter(key__in=set(keys.values()))
     page_of = dict(urls.values_list("key", "page_id"))
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page__in=page_of.values())
@@ -380,7 +415,7 @@ def one(workspace, site_id, asked: Asked, text: str) -> dict:
     """A query's own figures over time, and the pages Google showed for it."""
     only = [query.Filter("query", "equals", [text])]
     said = query.ask(workspace, site_id, asked.question(filters=only))
-    if _absent(said):
+    if absent(said):
         raise query.Refused("The figures for these dates aren’t in yet.")
     rows = query.rows_of(workspace, site_id, asked.question(filters=only))
     now = replace(asked, periods=asked.periods[:1])

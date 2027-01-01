@@ -32,28 +32,47 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from alerts import api as alerts_api
+from analytics import api as analytics_api
+from analytics import visits_api
+from bing import api as bing_api
+from bing import screen_api as bing_screen_api
 from changes import api as changes_api
+from changes import moves_api
+from changes import pages_api as page_changes_api
+from changes import tests_api as seo_tests_api
+from changes import updates_api as search_updates_api
 from config.middleware import addon_origin_allowed
-from engine import BUILDER_VERSION, ai_check, nlp, scorer
+from crawlers import api as crawlers_api
+from crawlers import figures_api as crawler_figures_api
+from engine import BUILDER_VERSION, ai_check, draftdoc, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, added_address, page_key, web_url
 from engine.serp import LOCATIONS
 from engine.targets import problem_with, set_targets, targets_of
 from engine.terms import clean_also
+from filters import anonymized_api, brands_api, groups_api
+from filters import api as filters_api
 from googledata import adding_api, ideas_api, opportunities_api, overview_api, performance_api, sitepages_api
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
+from googleindex import api as google_index_api
+from portfolio import api as portfolio_api
+from portfolio import layout_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
+from reports import api as reports_api
+from reports import following_api
 from sharing import api as sharing_api
 from sharing import brand as sharing_brand
 from sharing import reports_api as sharing_reports
 from sites import api as sites_api
 from sites import icons as site_icons
-from sites import scoring
-from sites.models import SitePage
+from sites import inbound, links_api, scoring
+from sites.models import Site, SitePage
 from usage import api as usage_api
 from usage import budget
+from webvitals import api as web_vitals_api
 from workspaces import api as workspaces_api
 
 from . import aicheck, facts, groups, history, jobs, limits, links, linktokens, signals, uploads
@@ -1001,6 +1020,25 @@ def _ignore_facts(
         draft.facts_ignored = facts.ticked_of(brief.data, kept + wanted if ignored else kept)
         draft.save(update_fields=["facts_ignored", "updated"])
         return {"facts_ignored": draft.facts_ignored}
+
+
+def _linkers(brief: Brief, *, figures: bool) -> dict:
+    workspace = brief.workspace
+    site = Site.objects.in_workspace(workspace).filter(id=brief.site_id).first() if brief.site_id else None
+    if site is None:
+        return {"state": "no_site", "matches": [], "read": 0, "listed": 0}
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id, page_id=brief.page_id)
+    found = None
+    if brief.page_id and listed.exists():
+        found = inbound.find(workspace, site, brief.page_id)
+    # A page not yet linkable (unread or noindex) is looked for by what the draft calls itself.
+    if found is None or found.state == "not_listed":
+        draft = brief.draft
+        heading = draftdoc.title_of(draft.doc)
+        said = {"title": draft.seo_title or heading or brief.keyword, "h1": heading, "keyword": brief.keyword}
+        own = tuple(links._own(brief)) + ((brief.imported_from,) if brief.imported_from else ())
+        found = inbound.find(workspace, site, None, said, own)
+    return links_api.linkers(workspace, found, site.id, figures=figures)
 
 
 def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
@@ -2060,6 +2098,17 @@ def get_link_targets(request: HttpRequest, brief_id: UUID):
     return _links(brief, figures=place.allows(Action.MANAGE), known=place.allows(Action.SEE_ALL))
 
 
+@private.get("/briefs/{brief_id}/linkers", response=links_api.LinkersOut)
+def get_linkers(request: HttpRequest, brief_id: UUID):
+    """The site's pages that could link to this draft. For those who can see the whole workspace,
+    as the links are added on the website, not here."""
+    brief = _brief(request, brief_id)
+    place = people_api.place_of(request)
+    if not place.allows(Action.SEE_ALL):
+        raise HttpError(404, links_api.NO_PAGE)
+    return _linkers(brief, figures=place.allows(Action.MANAGE))
+
+
 @private.get("/briefs/{brief_id}/link-pages", response=LinkPagesOut)
 def find_link_pages(
     request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=1000), any_word: bool = False
@@ -2639,16 +2688,39 @@ api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
+api.add_router("", analytics_api.router)
+api.add_router("", visits_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
+api.add_router("", links_api.router)
+api.add_router("", google_index_api.router)
+api.add_router("", web_vitals_api.router)
+api.add_router("", filters_api.router)
+api.add_router("", brands_api.router)
+api.add_router("", anonymized_api.router)
+api.add_router("", groups_api.router)
 api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
+api.add_router("", reports_api.router)
+api.add_router("", following_api.router)
+api.add_router("", bing_api.router)
+api.add_router("", bing_screen_api.router)
+api.add_router("", alerts_api.router)
+api.add_router("", portfolio_api.router)
+api.add_router("", layout_api.router)
 api.add_router("", sharing_api.router)
 api.add_router("", sharing_reports.router)
 api.add_router("", sharing_brand.router)
 api.add_router("", sharing_api.stopping)
 api.add_router("/view", sharing_api.visitors)
 api.add_router("", changes_api.router)
+api.add_router("", page_changes_api.router)
+api.add_router("", seo_tests_api.router)
+api.add_router("", moves_api.router)
+api.add_router("", search_updates_api.router)
 api.add_router("/publishing", publishing_api.router)
+api.add_router("", crawlers_api.router)
+api.add_router("", crawler_figures_api.router)
+api.add_router("/crawler-logs", crawlers_api.sending)

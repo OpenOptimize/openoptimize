@@ -12,8 +12,10 @@ import { PagePanel } from '@/components/site/PagePanel'
 import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { ReadTitles, TitlesToggle, useTitles } from '@/components/site/Titles'
+import { VisitFigure, VisitsLack } from '@/components/site/Visits'
 import { WithSite } from '@/components/site/WithSite'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { visitShown, VISITS, visitValue } from '@/lib/analytics'
 import { api, ApiError } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
@@ -21,11 +23,14 @@ import { count, loadSites, plural, shortAddress, shown, valueOf, type Measure } 
 import type { Site, SitePageList, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-type Column = Measure | 'queries' | 'keyword_position' | 'score'
+type VisitColumn = 'sessions' | 'key_events' | 'revenue'
+type Column = Measure | VisitColumn | 'queries' | 'keyword_position' | 'score'
 type Sort = 'title' | 'keyword' | Column
-/** Each with its width. All but the score come from Search Console. */
-const COLUMNS: [Column, string, number][] = [['score', 'Content score', 136], ['clicks', 'Clicks', 88], ['impressions', 'Impressions', 116], ['ctr', 'CTR', 84], ['position', 'Position', 96], ['queries', 'Queries', 96], ['keyword_position', 'Keyword position', 148]]
-const SORTS: [Sort, string][] = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['queries', 'Queries'], ['keyword_position', 'Keyword position'], ['score', 'Content score'], ['title', 'Title'], ['keyword', 'Target keyword']]
+/** Each with its width. The score is worked out here, and visits come from Google Analytics. The rest come from Search Console. */
+const VISIT_COLUMNS: VisitColumn[] = ['sessions', 'key_events', 'revenue']
+const isVisit = (c: string): c is VisitColumn => (VISIT_COLUMNS as string[]).includes(c)
+const COLUMNS: [Column, string, number][] = [['score', 'Content score', 136], ['clicks', 'Clicks', 88], ['impressions', 'Impressions', 116], ['ctr', 'CTR', 84], ['position', 'Position', 96], ['sessions', 'Sessions', 96], ['key_events', 'Key events', 104], ['revenue', 'Revenue', 104], ['queries', 'Queries', 96], ['keyword_position', 'Keyword position', 148]]
+const SORTS: [Sort, string][] = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['sessions', 'Sessions'], ['key_events', 'Key events'], ['revenue', 'Revenue'], ['queries', 'Queries'], ['keyword_position', 'Keyword position'], ['score', 'Content score'], ['title', 'Title'], ['keyword', 'Target keyword']]
 /** The way each is read first: most clicks, best position, A to Z. */
 const first = (sort: Sort) => (['title', 'keyword', 'position', 'keyword_position'].includes(sort) ? 'asc' : 'desc')
 const HIDDEN = 'openoptimize.pages.hidden'
@@ -47,7 +52,7 @@ function Pages({ site }: { site: Site }) {
   const can = useCan()
   const [params, change] = useAddress()
   const [text, setText] = useState(params.get('q') ?? '')
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const [hidden, setHidden] = useState(readHidden)
   const [titles, flipTitles] = useTitles()
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
@@ -77,6 +82,8 @@ function Pages({ site }: { site: Site }) {
   const phone = useNarrow(1000)
   if (!titles && !phone) asked.set('titles', 'false')
   const listed = asked.toString()
+  // They take a moment to add up, so not while none of them shows.
+  if (phone || VISIT_COLUMNS.some((c) => !hidden.includes(c))) asked.set('visits', 'true')
   if (params.get('page')) asked.set('page', params.get('page')!)
   const finding = site.find_status === 'queued' || site.find_status === 'finding'
   const [moving, setMoving] = useState(false)
@@ -97,7 +104,9 @@ function Pages({ site }: { site: Site }) {
   const open = data?.rows.find((r) => r.id === params.get('open'))
   const beside = !!open && !over
   const apart = !tight && !beside
-  const offered = COLUMNS.filter(([c]) => figures || c === 'score')
+  const visits = data?.visits ?? null
+  const offers = (c: Sort) => (isVisit(c) ? figures && !!data?.analytics && (!visits || visits.measures.includes(c)) : figures || c === 'score')
+  const offered = COLUMNS.filter(([c]) => offers(c))
   const columns = offered.filter(([c]) => !hidden.includes(c) && (!beside || c === 'clicks' || c === 'impressions' || c === 'position'))
   const tick = (ids: string[], on: boolean) => setTicked((old) => {
     const next = new Set(old)
@@ -145,7 +154,7 @@ function Pages({ site }: { site: Site }) {
   const alone = scoring !== 'rest' && scoring?.length === 1 ? data?.rows.find((r) => r.id === scoring[0]) : undefined
   const sorter = (key: Sort, label: string, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
-      <button className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : first(key) })}>
+      <button title={isVisit(key) ? `Google Analytics. ${VISITS[key].why.replace(/one of this site’s pages|these pages/, 'the page')} Visits from everywhere count, not only from search.` : undefined} className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : first(key) })}>
         {label}{sort === key && (direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
       </button>
     </th>
@@ -190,7 +199,7 @@ function Pages({ site }: { site: Site }) {
                   </Popover>
                 )}
                 {!phone && data.unread < data.all && <TitlesToggle on={titles} flip={flipTitles} />}
-                {phone && figures && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS} />}
+                {phone && figures && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS.filter(([s]) => s === 'title' || offers(s))} />}
                 <span className="ml-auto flex items-center gap-1">
                   {can('change') && <button className="btn max-sm:hidden!" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
                   <Popover>
@@ -204,6 +213,7 @@ function Pages({ site }: { site: Site }) {
                 </span>
               </div>
             )}
+            {visits && search?.period && <VisitsLack about={visits} period={search.period} compared={!!search.before} revenue={visits.measures.includes('revenue')} />}
             <Chips filters={filters} compared={even} />
           </div>
           <div className="flex min-h-0 flex-1">
@@ -223,6 +233,7 @@ function Pages({ site }: { site: Site }) {
                         <div className="min-w-0 flex-1"><button className="block w-full text-left" onClick={(e) => show(row, e.currentTarget)}>
                           <span className="line-clamp-2 wrap-anywhere font-medium">{title}</span>
                           {row.title && <span className="block truncate text-[12.5px] text-muted-foreground">{address}</span>}
+                          {isVisit(sort) && row.visits && <span className="mt-0.5 block text-[12.5px] tabular-nums text-muted-foreground">{VISITS[sort].label} {visitShown(visitValue(row.visits, sort), sort, visits?.currency ?? '')}</span>}
                           {row.now && row.now.impressions > 0 && (
                             <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">
                               <span>{plural(row.now.clicks, 'click')} {row.before && <Change now={row.now} before={row.before} of="clicks" />}</span>
@@ -263,7 +274,7 @@ function Pages({ site }: { site: Site }) {
                             {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} /></td>}
                             {columns.map(([c]) => c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} title={title} ask={scoreOne(row)} busy={running} /></td> : (
                               <td key={c} className="px-3 py-2.5 text-right tabular-nums">
-                                {c === 'keyword_position' ? shown(row.keyword_position, 'position') : c === 'queries' ? (row.queries === null ? '–' : count(row.queries)) : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}
+                                {isVisit(c) ? (row.visits ? <VisitFigure now={row.visits} before={row.visits_before ?? null} of={c} currency={visits?.currency ?? ''} /> : '–') : c === 'keyword_position' ? shown(row.keyword_position, 'position') : c === 'queries' ? (row.queries === null ? '–' : count(row.queries)) : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}
                               </td>
                             ))}
                           </tr>

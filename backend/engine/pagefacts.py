@@ -3,6 +3,7 @@ it asks not to be indexed, and every link on it with its anchor text (issue #259
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -66,6 +67,15 @@ def noindex_in(value: str, agent: str = "openoptimizebot") -> bool:
         if part in ("noindex", "none"):
             return True
     return False
+
+
+_DECLARATION = re.compile(r"^\s*<\?xml\b[^>]*>", re.I)
+
+
+def undeclared(doc_html: str) -> str:
+    """Without an XML declaration at its top, which names the encoding of bytes that are text by now.
+    lxml refuses the whole page for one."""
+    return _DECLARATION.sub("", doc_html.removeprefix("\ufeff"), count=1)
 
 
 # What marks a part of a page as around its text, by element and by ARIA role.
@@ -160,7 +170,7 @@ def facts(doc_html: str, address: str, text: str = "") -> Facts:
         # Comments and instructions are dropped as it is read, so the words around them stay
         # together: many pages are served with `<!-- -->` in the middle of a sentence.
         parser = lxml_html.HTMLParser(remove_comments=True, remove_pis=True)
-        root = lxml_html.document_fromstring(doc_html, parser=parser)
+        root = lxml_html.document_fromstring(undeclared(doc_html), parser=parser)
     except (etree.ParserError, ValueError):
         return out
     try:

@@ -12,6 +12,7 @@ import pytest
 
 from accounts.models import Workspace
 from filters import tree
+from filters.models import SiteGroup
 from googledata import exports, figures, ideas, opportunities, query, sitepages
 from googledata.models import (
     PageDay,
@@ -171,7 +172,14 @@ def test_a_file_says_what_was_asked_and_what_is_missing(owner, site):  # noqa: F
     assert "Filters,Clicks at least 1" in lines(owner, site, "performance.csv", by="dates", filters=limit)
 
 
-def test_filters_are_said_in_words():
+@pytest.mark.django_db
+def test_filters_are_said_in_words(owner, site):  # noqa: F811
+    workspace = Workspace.objects.get()
+    group = SiteGroup.objects.create(
+        workspace=workspace, site_id=site, kind="page", name="Service pages", rules=[]
+    )
+    inside = {"on": "page_group", "operator": "is", "value": str(group.id)}
+    brand = {"on": "branded", "operator": "is", "value": "no"}
     pasted = {"on": "query", "operator": "in", "values": [f"gutter {n}" for n in range(1200)]}
     mobile = {"on": "device", "operator": "is", "value": "mobile"}
     near = {"on": "query_is", "operator": "is_not", "value": "near_me"}
@@ -185,10 +193,11 @@ def test_filters_are_said_in_words():
             "Device is Mobile or (Kind of query isn’t Near me and Change in clicks at most -1)",
         ),
         ([pasted], "Query is any of 1,200 listed"),
+        ([inside, brand], "Page group is Service pages and Branded is No"),
         ([], ""),
     ]
     for asked, words in said:
-        assert exports.filters(tree.read(json.dumps(asked), tree.CONSOLE, name="query")) == words
+        assert exports.filters(workspace, site, tree.read(json.dumps(asked), tree.CONSOLE, "query")) == words
 
 
 @pytest.mark.django_db(transaction=True)

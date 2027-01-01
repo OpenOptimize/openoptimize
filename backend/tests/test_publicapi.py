@@ -551,10 +551,10 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
             raise webhooks.TurnedOff("The webhook was turned off")
         return httpx.Response(200)
 
-    def access_ends_as_the_hook_goes_off(hook, workspace):
+    def access_ends_as_the_hook_goes_off(hook, delivery):
         # A real removal lands just after the first read: the membership goes, and its signal
         # turns the webhook off and fails the delivery, all in one transaction.
-        _elsewhere(lambda: remove(hook.created_by_id, workspace.organisation_id))
+        _elsewhere(lambda: remove(hook.created_by_id, delivery.workspace.organisation_id))
         return False
 
     monkeypatch.setattr(webhooks, "_post", fake)
@@ -563,13 +563,25 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
     real = webhooks._may_hear
     calls = []
 
-    def once_after_claim(hook, workspace):
+    def once_after_claim(hook, delivery):
         # The claim's own check passes; only the send-time check meets the race.
         calls.append(1)
-        return real(hook, workspace) if len(calls) == 1 else access_ends_as_the_hook_goes_off(hook, workspace)
+        return real(hook, delivery) if len(calls) == 1 else access_ends_as_the_hook_goes_off(hook, delivery)
 
     monkeypatch.setattr(webhooks, "_may_hear", once_after_claim)
     call_command("runworker", "--once")
     delivery = WebhookDelivery.objects.get()
     assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
     assert delivery.history[-1]["error"] == "The webhook was turned off"
+
+
+@pytest.mark.parametrize(
+    "address", ["64:ff9b::a9fe:a9fe", "fec0::1", "168.63.129.16", "::7f00:1", "10.0.0.1"]
+)
+def test_a_webhook_cant_reach_a_private_address_in_another_form(settings, monkeypatch, address):
+    settings.WEBHOOKS_ALLOW_PRIVATE = False
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["1.1.1.1", address])
+    with pytest.raises(webhooks.Refused):
+        webhooks.check_destination("https://hooks.example.com/x")
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["1.1.1.1", "2606:4700:4700::1111"])
+    assert len(webhooks.check_destination("https://hooks.example.com/x")) == 2

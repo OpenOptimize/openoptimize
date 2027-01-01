@@ -76,8 +76,41 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
-| List a site's reports | `GET /api/v1/sites/{id}/reports` |
-| Read what one says | `GET /api/v1/reports/{id}`, as [below](#read-a-report) |
+| List the search reports | `GET /api/v1/sites/{id}/reports` |
+| Run one | `POST /api/v1/sites/{id}/reports/{key}`, as [below](#read-the-search-reports) |
+| List what changed on a site | `GET /api/v1/sites/{id}/changes`, as [below](#read-what-changed) |
+| List how its pages changed | `GET /api/v1/sites/{id}/page-changes` |
+| Read what a page said before and after | `GET /api/v1/sites/{id}/page-changes/{change}` |
+| See what Google's search updates did | `GET /api/v1/sites/{id}/search-updates` |
+| List its SEO tests | `GET /api/v1/sites/{id}/seo-tests` |
+| Read what one found | `GET /api/v1/sites/{id}/seo-tests/{test}` |
+| List pages that moved | `GET /api/v1/sites/{id}/moves` |
+| See which crawlers read a site | `GET /api/v1/sites/{id}/crawlers`, as [below](#see-what-crawlers-did) |
+| List what they asked for | `GET /api/v1/sites/{id}/crawlers/pages`, `/ai`, `/not-visited` or `/not-found` |
+| See who asked for one page | `GET /api/v1/sites/{id}/crawlers/page?address=https://example.com/page` |
+| Read what to fix in a site's internal links | `GET /api/v1/sites/{id}/internal-links?show=broken`, as [below](#read-internal-links) |
+| Read the links to and from one page | `GET /api/v1/sites/{id}/page-links?address=https://example.com/page` |
+| List the pages that should link to it | `GET /api/v1/sites/{id}/page-linkers?address=https://example.com/page` |
+| See how many pages Google has indexed | `GET /api/v1/sites/{id}/indexing` |
+| List the pages by how they stand | `GET /api/v1/sites/{id}/indexing/pages?status=not-indexed&need=dropped` |
+| Read what Google says of one page | `GET /api/v1/sites/{id}/indexing/page?address=https://example.com/page` |
+| List the site's sitemaps | `GET /api/v1/sites/{id}/indexing/sitemaps` |
+| Read the site's Core Web Vitals | `GET /api/v1/sites/{id}/web-vitals` |
+| List the pages by theirs | `GET /api/v1/sites/{id}/web-vitals/pages?device=phone&state=fails` |
+| Read one page's | `GET /api/v1/sites/{id}/web-vitals/page?address=https://example.com/page` |
+| List its page groups and keyword groups | `GET /api/v1/sites/{id}/groups` |
+| See how each group did | `GET /api/v1/sites/{id}/groups/figures`, as [below](#groups-branded-and-anonymized-queries) |
+| Compare branded searches with the rest | `GET /api/v1/sites/{id}/branded` |
+| See how much search Google anonymizes | `GET /api/v1/sites/{id}/anonymized-queries` |
+| Read its [Bing](bing.md) figures | `GET /api/v1/sites/{id}/bing` with `what` as `totals`, `queries`, `pages`, `crawl`, `issues` or `links`, and `limit` and `offset`. `start` and `end` apply to totals, queries, pages and crawl |
+| List groups of sites | `GET /api/v1/site-groups` |
+| Compare every site | `GET /api/v1/all-sites`, as [below](#compare-several-sites) |
+| See which sites need attention | `GET /api/v1/all-sites/attention` |
+| See what rose and fell across sites | `GET /api/v1/all-sites/across` |
+| List the sites that moved | `GET /api/v1/site-moves` |
+| See how a move went | `GET /api/v1/site-moves/{id}` |
+| List the reports built on a site | `GET /api/v1/sites/{id}/site-reports` |
+| Read what one says | `GET /api/v1/site-reports/{id}`, as [below](#read-a-report-you-built) |
 | List the links that share a site | `GET /api/v1/sites/{id}/links` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
@@ -323,7 +356,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 ## Get told when a brief is ready
 
 1. Under **Webhooks**, choose **Add webhook**.
-2. Enter the https address that should receive it, and pick the events:
+2. Enter the https address that should receive it, and pick the events. For alerts only, pick none:
    - **brief.ready**: the brief is built and can be scored against.
    - **brief.failed**: the build or an extra search failed. A brief that was
      being rebuilt keeps what it had and says why in `error`. One whose pages
@@ -372,6 +405,56 @@ post's as it now stands there, and are empty if there is none:
   "...": "..."
 }
 ```
+
+#### Alerts
+
+To send a site's [alerts](alerts.md) to a webhook, choose it under **Where alerts go** in the
+site's Alerts, under **Settings**. It gets `alerts.changed` whatever events are picked here, so
+one used only for alerts can have none. There is no `brief`:
+
+```json
+{
+  "event": "alerts.changed",
+  "alerts": [
+    {
+      "id": "...", "news": "new", "severity": "look", "check": "search.clicks-fell",
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "title": "Clicks fell 40%", "what": "...", "figures": ["..."],
+      "began": "2026-12-08", "found": "2026-12-10", "day": "2026-12-14", "url": "..."
+    }
+  ],
+  "...": "..."
+}
+```
+
+`news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
+`good` (Good news). `began` is `null` unless it is known to have begun before the day it was `found`. A test from that screen has `"test": true` and no alerts.
+
+With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
+
+```json
+{
+  "event": "summary.ready",
+  "sites": [
+    {
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "week": {
+        "start": "2026-12-08", "end": "2026-12-14",
+        "clicks": {"now": 245, "before": 210}, "impressions": {"now": 9100, "before": 8800},
+        "days_missing": {"now": 0, "before": 0},
+        "pages": {"rose": [{"name": "...", "clicks": {"now": 210, "before": 70}}], "fell": []},
+        "searches": {"rose": [], "fell": []}
+      },
+      "note": "", "open_alerts": 1, "alerts": [{"...": "..."}],
+      "posts": [{"what": "Published", "title": "...", "link": "..."}], "posts_total": 1
+    }
+  ],
+  "...": "..."
+}
+```
+
+A figure is `null` when a day of its week is missing, and so are `pages` and `searches`: that isn't 0. With
+no week at all, `week` is `null` and `note` says why. Each list has up to five, and `posts_total` counts every post.
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
 response without reading its body. The address lookup and the HTTP request
@@ -473,6 +556,7 @@ has to be made by an owner or admin.
 | `compare` | `previous` for as many days just before, `last_year` for 364 days earlier, or `{"start", "end"}` |
 | `dimensions` | Any of `page`, `query`, `country`, `device`, `appearance`, `brand`, and one of `day`, `week`, `month`, `hour`. With none, you get the total |
 | `filters` | All must hold. `operator` is `equals` (the default), `contains`, `starts_with` or `matches` (a regular expression), or one of those after `not_` |
+| `where` | Conditions joined with "and" or "or", as [below](#ask-about-a-group-or-join-conditions) |
 | `limits` | Only rows with a figure `at_least` or `at_most` so much |
 | `sort`, `descending` | A figure, a change such as `clicks_change`, or a dimension |
 | `limit`, `offset` | Up to 5,000 rows at a time |
@@ -499,9 +583,239 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
-## Read a report
+### Ask about a group, or join conditions
 
-`GET /api/v1/reports/{id}` gives what a [report](share-figures.md#build-a-report) says now, or said when its
+`where` takes the conditions the app's own filters use, beside `filters`. A list means all must hold.
+`{"any": [...]}` means one is enough, and either can hold one more level:
+
+```json
+{
+  "dimensions": ["query"],
+  "where": {
+    "any": [
+      { "on": "page_group", "operator": "is", "value": "5f0c..." },
+      { "all": [
+        { "on": "branded", "operator": "is", "value": "no" },
+        { "on": "query_words", "operator": "at_least", "value": 4 }
+      ] }
+    ]
+  }
+}
+```
+
+| `on` | What it takes |
+| --- | --- |
+| `page_group`, `query_group` | A group's id, or `priority` for every group marked as one |
+| `tag` | The id of a brief tag, for the pages of those briefs |
+| `branded` | `yes` or `no`, by the site's own brand words. `brand` in `filters` is Google's split |
+| `query`, `address` | Text, with `is`, `in`, `contains`, `starts_with`, `ends_with` or `matches`, or a `not_` version |
+| `query_is` | `question`, `buying`, `comparison` or `near_me` |
+| `query_words` | How many words, with `at_least`, `at_most`, or `between` with `to` |
+| `country`, `device` | As in `filters` |
+
+Use `values` in place of `value` for several. For conditions on clicks and other figures, use
+`limits`. `where` is about the site, so it can't go with `property_id`.
+
+## Groups, branded and anonymized queries
+
+The figures of a site's [groups](groups.md), its branded searches and the searches Google anonymizes are
+the same ones the app shows. The token has to be made by an owner or admin. Anyone's token can list page
+groups, and keyword groups are left out for the rest.
+
+All three take `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`
+in the address, such as `/api/v1/sites/{id}/groups/figures?kind=query&compare=previous`. A field that
+isn't one of them gets a 422 that names it.
+
+| Address | Also takes | Gives |
+| --- | --- | --- |
+| `groups/figures` | `kind`: `page` (the default) or `query` for keyword groups | Each group's figures, and `count`, how many pages or searches are in it on any date |
+| `branded` | `by`: `words` (the default) for the site's own brand words, or `google` | `branded`, `other`, and `neither` for what is on neither side |
+| `anonymized-queries` | `of`: `clicks` (the default) or `impressions`, to order the pages by | `total`, `previous` and the 200 `pages` with the most anonymized |
+
+**Read `notes` before using them.** They say which days are missing, what can't be compared and what
+Google leaves out. What isn't known is null, with why in `why` or `problem`, and is never 0. When there
+aren't enough days to compare with, nothing is put in their place. For what is in a group, or
+a group over time, query with `where` set to it.
+
+## Read internal links
+
+These need a token made by an owner or admin. They are read only.
+
+- `GET /sites/{site_id}/internal-links?show=none&page=1`: what to fix, as the
+  [report](internal-links.md) says it. `show` is `none`, `few`, `broken`,
+  `redirected`, `deep`, `words` or `most`.
+- `GET /sites/{site_id}/page-links?address=…`: what links to a page and what it
+  links to.
+- `GET /sites/{site_id}/page-linkers?address=…`: pages that should link to it.
+
+A value that is null is not known. It never means 0.
+
+## Read indexing and Core Web Vitals
+
+These give what the [Indexing](indexing.md) and [Core Web Vitals](web-vitals.md) screens show. They
+read what Google last said and ask it nothing, so they use none of the day's checks. Someone starts
+the checking, and checks chosen pages at once, in the app. The token has to be made by an owner or
+admin.
+
+| Field | What it takes |
+| --- | --- |
+| `status` | `indexed`, `not-indexed` or `unknown` |
+| `reason` | One of Google's reasons, as given in `reasons` |
+| `need` | `dropped`, `new-out`, `stale`, `sitemap-out`, `clicks-no-sitemap` or `other-address`, as counted in `needs` |
+| `sitemap` | A sitemap's id, for the pages in it |
+| `device` | `phone` (the default) or `desktop` |
+| `state` | `passes`, `fails`, `unsure`, `none` (Google has no figures) or `unknown` (no answer yet) |
+| `q` | Text in the page's address or title |
+| `sort`, `direction` | `clicks` first, unless you choose. Pages with nothing to sort by come last |
+| `limit`, `offset` | 100 rows at a time unless you choose, and up to 5,000 |
+
+- A page is found by its full address. One that isn't among the site's pages gets a 404.
+- **`null` is not known, never 0.** A page Google hasn't answered for is `unknown`: it isn't counted
+  as not indexed, and one without Core Web Vitals isn't slow. `tried` and `error` say whether it was asked and why there was no answer.
+- `notes` says in words what the figures leave out: pages without an answer, checking that is off or
+  stuck, and how long a change can take to show.
+- Dates in a page's `history` are when a change was noticed, which can be later than it happened.
+
+## Read a site's alerts
+
+`GET /api/v1/alerts` lists what has changed on your sites, for a token made by an owner or an admin:
+
+```bash
+curl -H "Authorization: Bearer oo_..." \
+  "https://openoptimize.example.com/api/v1/alerts?site=SITE_ID&severity=look"
+```
+
+| Field | What it takes |
+| --- | --- |
+| `site` | One site's ID. Left out, every site's |
+| `status` | `open` (the default), `resolved`, `dismissed` or `snoozed` |
+| `severity` | `look` (Needs a look), `watch` (Watch) or `good` (Good news) |
+| `check` | One check's, by the `check` name in an alert |
+| `limit`, `offset` | Up to 200 at a time. Left out, 50 |
+
+`GET /api/v1/alerts/{id}` adds the pages or searches behind one, its figure by day and how the check decides.
+
+**Read `notes` before you take an empty list for good news.** It names the checks that are off, and those that can't answer yet and why. A figure of
+`null` isn't known, which isn't 0. For a position, it can also mean it wasn't shown. A field that isn't in the table gets a 422 that names it.
+
+Alerts can only be read here. Resolve them, and choose checks and where they go, [in the app](alerts.md). To be told of new ones, use a
+[webhook](#alerts).
+## Read the search reports
+
+The app's [Reports](reports.md) can be run with a token made by an owner or admin. `GET /api/v1/sites/{id}/reports` lists each one's
+`key` and settings. Then send what you want to change to `POST /api/v1/sites/{id}/reports/{key}`, or `{}` for the usual report:
+
+```json
+{
+  "settings": { "impressions": 200 },
+  "start": "2026-11-01",
+  "end": "2026-11-28",
+  "sort": "impressions",
+  "limit": 100
+}
+```
+
+| Field | What it takes |
+| --- | --- |
+| `settings` | By name. Those left out are the site's usual ones |
+| `start`, `end` | Days, for a report whose `dates` is true. Left out, the newest 28 final days |
+| `search` | Only rows with this in the search or address |
+| `sort`, `descending` | A column's `key`, or `name` |
+| `limit`, `offset` | Up to 1,000 rows at a time |
+| `chart` | `true` to get the figures over time too, for a report whose `chart` is true |
+
+The answer has the `headline`, the `columns` and the `rows`. Each row has the `page` to work on and says `why` it is there. Read `notes` first: they say what is
+left out, which days are missing, and whether an import is still running or has a problem. A figure that is null isn't known, and is never 0. Dates even partly outside those stored get a 400 that says which
+there are.
+
+For rank tracking, only the app can add or remove the searches followed.
+
+## Read what changed
+
+Everything on the [Changes](changes.md) screen can be read, but not written.
+
+| Ask | To have only |
+| --- | --- |
+| `kind` | These kinds of change: `note`, `send`, `update`, `page`, `test` or `move`. Repeat it for several. For `changes` |
+| `start`, `end` | Changes in these days. For `changes` |
+| `address` | What is about this page, by any address it had. For `changes`, `page-changes` and `moves`. `changes` also has what is about the whole site |
+| `what` | Page changes to one thing, such as `title`, `text` or `redirect`. For `page-changes` |
+| `page`, `page_size` | One page of a list, up to 200 at a time |
+
+- `notes` says in words what to know before using an answer, such as that a site's
+  pages aren't being read again. Read them first.
+- An empty value and `null` are different. `null` is something that isn't known.
+- For a test or an update, `state` is the answer: `up`, `down` or `none` for no clear change. Any other says why it can't tell,
+  such as `early` or `few` clicks.
+- A test gives a range, from `low` to `high`. `0.1` is a tenth more clicks than there would have been. Use both ends.
+
+The tests' results and the updates come from Search Console figures, so they need a token made by someone who is an owner
+or admin now.
+
+## See what crawlers did
+
+Once a site [sends its requests here](crawlers.md), ask which search engines and AI tools read it. The
+token has to be made by an owner or admin. For the AI crawlers of November, beside the days before:
+
+```text
+GET /api/v1/sites/{id}/crawlers?start=2026-11-01&end=2026-11-30&kind=ai&compare=previous
+```
+
+| Address | What it gives |
+| --- | --- |
+| `/crawlers` | Requests by kind over time, each crawler with how many of its requests were checked, and the status codes given |
+| `/crawlers/pages` | Pages asked for, with who asked, the last visit and the answer |
+| `/crawlers/ai` | Every page in your sitemaps, and whether an AI crawler was given it (`read`), was turned away (`asked`) or never came (`never`), with its `visits` from AI tools |
+| `/crawlers/not-visited` | Pages in your sitemaps no crawler asked for |
+| `/crawlers/not-found` | Addresses that were never there, each with your closest page |
+| `/crawlers/page` | Who asked for the page at `address`, and the newest single requests |
+
+| Field | What it takes | Where |
+| --- | --- | --- |
+| `start`, `end` | Days in UTC. Left out, the 28 up to yesterday | All |
+| `crawler` | One crawler, by an id from `known` | All but `page` |
+| `kind` | `search`, `ai`, `ai-answers`, `ai-training`, `seo`, `preview` or `other` | All but `page` |
+| `check` | `not_failed` (the default) leaves out requests shown to be someone else's. Or `verified`, `failed`, `all` | All but `page` |
+| `compare` | `previous`, `last_year`, or two days as `2026-10-01_2026-10-31` | The summary, `pages`, `not-found` |
+| `files` | `true` for pictures, scripts and the like too | The summary, `pages`, `not-found` |
+| `q`, `limit`, `offset` | Words to look for, and up to 1,000 rows at a time | The lists |
+| `sort`, `descending` | `requests`, `last`, `crawlers` or `address`. For `ai`: `reads`, `visits`, `last` or `address` | The lists but `not-visited` |
+| `status` | `404`, `4` for all that start with it, or `errors` | `pages` |
+| `step` | `read`, `asked` or `never` | `ai` |
+| `visited` | `yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for in figures that aren't whole. Needs Google Analytics | `ai` |
+
+**Read `notes` first.** They say in words what is left out. `missing` lists the days nothing came in for: what
+crawlers did then isn't known, so figures for such days are null and not 0. A field that isn't for that address gets a
+400 that names it.
+
+## Compare several sites
+
+These read what [All sites](overview.md#all-sites) shows, for web search. The token has to be made by an owner or admin, and it sees the groups that
+person sees.
+
+`GET /api/v1/all-sites?start=2026-11-01&end=2026-11-28&compare=last_year` gives each site's figures, how they changed, and `why` when a site can't be compared.
+
+| Parameter | What it takes |
+| --- | --- |
+| `start`, `end` | Days. Leave both out for the newest 28 that at least half of the sites have |
+| `compare` | `previous` (the default), `last_year` or `none` |
+| `group` | Only the sites of one group, from `GET /api/v1/site-groups` |
+
+Dates there are no figures for at all get a 400. When only part of them, or not the comparison you asked for, can be answered, `notes` says which dates you got.
+
+With a `group` there is a `total`, which counts no page twice. `left_out` names the sites that aren't in it, and says why. **Don't add sites up yourself**, as
+two can cover the same pages.
+
+- **What needs attention** takes `group`. Each site is judged over its own newest 28 days, less what it lost at this time last year. Sites someone hides in the app are
+  there too.
+- **Across sites** also takes `what` (`searches`, `pages` or `competing`), `way` (`fell` or `rose`), `contains` and `page`. It gives 50 at a time, each with every site's part.
+- **A move** takes `show` (`left` for the pages not across yet, the default, or `all`) and `page`. Clicks are null, not zero, where some days are unknown.
+
+All but the lists come with `notes`, which say in words what the figures leave out.
+
+## Read a report you built
+
+`GET /api/v1/site-reports/{id}` gives what a [report](share-figures.md#build-a-report) says now, or said when its
 figures were fixed, section by section. Each section has a `kind`, a `heading` and an `answer`:
 
 - `totals` and `chart` have the figures for the dates in `now`, and for the dates compared with in `before`.
@@ -522,7 +836,9 @@ OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, with a token. It is in
+WordPress site, read alerts, answer questions from your Search Console figures, internal links,
+indexing, Core Web Vitals and the crawlers that read your site, and say what changed on a site and
+what it did, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -547,11 +863,27 @@ The agent can then score a draft written in Markdown against a brief, and
 see which terms are missing. Ask it to "link this draft to our other pages where it helps
 the reader" and it reads the suggestions, picks the ones that make sense and adds them. With a site's Search Console imported, ask it things like:
 
+- "What needs a look on our sites this week, and why?"
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
 - "Read last month's report and tell me what changed since."
 - "Who still has a link to this site, and when did they last open it?"
+- "Run the low CTR report and suggest a better title for the first five pages."
+- "What changed on our site before clicks fell in November?"
+- "Did the new titles work?"
+- "Which pages have broken links, and which has nothing linking to it?"
+- "Which pages dropped out of Google this month, and why?"
+- "Which of our most visited pages are slow on phones?"
+- "How did each of our priority page groups do, compared with last month?"
+- "Without searches for our brand, are we growing?"
+- "Which of our sites needs a look first, and why?"
+- "Which searches do two of this client's sites both show up for?"
+
+With a site's requests sent here, ask it things like:
+
+- "Which of our pages have AI crawlers never read?"
+- "What do crawlers keep asking for that isn't there, and where should each go?"
 
 It is told what the figures leave out, so that it can pass that on.
 

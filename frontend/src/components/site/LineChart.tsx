@@ -60,7 +60,7 @@ export function dateLabels(points: number, room: number) {
 
 export const named = (p: DayRange) => daysName(p.start, p.end)
 
-export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; of: Measure; height?: number }) {
+export function LineChart({ points, of, height = 120, label }: { points: ChartPoint[]; of: Measure; height?: number; label?: string }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const now = points.map((p) => p.now && valueOf(p.now, of))
@@ -86,14 +86,14 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
   const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const tip = at === null ? undefined : points[at]
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
-  const said = (value: number | null | undefined, p: ChartPoint) => (p.now === null ? 'Missing' : shown(value ?? null, of))
+  const said = (value: number | null | undefined, p: ChartPoint) => (p.now === null ? 'Missing' : of === 'position' && !p.now.impressions ? 'Not shown' : shown(value ?? null, of))
   if (!points.length) return null
   return (
     <div ref={box} className="relative" style={{ minHeight: height + 20 }} onPointerLeave={() => setAt(null)}>
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.${marks.hint}`}
+          aria-label={`${label ?? MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.${marks.hint}`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && marks.press) {

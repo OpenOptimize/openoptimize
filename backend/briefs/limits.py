@@ -30,6 +30,7 @@ MESSAGES = {
     "locked": "Too many requests for this link.",
     "password": "Too many tries at the password.",
     "miss": "Too many tries with links that do not work.",
+    "crawlers": "Too many batches for this site.",
 }
 
 
@@ -83,6 +84,11 @@ def _take(kind: str, key: str, limit: int, window: int = 0) -> None:
 def by_link(link_id: object, kind: str) -> None:
     """Count this request against the link it used. Call before the brief is read."""
     _take(kind, f"link:{link_id}", settings.SHARED_LIMITS[kind])
+
+
+def by_crawler_log(log_id: object) -> None:
+    """Count a batch against the site it is for, once its secret has been checked."""
+    _take("crawlers", f"log:{log_id}", settings.CRAWLER_BATCHES_PER_SITE)
 
 
 def miss(request: HttpRequest) -> None:

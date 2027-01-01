@@ -15,12 +15,21 @@ server, and your briefs and drafts stay there.
 ## What you get
 
 - **Your sites.** Add a website and see its pages, their Search Console figures
-  and which ones to work on next. See [Sites](sites.md).
+  and which ones to work on next. See [Sites](sites.md) and
+  [Reports](reports.md).
+- **Crawlers.** See which search engines and AI tools read each site, and what
+  they get. See [Crawlers](crawlers.md).
 - **A brief.** The terms the ranking pages use, with a target range for each,
   plus the structure those pages share and an outline of their headings. See
   [Read a brief](read-a-brief.md).
 - **An editor.** A writing page with the score beside it, a list of what to do
   next and every term one click from its working. See [Write in the editor](write.md).
+- **Internal links.** See what to fix, and which pages should link to a new one.
+  See [Internal links](internal-links.md).
+- **What Google has indexed.** Which pages are in Google, why others aren't, and
+  what changed. See [Indexing](indexing.md).
+- **How fast pages are for people.** Google's own Core Web Vitals for your site
+  and its pages. See [Core Web Vitals](web-vitals.md).
 - **A score you can check.** The same draft always gets the same score, and
   every number comes with its evidence. See [How the score works](score.md).
 - **Ways in and out.** Paste from a word processor, copy the draft out, or

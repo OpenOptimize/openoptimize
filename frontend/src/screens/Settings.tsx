@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router'
 import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Palette, Plug, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { BingKeys } from '@/components/BingKeys'
 import { BrandSettings } from '@/components/BrandSettings'
 import { GoogleConnection } from '@/components/GoogleConnection'
 import { Sites } from '@/components/Sites'
@@ -127,6 +128,7 @@ function IntegrationsSection() {
   return (
     <Panel title="Integrations">
       <GoogleConnection />
+      <BingKeys />
       <WordPressConnections />
     </Panel>
   )

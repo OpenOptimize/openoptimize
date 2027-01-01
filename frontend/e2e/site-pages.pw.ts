@@ -52,7 +52,7 @@ test('the menu opens the site, changes to another and lists them all', async ({ 
   await page.getByRole('link', { name: 'Briefs', exact: true }).click()
   await page.reload()
   await page.getByRole('button', { name: 'Site: Second. Change site' }).click()
-  await page.getByRole('button', { name: 'All sites' }).click()
+  await page.getByRole('button', { name: 'All sites', exact: true }).click()
   await expect(page.getByRole('row')).toHaveCount(3)
   await page.getByRole('row', { name: /Example/ }).first().getByRole('link', { name: 'Example' }).click()
   await expect(page).toHaveURL('/sites/s1/overview')

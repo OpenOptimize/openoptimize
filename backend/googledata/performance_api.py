@@ -18,7 +18,7 @@ from ninja.security import django_auth
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
-from filters import tree
+from filters import kept, tree
 from filters.sql import Compiler, Split, split
 from sharing import tables
 from sharing.tables import Column
@@ -183,14 +183,18 @@ def _dates(
     return stand, sitepages.dates(min(first, stand.last), stand.last, given.range, given.compare)
 
 
-def _filters(given: PerformanceIn, asked: performance.Asked, by: str = "") -> Split:
-    return split(_chosen(given, asked.even, by))
+def _filters(
+    workspace: Workspace, site_id: UUID, given: PerformanceIn, asked: performance.Asked, by: str = ""
+) -> Split:
+    return split(_chosen(workspace, site_id, given, asked.even, by))
 
 
-def _chosen(given: PerformanceIn, even: bool, by: str = "") -> tree.Group:
+def _chosen(
+    workspace: Workspace, site_id: UUID, given: PerformanceIn, even: bool, by: str = ""
+) -> tree.Group:
     # What a row is called, as filters on the table were once written.
     name = {"queries": "query", "pages": "address"}.get(by, "")
-    group = tree.read(given.filters, tree.CONSOLE, name=name)
+    group = kept.read(workspace, site_id, given.filters, tree.CONSOLE, name)
     # One by a change is kept for when there is a fair one again. Before they are split, or what it is
     # joined to would still be held for one on a figure.
     return group if even else tree.without_changes(group)
@@ -208,7 +212,10 @@ def _asked(
         device=device,
         to_the_last=dates.periods[0][1] == dates.last,
     )
-    return replace(asked, narrow=Compiler(workspace, site_id).counted(_filters(given, asked, by).rows))
+    # First, as what is asked of a change means nothing without them.
+    asked = performance.fairly(workspace, site_id, asked)
+    rows = _filters(workspace, site_id, given, asked, by).rows
+    return replace(asked, narrow=Compiler(workspace, site_id).counted(rows))
 
 
 def _needed(
@@ -223,7 +230,7 @@ def _needed(
 def _listed(
     workspace: Workspace, site_id: UUID, asked: performance.Asked, given: TableIn
 ) -> performance.Listed:
-    figures = _filters(given, asked, given.by).listed
+    figures = _filters(workspace, site_id, given, asked, given.by).listed
     narrow = Compiler(workspace, site_id).listed(figures, performance.LISTS.get(given.by))
     return performance.Listed(
         by=given.by,
@@ -250,23 +257,30 @@ def _figure(name: str, now: dict, before: dict | None) -> float | None:
 def _shown_search(
     workspace: Workspace,
     site_id: UUID,
-    source: Source,
     stand: sitepages.Standing,
     dates: sitepages.Dates | None,
+    asked: performance.Asked | None,
     chart: dict | None,
 ) -> dict:
     """How the site stands, and what is missing from the kind of search shown."""
     search = _search(Standing(workspace, stand, dates), site_id) or {}
-    if dates is None or chart is None:
+    if dates is None or asked is None or chart is None:
         return search
-    missing = [] if chart["absent"] else chart["missing"]
+    # A split that isn't in says so itself. The days are not at fault.
+    splits = asked.country or asked.device or asked.narrow.needs
+    missing = [] if chart["absent"] and splits else chart["missing"]
     return {
         **search,
+        "before": search["before"] if chart["previous"] else None,
         "importing": performance.filling(workspace, site_id),
         "missing": {"days": len(missing), "first": missing[0], "last": missing[-1]} if missing else None,
         "partial": chart["partial"] and not chart["absent"],
-        "empty": performance.empty_days(workspace, site_id, source, dates.first, dates.last),
+        "empty": performance.empty_days(workspace, site_id, asked.source, dates.first, dates.last),
     }
+
+
+def _drawn(chart: dict) -> dict:
+    return {**chart, "now": {m: chart[m] for m in query.METRICS}, "before": chart["previous"]}
 
 
 @router.get("/sites/{site_id}/performance", response=PerformanceOut)
@@ -277,7 +291,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
         types = performance.types(workspace, site_id)
         source = given.type if given.type in types else Source.WEB
         stand, dates = _dates(workspace, site_id, given, source)
-        chart = None
+        asked = chart = None
         countries: list[str] = []
         if dates is not None:
             asked = _asked(workspace, site_id, source, dates, given)
@@ -286,7 +300,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
             if asked.country and asked.country not in countries:
                 # Still named, though it has nothing on these dates.
                 countries.append(asked.country)
-        search = _shown_search(workspace, site_id, source, stand, dates, chart)
+        search = _shown_search(workspace, site_id, stand, dates, asked, chart)
     return {
         "search": search,
         "type": source,
@@ -294,13 +308,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
         "lists": performance.lists(source),
         "position": performance.places(source),
         "countries": [(code, two_letters(code)) for code in countries],
-        "chart": {
-            **chart,
-            "now": {m: chart[m] for m in query.METRICS},
-            "before": chart["previous"],
-        }
-        if chart
-        else None,
+        "chart": _drawn(chart) if chart else None,
     }
 
 
@@ -330,7 +338,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
             rows = [{**row, "address": row["name"]} for row in rows]
         elif given.by == "countries":
             rows = [{**row, "short": two_letters(row["name"])} for row in rows]
-        rows = _with_pages(workspace, site_id, asked, last, rows)
+        rows = with_pages(workspace, site_id, asked, last, rows)
     return {
         **found,
         "by": given.by,
@@ -343,19 +351,21 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
     }
 
 
-def _with_pages(
-    workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date, rows: list[dict]
+def with_pages(
+    workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date | None, rows: list[dict]
 ) -> list[dict]:
-    """Each with the site's own page, where its address is one."""
+    """Each with the site's own page: the one it names as `page_id`, or where its address is one."""
     at = performance.pages_at(workspace, site_id, [r["address"] for r in rows if r.get("address")])
-    if not at:
+    wanted_pages = [r.get("page_id") or at.get(r.get("address", "")) for r in rows]
+    if not any(wanted_pages):
         return rows
-    known = sitepages.some(workspace, site_id, set(at.values()), asked.periods, last, asked.source)
+    ids = {id_ for id_ in wanted_pages if id_}
+    known = sitepages.some(workspace, site_id, ids, asked.periods, last, asked.source)
     wanted = {keywords.spelled(row.target.keyword) for row in known.values()}
     paid = scoring.paid_for(workspace, wanted, *market(workspace, site_id))
     # Not looked up here, and nothing here shows it.
     pages = {id_: {**_row(row, paid), "queries": None} for id_, row in known.items()}
-    return [{**row, "page": pages.get(at.get(row.get("address", "")))} for row in rows]
+    return [{**row, "page": pages.get(id_)} for row, id_ in zip(rows, wanted_pages, strict=True)]
 
 
 @router.get("/sites/{site_id}/performance/query", response=QueryOut)
@@ -368,7 +378,7 @@ def get_query(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn], 
             raise HttpError(400, "Google gives no queries for this kind of search.")
         said = performance.one(workspace, site_id, asked, text)
         rows = [{**row, "address": row["name"]} for row in said["pages"]]
-        said["pages"] = _with_pages(workspace, site_id, asked, last, rows)
+        said["pages"] = with_pages(workspace, site_id, asked, last, rows)
     return said
 
 
@@ -394,8 +404,9 @@ def _export_table(request: HttpRequest, site_id: UUID, given: TableIn, as_: tabl
         found = performance.table(workspace, site_id, asked, listed, performance.EVERY, 0)
         stand, dates = _dates(workspace, site_id, given, asked.source)
         chart = performance.chart(workspace, site_id, asked)
-        search = _shown_search(workspace, site_id, asked.source, stand, dates, chart)
+        search = _shown_search(workspace, site_id, stand, dates, asked, chart)
         site = exports.site_of(workspace, site_id)
+        narrowed_by = _narrowed_by(workspace, site_id, given, asked.even)
     placed, compared = performance.places(asked.source), len(asked.periods) > 1
 
     def name(row: dict) -> str | date:
@@ -417,14 +428,14 @@ def _export_table(request: HttpRequest, site_id: UUID, given: TableIn, as_: tabl
             site,
             asked.periods,
             *exports.search_facts(asked.source, asked.country, asked.device),
-            *_narrowed_by(given, asked.even),
+            *narrowed_by,
         ),
         _notes(given.by, asked.source, found, search),
     )
     return tables.answer(sheet, as_, site.name, "search console", given.by, exports.dated(asked.periods))
 
 
-def _narrowed_by(given: TableIn, even: bool) -> list[tuple[str, str]]:
+def _narrowed_by(workspace: Workspace, site_id: UUID, given: TableIn, even: bool) -> list[tuple[str, str]]:
     """Only what the table went by: dates are never searched or kept to growing ones, and a change needs
     fair dates."""
     named = given.by in ("queries", "pages")
@@ -432,7 +443,7 @@ def _narrowed_by(given: TableIn, even: bool) -> list[tuple[str, str]]:
         ("Search", given.q.strip() if named else ""),
         ("Position", BANDED.get(given.band, "") if given.by == "queries" else ""),
         ("Shown", given.show.capitalize() if even and given.by != "dates" else ""),
-        ("Filters", exports.filters(_chosen(given, even, given.by))),
+        ("Filters", exports.filters(workspace, site_id, _chosen(workspace, site_id, given, even, given.by))),
     ]
 
 

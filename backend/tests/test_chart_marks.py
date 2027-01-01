@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from accounts.models import Workspace
 from briefs.models import Brief, Draft
+from changes import updates
 from changes.models import Note, NotePage
 from publishing.models import Publication, PublishAttempt, PublishConnection
 from sites.models import Page, PageUrl, Site, SitePage
@@ -18,6 +19,13 @@ from .test_url_import import web  # noqa: F401 - a fixture
 from .test_workspace_access import _login, place  # noqa: F401 - a fixture
 
 pytestmark = pytest.mark.django_db(transaction=True)
+
+
+@pytest.fixture(autouse=True)
+def no_updates(monkeypatch):
+    """Google's own updates are in every site's list, and are tested by themselves."""
+    monkeypatch.setattr(updates, "KNOWN", ())
+
 
 DAYS = {"start": "2026-11-01", "end": "2026-11-30"}
 
@@ -306,7 +314,7 @@ def test_the_list_has_everything_newest_first(post, monkeypatch):
     add(client, site, text="New", start="2026-11-20")
     said = changes(client, site)
     assert [r["title"] for r in said["rows"]] == ["New", "Published", "Old"]
-    assert said["kinds"] == {"note": 2, "send": 1}
+    assert said["kinds"] == {"note": 2, "send": 1, "update": 0, "page": 0, "test": 0, "move": 0}
     assert [r["title"] for r in changes(client, site, kind="send")["rows"]] == ["Published"]
     monkeypatch.setattr("changes.api.PAGE_SIZE", 2)
     last = changes(client, site, page=9)

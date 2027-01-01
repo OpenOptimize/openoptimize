@@ -4,22 +4,29 @@ import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
-import type { DayRange, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
+import type { CrawlerHistory, DayRange, Linkers as PageLinkers, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { BingOnPage } from './BingOnPage'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
 import { ExportMenu } from './ExportMenu'
+import { History, PageCrawlers } from './CrawlerHistory'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
+import { Linkers } from './Linkers'
+import { PageLinks } from './PageLinks'
 import { Marked, MarksBar } from './Marks'
+import { OldAddresses } from './MovedPages'
+import { OwnChanges } from './PageChanges'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
+import { PageBeside } from './Visits'
 
 /** The very dates on the screen: a range by its name can start on another day for another kind of search. */
 const between = ({ start, end }: DayRange) => `${start}_${end}`
 
-export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimize: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
+export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onScore, type = 'web', named = true, why, crawled, close }: { crawled?: CrawlerHistory | null; site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimize: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
@@ -89,10 +96,17 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                     <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>
                     <tbody>{data.searches.map((s) => <tr key={s.query}><td className="wrap-anywhere">{s.query}</td><td className="n">{count(s.clicks)}</td><td className="n">{count(s.impressions)}</td><td className="n">{shown(s.position, 'position')}</td></tr>)}</tbody>
                   </table>
-                ) : <p className="text-muted-foreground">Google hides the queries for this page.</p>}
+                ) : <p className="text-muted-foreground">Google anonymizes the queries for this page.</p>}
               </section>}
             </>
           )}
+          <OwnChanges site={site} pageId={row.id} />
+          <OldAddresses site={site} page={row} />
+          {search?.period && <PageBeside site={site} page={row.id} period={search.period} before={search.before} />}
+          {crawled === undefined ? <PageCrawlers site={site} page={row.id} search={search} /> : crawled && <History history={crawled} />}
+          <PageLinks site={site} page={row.id} />
+          <Linkers key={row.id} load={() => api.get<PageLinkers>(`/sites/${site.id}/pages/${row.id}/linkers`)} home={site.home} />
+          {search && <BingOnPage site={site.id} page={row.id} period={search.period} />}
         </div>
       </aside>
     </>

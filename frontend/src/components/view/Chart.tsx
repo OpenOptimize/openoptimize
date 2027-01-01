@@ -22,7 +22,7 @@ export function Drawn({ view, data, title = 'Google Search performance', hidden,
   return (
     <div className={`space-y-2 ${old ? 'opacity-60' : ''}`} aria-busy={old}>
       <PerformanceChart
-        subject={{ title, hidden, site: { name: view.site, home: view.home }, about: narrowedTo(view), hiddenAbout: narrowedTo(view, true), said: data.notes, old }}
+        subject={{ title, hidden, site: { name: view.site, home: view.home }, about: narrowedTo(view), hiddenAbout: narrowedTo(view, true), notes: data.notes, old }}
         measures={view.measures} now={whole(data.now)} before={whole(data.before)}
         points={data.points.map((p) => ({ ...p, now: whole(p.now), before: whole(p.before) }))}
         changing={data.changing.map((d) => ({ day: d.day, ...whole(d.now) }))}

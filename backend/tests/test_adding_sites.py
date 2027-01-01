@@ -5,7 +5,7 @@ import pytest
 from django.test import Client
 
 from accounts.models import Organisation, User
-from briefs.models import Job
+from briefs.models import Job, Schedule
 from googledata import adding, properties
 from googledata.models import Property, SiteProperty
 from sites.finding import JOB_KIND as FIND
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 HOST = "https://www.example.com"
 AUS = {"name": "Example AU", "home": f"{HOST}/au/", "country": "AU"}
 NZL = {"name": "Example NZ", "home": f"{HOST}/nz/", "country": "NZ"}
-SOURCE = {"level": "workspace", "site_url": DOMAIN}
+SOURCE = {"site_url": DOMAIN}
 
 
 def clicks(page: str, country: str, n: int) -> tuple:
@@ -28,7 +28,7 @@ def clicks(page: str, country: str, n: int) -> tuple:
 
 
 def about(client, site_url: str = DOMAIN) -> dict:
-    response = send(client, "post", "/api/search-console/about", {"level": "workspace", "site_url": site_url})
+    response = send(client, "post", "/api/search-console/about", {"site_url": site_url})
     assert response.status_code == 200, response.content
     return response.json()
 
@@ -101,6 +101,21 @@ def test_sites_from_a_property_share_it_and_one_import_starts(owner, fake):  # n
     assert row.since == properties.first_day(properties.google_today(), properties.MONTHS_MAX)
     assert SiteProperty.objects.filter(property=row).count() == 2
     assert (queued(properties.IMPORT_JOB), queued(FIND)) == (1, 2)
+
+
+def test_figures_can_wait_until_someone_asks_for_them(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(DOMAIN, {D1: [clicks(f"{HOST}/au/a", "aus", 9)]})
+    wanted = {"sites": [AUS], "property": SOURCE, "import_figures": False}
+    [site] = send(owner, "post", "/api/new-sites", wanted).json()
+    assert queued(properties.IMPORT_JOB) == 0
+    assert not Schedule.objects.filter(kind=properties.CHECK_JOB).exists()
+    held = Property.objects.get()
+    assert (held.first_asked_at, SiteProperty.objects.get().property) == (None, held)
+    # Import on its own screen starts it.
+    started = send(owner, "post", path(site["id"], "/import"), {"months": 16})
+    assert started.status_code in (200, 202), started.content
+    assert queued(properties.IMPORT_JOB) == 1
 
 
 def test_a_property_another_site_uses_can_be_used_again(owner, fake):  # noqa: F811

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import Any
+from uuid import UUID
 
 from django.utils import timezone
 
 from accounts.models import Workspace
+from briefs.models import Tag
 from filters import tree
+from filters.models import SiteGroup
 from sharing.tables import Column, day, span
 from sites.models import Site
 
@@ -38,6 +41,8 @@ _OPERATORS = {
     "not_in": "isn’t",
 }
 _CHOICES = {
+    "yes": "Yes",
+    "no": "No",
     "optimise": "Optimize",
     "continue": "Continue",
     "none": "Not scored",
@@ -110,15 +115,28 @@ def search_facts(source: Source, country: str, device: str) -> list[tuple[str, s
     ]
 
 
-def filters(group: tree.Group) -> str:
+def filters(workspace: Workspace, site_id: UUID, group: tree.Group) -> str:
     """The filters on a list, in words."""
+    named = {part.on for part in tree.parts(group)} & {"page_group", "query_group", "tag"}
+    names = {"priority": "every priority"}
+    if named & {"page_group", "query_group"}:
+        rows = SiteGroup.objects.in_workspace(workspace).filter(site_id=site_id)
+        names |= {str(id_): name for id_, name in rows.values_list("id", "name")}
+    if "tag" in named:
+        rows = Tag.objects.in_workspace(workspace)
+        names |= {str(id_): name for id_, name in rows.values_list("id", "name")}
+    return _said(group, names)
+
+
+def _said(group: tree.Group, names: dict[str, str]) -> str:
     joined = " and " if group.join == "all" else " or "
     return joined.join(
-        f"({filters(item)})" if isinstance(item, tree.Group) else _filter(item) for item in group.items
+        f"({_said(item, names)})" if isinstance(item, tree.Group) else _filter(item, names)
+        for item in group.items
     )
 
 
-def _filter(part: tree.Part) -> str:
+def _filter(part: tree.Part, names: dict[str, str]) -> str:
     kind, name = tree.FIELDS[part.on]
     if kind == tree.NUMBER:
         # Kept as a part of one, and written in percent.
@@ -132,7 +150,7 @@ def _filter(part: tree.Part) -> str:
     if len(part.values) > _NAMED_MOST:
         said = f"any of {len(part.values):,} listed"
     else:
-        said = " or ".join(_choice(part.on, value) for value in part.values)
+        said = " or ".join(names.get(value) or _choice(part.on, value) for value in part.values)
     return f"{name} {_OPERATORS[part.operator]} {said}"
 
 

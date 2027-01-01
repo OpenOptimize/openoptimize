@@ -129,7 +129,7 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
                 </>
               )}
             </div>
-            <p className="text-[12.5px] text-muted-foreground">Queries you’re shown for below position 20, with no page about them. Google hides rare queries, so there may be more.</p>
+            <p className="text-[12.5px] text-muted-foreground">Queries you’re shown for below position 20, with no page about them. Google anonymizes rare queries, so there may be more.</p>
           </div>
           <div className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
             {data.rows.length === 0 ? (

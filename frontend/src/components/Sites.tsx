@@ -9,12 +9,14 @@ import { AddSite } from '@/components/AddSite'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
+import { AnalyticsWarnings, SiteAnalytics } from '@/components/SiteAnalytics'
+import { BingWarnings, KeptBingHistory, SiteBing } from '@/components/SiteBing'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { readPages as askToRead } from '@/components/site/Titles'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import type { BingKept, BingKey, BingWarning, AnalyticsWarning, GoogleProduct, GoogleStatus, KeptAnalytics, SiteAnalytics as AnalyticsState, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
@@ -284,11 +286,17 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
   )
 }
 
-function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => void; onDeleted: (erase: string[]) => void }) {
+/** History to delete once its name is typed. */
+type Erase = { product: GoogleProduct; id: string }
+
+function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => void; onDeleted: (erase: Erase[]) => void }) {
   // What only this site uses. Until it is known the site can't be deleted, so nobody learns of it too late.
   const search = useLoad(() => api.get<SearchState>(`/sites/${site.id}/search-console`), [site.id])
   const left = (search.data?.properties ?? []).flatMap((p) => (p.shared === 0 && p.history ? [{ id: p.id, name: p.site_url.replace(/^sc-domain:/, ''), history: p.history }] : []))
+  const counted = useLoad(() => api.get<AnalyticsState>(`/sites/${site.id}/analytics`), [site.id])
+  const visits = (counted.data?.properties ?? []).flatMap((p) => (p.shared === 0 && p.history ? [{ id: p.id, number: p.number, name: p.name, history: p.history }] : []))
   const [erase, setErase] = useState(false)
+  const [eraseVisits, setEraseVisits] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const remove = async () => {
@@ -296,7 +304,10 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
     setError('')
     try {
       await api.delete(`/sites/${site.id}`)
-      onDeleted(erase ? left.map((p) => p.id) : [])
+      onDeleted([
+        ...(erase ? left.map((p): Erase => ({ product: 'search_console', id: p.id })) : []),
+        ...(eraseVisits ? visits.map((p): Erase => ({ product: 'analytics', id: p.id })) : []),
+      ])
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
       setBusy(false)
@@ -314,11 +325,12 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
             {' Any WordPress connected to it is disconnected.'}
           </DialogDescription>
         </DialogHeader>
-        {left.length > 0 && <KeepOrDelete histories={left} erase={erase} onChange={setErase} disabled={busy} />}
+        {left.length > 0 && <KeepOrDelete product="search_console" histories={left} erase={erase} onChange={setErase} disabled={busy} />}
+        {visits.length > 0 && <KeepOrDelete product="analytics" histories={visits} erase={eraseVisits} onChange={setEraseVisits} disabled={busy} />}
         {error && <Notice tone="over">{error}</Notice>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className={danger} disabled={busy || (!search.data && !search.error)} onClick={() => void remove()}>
+          <button type="button" className={danger} disabled={busy || (!search.data && !search.error) || (!counted.data && !counted.error)} onClick={() => void remove()}>
             <Trash2 className="size-3.5" /> {busy ? 'Deleting…' : 'Delete site'}
           </button>
         </div>
@@ -353,10 +365,14 @@ function found(site: Site): string {
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, warnings }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, analytics, warnings, amiss, bing, bingWarnings }: {
   site: Site
   manage: boolean
   searchConsole: boolean
+  analytics: boolean
+  amiss: AnalyticsWarning[]
+  bing: boolean
+  bingWarnings: BingWarning[]
   warnings: SearchWarning[]
   countryName: (code: string) => string
   onEdit: () => void
@@ -400,6 +416,8 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
         )}
         <TurnedAway site={site} />
         <SearchWarnings warnings={warnings} />
+        <AnalyticsWarnings warnings={amiss} />
+        <BingWarnings warnings={bingWarnings} />
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -450,6 +468,8 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
             <BookOpen className="size-3.5" /> Read pages
           </button>
           {searchConsole && <SiteSearchConsole site={site} onChanged={onChanged} />}
+          {analytics && <SiteAnalytics site={site} onChanged={onChanged} />}
+          {bing && <SiteBing site={site} onChanged={onChanged} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -471,16 +491,31 @@ export function Sites() {
   // Looked at again each time a Search Console window closes, and every minute while this is open.
   const trouble = useLoad(() => (manage ? api.get<SearchWarning[]>('/search-console/warnings') : Promise.resolve([])), [manage], 60_000)
   const { reload: lookAgain } = trouble
-  const [erasing, setErasing] = useState<string[]>([])
+  const [erasing, setErasing] = useState<Erase[]>([])
   const [removing, setRemoving] = useState(false)
   const history = useLoad(() => (manage ? api.get<Kept[]>('/search-console/kept') : Promise.resolve([])), [manage], removing ? 3000 : null)
   const { reload: lookAtHistory } = history
   // What a site has can be read, and let go of, with this install's keys gone.
   const searched = useLoad(() => (manage ? api.get<string[]>('/search-console/sites') : Promise.resolve([])), [manage])
   const { reload: lookWhich } = searched
+  const counted = useLoad(() => (manage ? api.get<string[]>('/analytics/sites') : Promise.resolve([])), [manage])
+  const { reload: lookWhichCounted } = counted
+  const visits = useLoad(() => (manage ? api.get<KeptAnalytics[]>('/analytics/kept') : Promise.resolve([])), [manage], removing ? 3000 : null)
+  const { reload: lookAtVisits } = visits
+  const amiss = useLoad(() => (manage ? api.get<AnalyticsWarning[]>('/analytics/warnings') : Promise.resolve([])), [manage], 60_000)
+  const { reload: lookAtAmiss } = amiss
   const kept = history.data ?? []
+  const keptVisits = visits.data ?? []
+  // Bing is offered once there is a key, and stays for what a site already has.
+  const bingKeys = useLoad(() => (manage ? api.get<BingKey[]>('/bing/keys') : Promise.resolve([])), [manage])
+  const bingLinked = useLoad(() => (manage ? api.get<string[]>('/bing/linked') : Promise.resolve([])), [manage])
+  const bingTrouble = useLoad(() => (manage ? api.get<BingWarning[]>('/bing/warnings') : Promise.resolve([])), [manage], 60_000)
+  const bingKept = useLoad(() => (manage ? api.get<BingKept[]>('/bing/kept') : Promise.resolve([])), [manage])
+  const { reload: lookLinked } = bingLinked
+  const { reload: lookBingTrouble } = bingTrouble
+  const { reload: lookBingKept } = bingKept
   // Looked at again until what is on its way out is gone.
-  if (kept.some((k) => k.deleting) !== removing) setRemoving(!removing)
+  if ([...kept, ...keptVisits].some((k) => k.deleting) !== removing) setRemoving(!removing)
   const { meta } = useSession()
   const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
@@ -508,7 +543,7 @@ export function Sites() {
     return () => window.clearInterval(timer)
   }, [working, reload])
 
-  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich() }, [reload, lookAgain, lookAtHistory, lookWhich])
+  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich(); void lookLinked(); void lookBingTrouble(); void lookBingKept(); void lookAtVisits(); void lookAtAmiss(); void lookWhichCounted() }, [reload, lookAgain, lookAtHistory, lookWhich, lookLinked, lookBingTrouble, lookBingKept, lookAtVisits, lookAtAmiss, lookWhichCounted])
 
   const findPages = async (site: Site) => {
     setFindError('')
@@ -555,12 +590,14 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} analytics={configured || keptVisits.length > 0 || (counted.data ?? []).includes(site.id)} amiss={(amiss.data ?? []).filter((w) => w.site_id === site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} bing={(bingKeys.data ?? []).length > 0 || (bingLinked.data ?? []).includes(site.id) || (bingKept.data ?? []).length > 0} bingWarnings={(bingTrouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )
       )}
-      <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
+      <KeptHistory product="search_console" rows={kept} onErase={(id) => setErasing([{ product: 'search_console', id }])} />
+      <KeptHistory product="analytics" rows={keptVisits} onErase={(id) => setErasing([{ product: 'analytics', id }])} />
+      <KeptBingHistory rows={bingKept.data ?? []} onChanged={reloadRow} />
       {(editing === 'new' || (adding !== null && manage)) && (
         <AddSite start={adding ?? ''} markets={markets} onClose={closeForm} onAdded={() => { closeForm(); reloadRow() }} />
       )}
@@ -573,7 +610,7 @@ export function Sites() {
         />
       )}
       {deleting && <DeleteSite site={deleting} onClose={() => setDeleting(null)} onDeleted={(ids) => { setDeleting(null); setErasing(ids); reloadRow() }} />}
-      {erasing.length > 0 && <EraseHistory key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void lookAtHistory() }} />}
+      {erasing.length > 0 && <EraseHistory key={erasing[0].id} product={erasing[0].product} id={erasing[0].id} onClose={() => { setErasing(erasing.slice(1)); void lookAtHistory(); void lookAtVisits() }} />}
     </section>
   )
 }

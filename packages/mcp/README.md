@@ -2,7 +2,7 @@
 
 An [MCP](https://modelcontextprotocol.io) server for OpenOptimize. It lets an
 AI agent (Claude Code, Claude Desktop or any other MCP client) list and build
-briefs, score drafts and query your Search Console figures through the public API, using an API token.
+briefs, score drafts, and read your Search Console figures, crawler activity and what changed on your sites through the public API, using an API token.
 
 It talks to your OpenOptimize over HTTP and does no scoring itself: drafts are
 scored on the server by `packages/scorer`, the same as in the editor.
@@ -71,18 +71,50 @@ editing. Use the full path to `node` if the client cannot find it.
 | `get_ai_score` | Reads a saved draft's AI search score (`id`), out of 100, apart from the content score: the facts AI answers share that it covers or misses, lines that disagree with them, and checks to fix. It reads the last check made in the app and never starts one, so it costs nothing. |
 | `list_wordpress_connections` | Lists the WordPress sites a draft can be sent to: id, name, address, time zone, whether it can be used now, and whether this token may publish live there. |
 | `send_to_wordpress` | Sends a brief's saved draft (`id`) to a site (`connection_id`) and waits until it is there, or until `timeout_seconds` (default 300) runs out. The first send makes a post and later ones update it. If a first send finds a post there that the draft may be meant for, or the site can't be checked for one, it stops and gives the choices. Optional `status` (`draft`, `pending`, `future`, `publish`, `private`), `date` (for `future`, by the site's clock) and `post_type`. Anything that is or becomes live needs `live` true, and a connection that lets API tokens publish live; give `revision` with it, so nothing saved since goes live. If the post was changed in WordPress, nothing is written: the answer lists the choices, and a second call carries `overwrite` or `as_new`. |
-| `list_sites` | Lists the workspace's sites: id, name, home page, and whether each has a Search Console property. |
+| `list_sites` | Lists the workspace's sites: id, name, home page, and whether each has a Search Console property and crawler figures. |
 | `get_search_console_data` | What is stored for a site (`site_id`): its properties, and for each kind of search the first and last day and every split that can be queried. |
-| `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
+| `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `where` (conditions joined with and or or, which can name a group), `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
+| `get_internal_links_report` | What to fix in a site's internal links (`site_id`). Optional `show` (`none`, `few`, `broken`, `redirected`, `deep`, `words`, `most`) and `page`. |
+| `get_page_links` | One page's links (`site_id`, `address`): what links to it, what it links to, and the pages that should link to it, with the sentence. |
+| `get_bing_data` | A site’s stored Bing figures (`site_id`): `what` is `totals` (default), `queries`, `pages`, `crawl`, `issues` or `links`, with optional `start`, `end`, `limit` and `offset`. Notes say what they leave out. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
-| `list_reports` | The reports built in the app on a site (`site_id`), and whether each keeps its figures or follows the dates. |
-| `read_report` | What a report (`id`) says: its notes, figures and lists, with the dates it is compared with and what each section leaves out. |
+| `list_reports` | The ready-made search reports of a site (`site_id`), as on the app's Reports screen, with the settings each takes. |
+| `run_report` | Runs one of them (`site_id`, `report`): its headline, the searches or pages behind it with why each is there, how it was worked out and what it leaves out. Optional `settings`, `start` and `end`, `search`, `sort`, `descending`, `limit` (default 25, up to 1,000), `offset` and `chart`. It reads stored figures only. |
+| `get_crawlers` | Which search engines, AI tools and others read a site (`site_id`), from its own server log: requests by kind over time, each crawler with how many of its requests were checked, and the answers given. Optional `start` and `end` (default the 28 days up to yesterday), `compare`, `kind`, `crawler`, `check` and `files`. |
+| `list_crawled_pages` | One `list` of a site's pages: `pages` crawlers asked for, how far each gets with `ai` crawlers, those `not-visited`, or addresses `not-found` with the closest real page. Optional dates, `kind`, `crawler`, `check`, `q`, `limit` (default 50, up to 1,000) and `offset`, and where the list has them `compare`, `files`, `status`, `step`, `visited`, `sort` and `descending`. |
+| `get_page_crawlers` | Who asked for one page (`address`), how often, when, and the newest single requests. Optional `start` and `end`. |
+| `get_indexing` | How a site's pages (`site_id`) stand in Google's index: how many are indexed, not indexed and not known, Google's reasons, what needs attention, and each day's count. |
+| `list_indexing_pages` | A site's pages with what Google last said of each. Optional `status` (`indexed`, `not-indexed`, `unknown`), `reason`, `need` (`dropped`, `new-out`, `stale`, `sitemap-out`, `clicks-no-sitemap`, `other-address`), `sitemap`, `q`, `sort`, `direction`, `limit` (default 50, up to 5,000) and `offset`. |
+| `get_page_indexing` | Google's last answer for one page (`address`): why it is or isn't indexed, its canonical address, rich results and every change with its date. |
+| `get_sitemaps` | The sitemaps Search Console knows of for a site, with errors, and how many of the pages in each are indexed. |
+| `get_core_web_vitals` | LCP, INP, CLS and whether they pass, on phones and desktops, for a whole site or one page (`address`). For the site, also the pages and clicks that go to pages that pass. |
+| `list_core_web_vitals` | A site's pages with theirs on one `device`. Optional `state` (`passes`, `fails`, `unsure`, `none`, `unknown`), `q`, `sort`, `direction`, `limit` and `offset`. |
+| `list_site_groups` | A site's page groups and keyword groups (`site_id`): id, name, rules and whether each is a priority. |
+| `get_group_figures` | How each group of a site did (`site_id`). Optional `kind` (`page`, the default, or `query` for keyword groups). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
+| `get_branded_searches` | Branded searches and the rest (`site_id`). Optional `by` (`words`, the default, for the site's own brand words, or `google`). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
+| `get_anonymized_queries` | How much of a site's search comes from searches Google doesn't name (`site_id`), in all and by page. Optional `of` (`clicks` or `impressions`). Optional `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`. |
+| `list_alerts` | What changed on a site (`site_id`), or on every site, as the app's checks and your own alerts found it, with open ones most serious first. Optional `status` (default `open`), `severity` (`look`, `watch` or `good`), `check`, `limit` (default 25, up to 200) and `offset`. Starts with the checks that are off or can't answer yet. |
+| `get_alert` | One alert (`id`): the pages or searches behind it with their figures, its figure by day, how the check decides and what the figures leave out. |
+| `list_groups_of_sites` | Lists the groups of sites this token's maker sees: id, name, whether it is shared, and its sites. |
+| `compare_sites` | Clicks, impressions, CTR and position of every site over the same dates, and how each changed. Optional `start` and `end` (default the newest 28 days), `compare` (`previous`, `last_year` or `none`) and `group`, which adds its total and names the sites that aren't in it. |
+| `sites_needing_attention` | Sites whose figures stopped coming in, then those that lost many clicks beyond the season, worst first, with why. Optional `group`. |
+| `changes_across_sites` | The searches or pages (`what`) whose clicks `fell` or `rose` (`way`) most over several sites, with each site's part, or with `what` `competing`, searches where the sites are in each other's way. Optional `contains`, dates, `compare`, `group` and `page`. |
+| `check_site_move` | How a move to a new address went (`move_id`): clicks of both sites, and old pages that haven't come across. Optional `show` (`left` or `all`) and `page`. Without `move_id`, lists the moves. |
+| `list_site_changes` | What changed on a site (`site_id`), newest first: notes, pages sent to WordPress, Google's updates, page changes, SEO tests and pages that moved. Optional `kinds`, `start`, `end`, `address`, `page` and `page_size`. |
+| `list_page_changes` | What was different each time a page was read. Optional `address`, `what`, `page` and `page_size`. |
+| `get_page_change` | What a page said before and after one of those (`change_id`). |
+| `get_search_updates` | Google's search updates, and whether the site's clicks changed by more than they ordinarily do. |
+| `list_seo_tests` | A site's SEO tests, and whether each can be read yet. |
+| `get_seo_test` | What one found (`test_id`): a likely range for the effect on clicks, or why it can't tell. |
+| `list_moved_pages` | Old addresses and the page each is now. Optional `address`, `page` and `page_size`. |
+| `list_site_reports` | The reports built in the app on a site (`site_id`), and whether each keeps its figures or follows the dates. |
+| `read_site_report` | What a report (`id`) says: its notes, figures and lists, with the dates it is compared with and what each section leaves out. |
 | `list_shared_links` | The links that share a site (`site_id`): who each is for, whether it still opens, and when it was last opened. Never their addresses. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.
-The Search Console tools refuse a field they don't know, and name it.
+The tools for several sites, Search Console, internal links, indexing, Core Web Vitals, changes and crawlers refuse a field they don't know, and name it.
 
 A long `wait_for_brief` can outlast a client's time limit for one tool call. If
 yours gives up early, pass a shorter `timeout_seconds` and call it again.

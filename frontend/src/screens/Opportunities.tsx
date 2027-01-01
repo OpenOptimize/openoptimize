@@ -49,7 +49,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [optimizing, setOptimizing] = useState<Opportunity | null>(null)
   const [choosing, setChoosing] = useState<Opportunity | null>(null)

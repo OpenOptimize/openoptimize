@@ -51,23 +51,43 @@ SEND_KINDS = ("publish",)
 # Looking up the icons of websites. A thread of its own: a brief that has just opened shows them within
 # seconds, and a slow answer holds up nothing else.
 ICON_KINDS = ("site_icons",)
-# Looking for alerts once a site's data has come in (decision 0210). They only read figures, but a big
-# site has a lot of those: with a thread of their own neither a brief nor the next import waits.
-ALERT_KINDS = ("check_alerts",)
+# Looking for alerts once a site's data has come in (decision 0210), and telling people of them (0214, 0215).
+# They only read figures, but a big site has a lot of those: with a thread of their own neither a brief nor
+# the next import waits.
+ALERT_KINDS = ("check_alerts", "tell_alerts", "tell_digest")
+# Sending to webhooks. Someone else's server answers these, as slowly as it likes, and one workspace can
+# have many: with a thread of their own a brief build never waits for them.
+HOOK_KINDS = ("deliver_webhook",)
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (
     "index_site",
+    "reread_site",
     "check_links",
     "import_search_console",
     "check_search_console",
     "refresh_provisional_search_days",
     "remove_search_console",
     "join_search_console",
+    "import_analytics",
+    "check_analytics",
+    "remove_analytics",
+    "import_bing",
 )
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.
 SCORE_KINDS = ("score_pages",)
+# Counting what crawlers asked for, a few times a minute for a site that sends it. A thread of its
+# own, so it waits for nothing and nothing waits for it (docs/decisions/0185).
+CRAWLER_KINDS = ("count_crawler_requests", "remove_crawler_log")
+# Asking Google about each of a site's pages takes a second or two a page, thousands a day.
+INSPECT_KINDS = ("check_google_index", "check_google_index_now", "read_google_sitemaps")
+# Core Web Vitals wait most of the time, as Google allows so many requests a minute. A site with
+# thousands of pages takes hours, and nothing else should wait behind it.
+VITALS_KINDS = ("read_web_vitals",)
+# Adding up every site's days for All sites (docs/decisions/0220). Seconds for most sites, and a minute or
+# more for a huge one the first time, so on a thread of its own.
+COUNT_KINDS = ("count_sites",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery

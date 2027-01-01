@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { beside, daysFrom, lengthOf, monthOf, plusDays, RANGES, rangesOf, spelled, weeksOf } from '@/lib/days'
 import { useNarrow } from '@/lib/page'
 import { daysName } from '@/lib/sites'
-import type { DayRange, SiteSearch } from '@/lib/types'
+import type { DateSearch, DayRange } from '@/lib/types'
 import { Pick, primary } from './bits'
 
 type Next = { range?: string; compare?: string }
@@ -19,8 +19,8 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 /** Both are there and the right way round. A year half typed isn't there yet. */
 const whole = (p: Picked): p is DayRange => [p.start, p.end].every((d) => d.length === 10 && d > '2000') && p.start <= p.end
 
-/** `asked` is the address, which is ahead of the figures while they load. */
-export function Dates({ search, asked, change }: { search: SiteSearch; asked: URLSearchParams; change: (next: Next) => void }) {
+/** `asked` is the address, which is ahead of the figures while they load. `alone` is for a screen that compares with nothing. */
+export function Dates({ search, asked, change, alone = false }: { search: DateSearch; asked: URLSearchParams; change: (next: Next) => void; alone?: boolean }) {
   const [open, setOpen] = useState(false)
   if (!search.period || !search.first || !search.last) return null
   const named = RANGES[search.range]
@@ -35,18 +35,18 @@ export function Dates({ search, asked, change }: { search: SiteSearch; asked: UR
         <ChevronDown aria-hidden className="ml-auto size-3.5 flex-none text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Dates" className="w-auto gap-0 p-0 text-[13.5px]">
-        <Chooser search={search} asked={asked} first={search.first} last={search.last} period={search.period} close={() => setOpen(false)} change={change} />
+        <Chooser search={search} asked={asked} first={search.first} last={search.last} period={search.period} alone={alone} close={() => setOpen(false)} change={change} />
       </PopoverContent>
     </Popover>
   )
 }
 
-function Chooser({ search, asked, first, last, period, change, close }: { search: SiteSearch; asked: URLSearchParams; first: string; last: string; period: DayRange; change: (next: Next) => void; close: () => void }) {
+function Chooser({ search, asked, first, last, period, alone, change, close }: { search: DateSearch; asked: URLSearchParams; first: string; last: string; period: DayRange; alone: boolean; change: (next: Next) => void; close: () => void }) {
   const phone = useNarrow(760)
   const within = (p: Picked) => whole(p) && p.start >= first && p.end <= last
   // From the address where it can be answered, and from what came of it where it can't.
   const [start] = useState(() => {
-    const range = asked.get('range') || '28', against = asked.get('compare') || 'previous'
+    const range = asked.get('range') || '28', against = alone ? 'none' : asked.get('compare') || 'previous'
     const own = daysFrom(range), other = daysFrom(against)
     const now = own && within(own) ? { name: '', days: own } : search.spans[range] ? { name: range, days: search.spans[range] } : { name: RANGES[search.range] ? search.range : '', days: period }
     const custom = other && within(other) ? other : daysFrom(search.compare)
@@ -94,7 +94,7 @@ function Chooser({ search, asked, first, last, period, change, close }: { search
     const range = name || spelled(days)
     const beside = compare === 'custom' ? spelled(other) : compare
     // Both, so what is asked for is what was shown here. The usual ones are left out of the address.
-    change({ range: range === '28' ? '' : range, compare: beside === 'previous' ? '' : beside })
+    change({ range: range === '28' ? '' : range, ...(!alone && { compare: beside === 'previous' ? '' : beside }) })
     close()
   }
   const fields = (label: string, value: Picked, which: 'days' | 'other') => (
@@ -117,7 +117,7 @@ function Chooser({ search, asked, first, last, period, change, close }: { search
       <div className="min-w-0 space-y-3 p-3">
         {phone && <Pick label="Range" value={name} set={choose} options={[...(name ? [] : [['', 'Custom'] as [string, string]]), ...names.map((n): [string, string] => [n, RANGES[n]!])]} />}
         {fields('Dates', days, 'days')}
-        <div className="flex flex-wrap items-center gap-2">
+        {!alone && <div className="flex flex-wrap items-center gap-2">
           <Pick label="Compare with" className="max-sm:w-full" value={against} set={(c) => {
             setCompare(c)
             setPicking(c === 'custom' ? 'other' : 'days')
@@ -131,7 +131,7 @@ function Chooser({ search, asked, first, last, period, change, close }: { search
           ]} />
           {against !== 'custom' && shown && whole(shown) && <span className="text-muted-foreground">{daysName(shown.start, shown.end)}</span>}
           {against === 'custom' && fields('Compared dates', other, 'other')}
-        </div>
+        </div>}
         <Calendar months={phone ? 1 : 2} month={month} setMonth={setMonth} first={first} last={last} empty={search.empty} days={days} other={shown} picking={picking} pick={pick} />
         <div className="flex items-center gap-2">
           {search.empty.length > 0 && <span className="mr-auto text-[12.5px] text-muted-foreground"><s>12</s> No figures</span>}

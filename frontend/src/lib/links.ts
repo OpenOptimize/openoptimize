@@ -10,7 +10,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { sentenceAt, siteLinksIn, sourcedBlocksFromDoc, suggestLinksFromDoc, type LinkPlace, type LinkSource, type LinkTarget, type PMNode } from '@openoptimize/scorer'
 import { startOf } from './terms'
 import { useSaid } from './said'
-import type { Site } from './types'
+import type { Linkers, Site } from './types'
 import { useLoad } from './useLoad'
 
 export type FoundPage = { address: string; title: string }
@@ -37,12 +37,20 @@ export type SiteChoice = {
   /** By the page's address, or null for none. */
   forPage: (address: string | null) => Promise<void>
 }
+/** Where a page's phrase for a link came from, in words. */
+export const LINK_SOURCES: Record<LinkSource, string> = {
+  keyword: 'The page’s target keyword', title: 'The page’s title', h1: 'The page’s main heading', h2: 'A subheading on the page', slug: 'The page’s address',
+  search: 'A search the page is found for', term: 'A phrase the page uses often', other: 'Another phrase for the page',
+}
+
 /** Where the pages come from, and how one is skipped where this person may. */
 export type LinksSource = {
   load: () => Promise<LinksData>
   skip?: (address: string, skipped: boolean) => Promise<{ skipped: string[] }>
   /** Any page of the site that was read, by its title or address. */
   find?: FindPages
+  /** Other pages that already use this draft's name and don't link to it. */
+  linkers?: () => Promise<Linkers>
   /** The screen that reads the site's pages, for someone who may. */
   pagesAt?: (site: string) => string
 }
@@ -87,6 +95,7 @@ export type LinksControl = {
   /** The kind each page linked here was listed under, so its row stays where it was. */
   added: Record<string, LinkKind>
   canEdit: boolean
+  linkers?: LinksSource['linkers']
   pagesAt?: string
   choice?: SiteChoice
   view: RefObject<LinksPlace>
@@ -445,7 +454,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   // No button for a brief still being built, or one with no site for someone who can't choose it. A failure keeps what was there.
   const has = data ? data.state === 'unread' || data.state === 'ready' || (data.state === 'no_site' && Boolean(choice?.sites.length)) : changing || Boolean(source && error)
   const control: LinksControl | undefined = has ? {
-    data, failed: data ? '' : (error?.message ?? ''), error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
+    data, failed: data ? '' : (error?.message ?? ''), error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit, linkers: source?.linkers,
     pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, choice, view,
     spot, show, step, add, undo: unlink, remove, skip, reload, history,
     picked, addPicked, unpick, markPicked, find: canEdit ? source?.find : undefined,

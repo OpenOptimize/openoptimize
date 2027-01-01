@@ -1,5 +1,5 @@
 // Days as `2026-11-30`, with no clock or time zone in them, and which of them figures can answer for.
-import type { DayRange, SiteSearch } from './types'
+import type { DateSearch, DayRange } from './types'
 
 const DAY = 86_400_000
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`)
@@ -38,6 +38,6 @@ export const RANGES: Record<string, string> = {
   7: 'Last 7 days', 28: 'Last 28 days', 91: 'Last 3 months', 182: 'Last 6 months', 365: 'Last 12 months', 487: 'Last 16 months',
   this_month: 'This month', last_month: 'Last month', this_year: 'This year', all: 'All dates',
 }
-export const rangesOf = (search: SiteSearch) => Object.keys(search.spans).filter((name) => RANGES[name])
+export const rangesOf = (search: DateSearch) => Object.keys(search.spans).filter((name) => RANGES[name])
 /** Compared with as many days, so that a change in clicks is a gain or a loss. */
-export const evenly = (search: SiteSearch | null | undefined) => !!search?.period && !!search.before && lengthOf(search.period) === lengthOf(search.before)
+export const evenly = (search: Pick<DateSearch, 'period' | 'before'> | null | undefined) => !!search?.period && !!search.before && lengthOf(search.period) === lengthOf(search.before)

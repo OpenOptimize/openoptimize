@@ -2,6 +2,7 @@
 // rest of what a site can be told keeps its defaults, and is changed under Edit.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { AddSeveral } from '@/components/AddSeveral'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -54,7 +55,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   onAdded: (sites: Site[]) => void
 }) {
   const google = useLoad(() => api.get<GoogleStatus>('/google'), [])
-  const connected = Boolean(google.data?.configured && (google.data.organisation || google.data.workspace))
+  const connected = Boolean(google.data?.configured && google.data.accounts.some((a) => a.product === 'search_console'))
   const listed = useLoad(() => (connected ? api.get<WorkspaceProperties>('/search-console/properties') : Promise.resolve(null)), [connected])
   const properties = (listed.data?.properties ?? []).filter((p) => p.readable)
   const looking = (google.loading && !google.data) || (connected && listed.loading && !listed.data)
@@ -70,6 +71,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   const [link, setLink] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [many, setMany] = useState(false)
 
   // The property asked about last: an answer about one since left is dropped.
   const latest = useRef('')
@@ -84,7 +86,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
     setError('')
     setAsking(true)
     try {
-      const got = await api.post<AboutProperty>('/search-console/about', { level: p.level, site_url: p.site_url })
+      const got = await api.post<AboutProperty>('/search-console/about', { site_url: p.site_url })
       if (latest.current !== p.site_url) return
       setAbout(got)
       setAddress(got.home)
@@ -133,7 +135,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
     try {
       onAdded(await api.post<Site[]>('/new-sites', {
         sites: several ? (about?.folders ?? []).filter((f) => folders.includes(f.home)) : [{ name: title, home: address, country }],
-        property: from && { level: from.level, site_url: from.site_url },
+        property: from && { site_url: from.site_url },
       }))
     } catch (err) {
       setError(said(err))
@@ -142,8 +144,10 @@ export function AddSite({ start, markets, onClose, onAdded }: {
   }
 
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
-  const problem = listed.error?.message ?? (Object.keys(listed.data?.problems ?? {}).length > 0 ? 'Some Search Console properties can’t be listed just now.' : '')
+  const problem = listed.error?.message ?? ((listed.data?.problems ?? []).length > 0 ? 'Some Search Console properties can’t be listed just now.' : '')
 
+  const unused = properties.filter((p) => p.sites.length === 0)
+  if (many) return <AddSeveral properties={unused} markets={markets} onClose={onClose} onAdded={onAdded} />
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
@@ -166,6 +170,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
                   </label>
                 ))}
               </div>
+              {unused.length > 1 && <button type="button" className="mt-2 font-medium underline underline-offset-2 max-sm:min-h-10" disabled={busy} onClick={() => setMany(true)}>Add several at once</button>}
             </fieldset>
           )}
           {asking && <p className="text-muted-foreground" aria-live="polite">Reading what Google knows about it…</p>}

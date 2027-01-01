@@ -1,5 +1,5 @@
-"""The Google accounts an organization or a workspace reads Search Console with. See
-docs/decisions/0070.
+"""The Google accounts an organization or a workspace reads Search Console and Google Analytics
+with. See docs/decisions/0070 and 0140.
 
 A connection is Google's refresh token and nothing else that is secret. The token is kept
 sealed (`token_sealed`) and is unsealed in one place, `connections._token`.
@@ -7,6 +7,7 @@ sealed (`token_sealed`) and is unsealed in one place, `connections._token`.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 
 from django.conf import settings
@@ -17,7 +18,16 @@ from accounts.models import Organisation
 from briefs.models import WorkspaceOwned
 from sites.models import Site
 
+from .google import ANALYTICS, SEARCH_CONSOLE
+
 ORGANISATION, WORKSPACE = "organisation", "workspace"
+
+
+class Product(models.TextChoices):
+    """What an account is connected for. Each is asked for and ended by itself."""
+
+    SEARCH_CONSOLE = SEARCH_CONSOLE, "Search Console"
+    ANALYTICS = ANALYTICS, "Google Analytics"
 
 
 class Connection(models.Model):
@@ -28,6 +38,11 @@ class Connection(models.Model):
         # Google refused this install's own client ID and secret.
         KEYS = "keys"
 
+    product = models.CharField(max_length=16, choices=Product.choices, default=Product.SEARCH_CONSOLE)
+    # Which Google account it is, by Google's own name for it, and its email address. Both are empty
+    # for one connected before they were asked for, until it is reconnected.
+    subject = models.CharField(max_length=255, blank=True, default="")
+    email = models.CharField(max_length=320, blank=True, default="")
     # Bound to the row's id, so a sealed copy moved to another row reads as nothing.
     token_sealed = models.TextField(editable=False)
     connected = models.DateTimeField()
@@ -43,7 +58,7 @@ class Connection(models.Model):
 
 
 class OrganisationConnection(Connection):
-    """One every workspace of the organization can use."""
+    """An account every workspace of the organization can use."""
 
     level = ORGANISATION
 
@@ -51,17 +66,27 @@ class OrganisationConnection(Connection):
     organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name="+")
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["organisation"], name="one_google_connection_per_org")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organisation", "product", "subject"],
+                condition=~models.Q(subject=""),
+                name="google_account_once_per_org",
+            )
+        ]
 
 
 class WorkspaceConnection(Connection, WorkspaceOwned):
-    """One workspace's own, such as a client's Google account."""
+    """An account one workspace has to itself, such as a client's."""
 
     level = WORKSPACE
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["workspace"], name="one_google_connection_per_workspace")
+            models.UniqueConstraint(
+                fields=["workspace", "product", "subject"],
+                condition=~models.Q(subject=""),
+                name="google_account_once_per_workspace",
+            )
         ]
 
 
@@ -86,9 +111,11 @@ class ConnectAttempt(WorkspaceOwned):
     session_hash = models.CharField(max_length=64)
     verifier = models.CharField(max_length=128)
     redirect_uri = models.CharField(max_length=500)
+    product = models.CharField(max_length=16, choices=Product.choices, default=Product.SEARCH_CONSOLE)
     level = models.CharField(max_length=12)
-    # The connection it was started to replace (`connections.revision`), or empty for none. If
-    # someone else has connected since, theirs stays.
+    # The connection it was started to renew, and which grant that had (`connections.revision`).
+    # Neither for one more account. If someone else has renewed it since, theirs stays.
+    account = models.UUIDField(null=True, blank=True)
     replaces = models.CharField(max_length=64, blank=True, default="")
     started = models.DateTimeField()
 
@@ -122,6 +149,9 @@ class Property(WorkspaceOwned):
     level = models.CharField(
         max_length=12, choices=[(ORGANISATION, "Organisation"), (WORKSPACE, "Workspace")]
     )
+    # Which of that level's accounts, by its id. One that is gone, or none, leaves it to the first
+    # account that can read the property.
+    account = models.UUIDField(null=True, blank=True)
 
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.IDLE)
     error = models.CharField(max_length=500, blank=True, default="")
@@ -214,6 +244,10 @@ class SearchAddress(WorkspaceOwned):
             models.UniqueConstraint(fields=["property", "digest"], name="google_searchaddress_unique")
         ]
         indexes = [models.Index(fields=["workspace", "key"], name="google_searchaddress_key")]
+
+
+def digest_of(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 class SearchQuery(WorkspaceOwned):

@@ -109,8 +109,8 @@ def list_marks(
 ):
     """For a chart of these days: of the site, or of one of its pages. Either end can be left open."""
     place = allowed(request, Action.SEE_ALL)
-    asked = marks.Asked(place.workspace, _site(place.workspace, site_id), start, end)
-    found = marks.find(asked, page_id=page)
+    asked = marks.Asked(place.workspace, _site(place.workspace, site_id), start, end, page)
+    found = marks.find(asked)
     return {"marks": marks.shown(place.workspace, found, sends_whole=place.allows(Action.CHANGE))}
 
 
@@ -119,17 +119,14 @@ def list_changes(request: HttpRequest, site_id: UUID, kind: str = "", page: int 
     """Everything known to have changed, the newest first."""
     place = allowed(request, Action.SEE_ALL)
     workspace = place.workspace
-    found = marks.find(marks.Asked(workspace, _site(workspace, site_id)))
-    kinds = {name: sum(mark.kind == name for mark in found) for name in marks.SOURCES}
-    if kind:
-        found = [mark for mark in found if mark.kind == kind]
-    page = min(max(page, 1), max(1, -(-len(found) // PAGE_SIZE)))
-    rows = found[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+    asked = marks.Asked(workspace, _site(workspace, site_id))
+    only = [kind] if kind else None
+    found = marks.part(asked, page, PAGE_SIZE, kinds=only, count=marks.SOURCES, within=True)
     return {
-        "rows": marks.shown(workspace, rows, sends_whole=place.allows(Action.CHANGE)),
-        "total": len(found),
-        "kinds": kinds,
-        "page": page,
+        "rows": marks.shown(workspace, found.marks, sends_whole=place.allows(Action.CHANGE)),
+        "total": found.total,
+        "kinds": found.counts,
+        "page": found.page,
         "page_size": PAGE_SIZE,
     }
 

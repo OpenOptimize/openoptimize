@@ -1,6 +1,7 @@
 """The Search Console screen: docs/decisions/0113. Every address, query and number here is made up,
 and Google is the stand-in of `test_search_console`."""
 
+import json
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -9,11 +10,11 @@ from django.utils import timezone
 
 from accounts.models import Workspace
 from googledata import figures, performance, sitepages
-from googledata.models import Property, SearchDay, SearchPart, Source
+from googledata.models import PageDay, Property, PropertyTotal, SearchDay, SearchPart, Source
 from googledata.performance import Asked, Listed
 from googledata.properties import of_site
 from sites.addresses import page_key
-from sites.models import Page, PageUrl, SitePage
+from sites.models import Page, PageUrl, SitePage, SiteScope
 
 from .test_google_connection import connect
 from .test_search_console import (  # noqa: F401 - `fake` is a fixture
@@ -237,17 +238,20 @@ def test_a_day_that_never_came_in_is_a_gap_and_said(owner, site):
 
 def test_days_no_import_reached_are_a_gap(owner, fake):  # noqa: F811
     connect(owner, fake)
-    fake.add(WWW, DAYS)
-    fake.more[(WWW, "image", False)] = {day: [(GUIDE, "gutters", "aus", 1, 7, 9.0)] for day in DAYS}
+    # Leave room for a gap even when the latest import looks back 31 days.
+    older = BEFORE - DAY * 7
+    days = {FIRST: DAYS[FIRST], older: DAYS[BEFORE], D2: DAYS[D2]}
+    fake.add(WWW, days)
+    fake.more[(WWW, "image", False)] = {day: [(GUIDE, "gutters", "aus", 1, 7, 9.0)] for day in days}
     site = site_for(owner)
     use(owner, site, WWW)
     fetch(owner, site, 3)
     # The two older days came in back then, and the import after them went back a month only.
     Property.objects.update(unbroken_since=None)
-    then = datetime.combine(BEFORE + DAY * 3, time(20), UTC)
-    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=then)
+    then = datetime.combine(older + DAY * 3, time(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=older).update(imported=then)
     unknown = set(asked_never(site, "image"))
-    assert BEFORE + DAY in unknown and D2 - DAY not in unknown
+    assert older + DAY in unknown and D2 - DAY not in unknown
     page = own_page(site, GUIDE)
     for source in ("web", "image"):
         said = get(owner, site, type=source, range="all", compare="none")
@@ -258,6 +262,45 @@ def test_days_no_import_reached_are_a_gap(owner, fake):  # noqa: F811
         assert gaps.isdisjoint(names(get(owner, site, "/table", by="dates", type=source, range="all")))
     one = owner.get(f"/api/sites/{site}/pages/{page.id}", {"type": "image", "range": "all"}).json()
     assert {p["start"] for p in one["points"] if p["now"] is None} == gaps
+
+    # Dates with nothing known of any day are never 0, nor something to have risen from.
+    dates, lit = f"{older + DAY}_{older + DAY}", f"{D2}_{D2}"
+    said = get(owner, site, range=dates, compare="none")
+    assert (said["chart"]["absent"], said["search"]["missing"]["days"]) == (True, 1)
+    assert get(owner, site, "/table", range=dates, by="pages")["absent"]
+    said = get(owner, site, range=lit, compare=dates)
+    assert (said["chart"]["absent"], said["chart"]["now"]["clicks"]) == (False, 13)
+    assert (said["chart"]["before"], said["search"]["before"]) == (None, None)
+    rows = get(owner, site, "/table", range=lit, compare=dates, by="pages")["rows"]
+    assert rows and all(row["before"] is None for row in rows)
+    # So nothing is asked of a change either.
+    change = json.dumps([{"on": "clicks_change", "operator": "at_most", "value": "-1", "to": ""}])
+    for more in ({"show": "growing"}, {"show": "declining"}, {"filters": change}):
+        assert get(owner, site, "/table", range=lit, compare=dates, by="pages", **more)["rows"] == rows
+    # Known the other way round, the dates chosen are still the unknown ones.
+    assert get(owner, site, range=dates, compare=lit)["chart"]["absent"]
+
+
+def test_a_property_with_nothing_yet_does_not_hide_what_another_has(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    other = "https://shop.example.com/"
+    fake.add(WWW, DAYS)
+    fake.add(other, {D2: [(f"{other}a", "gutters", "aus", 1, 7, 9.0)]})
+    site = site_for(owner)
+    own = Workspace.objects.get()
+    SiteScope.objects.create(workspace=own, site_id=site, kind="include", host="shop.example.com", path="/")
+    use(owner, site, WWW, other)
+    fetch(owner, site, 3)
+    second = Property.objects.get(site_url=other)
+    for model in (SearchPart, SearchDay, PageDay, PropertyTotal):
+        model.objects.filter(property=second).delete()
+    Property.objects.filter(id=second.id).update(imported_at=None, looked_since=None, unbroken_since=None)
+    said = get(owner, site)
+    assert said["search"]["missing"] and said["search"]["partial"]
+    assert (said["chart"]["absent"], said["chart"]["now"]["clicks"]) == (False, 13)
+    assert said["chart"]["before"]["clicks"] == 6
+    for by in performance.LISTS:
+        assert not get(owner, site, "/table", by=by)["absent"], by
 
 
 def test_a_split_google_refuses_is_not_there(owner, fake):  # noqa: F811

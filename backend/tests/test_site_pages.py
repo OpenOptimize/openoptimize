@@ -576,3 +576,43 @@ def test_a_canonical_alias_is_never_taken_for_the_pages_http_address(place, site
     find(place["owner"], site)
     assert Page.objects.get(id=page.id).address == "https://example.com/au/new"
     assert PageUrl.objects.get(key="example.com/au/old").kind == PageUrl.Kind.VARIANT
+
+
+def in_sitemap() -> dict[str, bool | None]:
+    rows = SitePage.objects.values_list("page__address", "in_sitemap")
+    return {address.rsplit("/", 1)[-1]: mapped for address, mapped in rows}
+
+
+def test_which_pages_the_sitemaps_have_is_kept(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    listing = index("https://example.com/a.xml", "https://example.com/b.xml")
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=listing)
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    replies["/b.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/b"))
+    site = make_site(
+        place["owner"],
+        sitemaps=["https://example.com/sitemap.xml"],
+        pages=["https://example.com/au/pasted"],
+    )
+    find(place["owner"], site)
+    assert in_sitemap() == {"a": True, "b": True, "pasted": False}
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    # One that can't be read says nothing of the pages it had.
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/pasted"))
+    replies["/b.xml"] = httpx.Response(503)
+    find(place["owner"], site)
+    assert in_sitemap() == {"a": True, "b": True, "pasted": True}
+    for tail in "ab":
+        replies[f"/{tail}.xml"] = httpx.Response(503)
+    find(place["owner"], site)
+    assert in_sitemap() == {"a": True, "b": True, "pasted": True}
+    replies["/b.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/c"))
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    find(place["owner"], site)
+    assert in_sitemap() == {"a": True, "c": True, "pasted": False}
+
+
+def test_a_site_without_sitemaps_does_not_say_its_pages_are_missing_from_them(place, site_web):  # noqa: F811
+    site = make_site(place["owner"], pages=["https://example.com/au/pasted"])
+    find(place["owner"], site)
+    assert in_sitemap() == {"pasted": None}

@@ -31,6 +31,8 @@ PY
 )"
 export DATABASE_URL
 export DJANGO_DEBUG=1
+# Nothing here is read from Google.
+export OPENOPTIMIZE_SEARCH_UPDATES=0
 # Pinned, whatever .env says: the seed asks as localhost, the browser through 127.0.0.1.
 export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1"
 # The browser reaches the API through Vite's pass-through, from the test server's own origin.

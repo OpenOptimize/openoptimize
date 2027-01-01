@@ -34,8 +34,8 @@ export function useNarrow(px: number) {
 }
 
 /**
- * What a list is asked for, kept in the address. An empty value is taken out, and anything but opening a
- * row goes back to the first page. Changes start from the address itself: the router's own setter starts
+ * What a list is asked for, kept in the address. An empty value is taken out, and anything but opening
+ * or closing a row goes back to the first page. Changes start from the address itself: the router's own setter starts
  * from the last one drawn, so of two made before the screen caught up only the second would stick.
  */
 export function useAddress() {
@@ -46,8 +46,27 @@ export function useAddress() {
       if (value) now.set(key, value)
       else now.delete(key)
     }
-    if (!('page' in next) && !('open' in next)) now.delete('page')
+    if (!('page' in next) && Object.keys(next).some((key) => key !== 'open')) now.delete('page')
     setParams(now, { replace: true })
   }
   return [params, change] as const
+}
+
+/** A switch this browser remembers. */
+export function useKept(key: string, start = false): [boolean, () => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return (localStorage.getItem(key) ?? (start ? 'on' : 'off')) !== 'off'
+    } catch {
+      return start
+    }
+  })
+  return [on, () => {
+    setOn(!on)
+    try {
+      localStorage.setItem(key, on ? 'off' : 'on')
+    } catch {
+      // Not kept for next time. It still holds until the page is left.
+    }
+  }]
 }

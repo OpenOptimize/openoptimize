@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator, Sequence, Set
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
@@ -103,6 +103,10 @@ _ONLY_IF_NAMED = {"appearance", "brand", "hour"}
 
 class Refused(Exception):
     """The question can't be answered. The message says why, and what can be asked."""
+
+
+class NotWhole(Refused):
+    """Only a whole property has it, and no property of the site has every one of these days."""
 
 
 class NotGiven(Refused):
@@ -218,29 +222,44 @@ def ask(workspace, site_id, q: Question) -> dict:
 
 
 @contextmanager
-def answering(too_long: str = TOO_LONG) -> Iterator[None]:
-    """One moment's view for all an answer needs, and no more than `SECONDS` to give it in."""
+def answering(too_long: str = TOO_LONG, seconds: float | None = None) -> Iterator[None]:
+    """One moment's view for all an answer needs, and no more than so many seconds to give it in,
+    `SECONDS` unless told."""
     try:
-        with _limited(too_long):
+        with _limited(too_long, SECONDS if seconds is None else seconds):
             yield
     except OperationalError as e:
         if getattr(e.__cause__, "sqlstate", "") != "57014":
             raise
         raise Refused(too_long) from None
     except DataError as e:
-        if getattr(e.__cause__, "sqlstate", "") != "2201B":
-            raise
-        raise Refused("That pattern isn't a regular expression Postgres can read.") from None
+        raise _unreadable(e) from None
+
+
+def _unreadable(e: DataError) -> Exception:
+    if getattr(e.__cause__, "sqlstate", "") != "2201B":
+        return e
+    return Refused("That pattern isn't a regular expression Postgres can read.")
 
 
 @contextmanager
-def _limited(too_long: str) -> Iterator[None]:
+def one_of_many() -> Iterator[None]:
+    """Inside `answering`, for one of many answers that a pattern can spoil without spoiling the rest."""
+    try:
+        with transaction.atomic():
+            yield
+    except DataError as e:
+        raise _unreadable(e) from None
+
+
+@contextmanager
+def _limited(too_long: str, seconds: float) -> Iterator[None]:
     outer = connection.in_atomic_block
     with transaction.atomic():
         with connection.cursor() as cursor:
             if not outer:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        until = time.monotonic() + SECONDS
+        until = time.monotonic() + seconds
 
         def within(execute, sql, params, many, context):
             # After one fails, Postgres takes nothing but the way back out, and that must get through.
@@ -357,7 +376,39 @@ def _where(q: Question) -> Q:
 # --- final figures ------------------------------------------------------------------------
 
 
-def _final(workspace, site_id, q: Question) -> dict:
+@dataclass(frozen=True)
+class _Known:
+    """What an answer adds up, and what is known of its days."""
+
+    needed: set[str]
+    properties: list
+    used: list
+    periods: list[tuple[date, date]]
+    found: SiteFigures
+    kind: Kind
+    days: dict[UUID, set[date]]
+    listed: set[date]
+    held: set[date]
+    missing: set[date]
+    unknown: set[date]
+    unasked: set[date]
+    cut: set[date]
+    absent: list
+    lacking: bool
+
+    @property
+    def gone(self) -> set[date]:
+        return {day for a in self.absent for day in a.gone}
+
+
+def unknown_days(workspace, site_id, q: Question) -> tuple[set[date], Counted]:
+    """The days of an answer that aren't held whole, without adding anything up, and what it counts by. A
+    day Google was asked about and listed nothing for was a quiet one, and isn't among them."""
+    known = _known(workspace, site_id, q)
+    return known.missing | known.unknown | known.gone | known.unasked, known.found.counted
+
+
+def _known(workspace, site_id, q: Question) -> _Known:
     needed = _checked(q)
     properties = of_site(workspace, site_id)
     if not properties:
@@ -372,7 +423,6 @@ def _final(workspace, site_id, q: Question) -> dict:
         raise Refused(f"There are no figures for {q.source.label} yet.")
     periods = _periods(q, listed)
     found, kind = _rows(workspace, site_id, q, needed, periods)
-    rows = found.rows.filter(_where(q))
     used = [p for p in properties if found.property_id in (None, p.id)]
     asked = {day for day in listed if any(first <= day <= last for first, last in periods)}
     cover = figures.coverage(workspace, used, q.source, kind, periods)
@@ -393,7 +443,31 @@ def _final(workspace, site_id, q: Question) -> dict:
     unasked = figures.never_asked(workspace, site_id, properties, q.source, days, periods)
     lacking = lacking or bool(unasked)
     unknown = figures.unknown(workspace, used, q.source, kind, cover.held) if kind in kinds.BRAND else set()
-    gone = {day for a in absent for day in a.gone}
+    return _Known(
+        needed,
+        properties,
+        used,
+        periods,
+        found,
+        kind,
+        days,
+        listed,
+        cover.held,
+        missing,
+        unknown,
+        unasked,
+        cut,
+        absent,
+        lacking,
+    )
+
+
+def _final(workspace, site_id, q: Question) -> dict:
+    known = _known(workspace, site_id, q)
+    needed, used, periods, found, kind = known.needed, known.used, known.periods, known.found, known.kind
+    listed, missing, cut, lacking = known.listed, known.missing, known.cut, known.lacking
+    unknown, unasked, absent, gone = known.unknown, known.unasked, known.absent, known.gone
+    rows = found.rows.filter(_where(q))
     total = found
     if needed:
         total = _total(workspace, site_id, q, found, periods)
@@ -401,17 +475,17 @@ def _final(workspace, site_id, q: Question) -> dict:
             cut |= figures.coverage(workspace, used, q.source, Kind.PAGE_TOTAL, periods).cut
     short = total.partial or lacking
     # One of the site's properties can lack a day that another has, and then something is known of it.
-    held = cover.held - unknown
+    held = (known.held - unknown) | _days_of(found.rows, unknown)
     lost = missing | gone | unasked | unknown
-    late = figures.unfinished(days, periods) - held
-    known = [figures.knows(held, lost - held - late, late, period) for period in periods]
-    reach = Reach(known)
-    if q.by and len(used) > 1 and any(known):
-        by = figures.known_by(workspace, used, q.source, kind, days, periods)
+    late = figures.unfinished(known.days, periods) - held
+    come = [figures.knows(held, lost - held - late, late, period) for period in periods]
+    reach = Reach(come)
+    if q.by and len(used) > 1 and any(come):
+        by = figures.known_by(workspace, used, q.source, kind, known.days, periods)
         if any(len(each) < len(used) for each in by):
-            reach = Reach(known, by)
+            reach = Reach(come, by)
     whole = None
-    if not known[0]:
+    if not come[0]:
         answer = {"matched": None, "total_rows": 0, "rows": []}
     else:
         answer = _grouped(rows, q, periods, reach)
@@ -430,7 +504,7 @@ def _final(workspace, site_id, q: Question) -> dict:
         "counted": found.counted.value,
         "partial": found.partial or lacking or bool(missing or unknown),
         "days": {
-            "held": len(cover.held),
+            "held": len(known.held),
             "missing": sorted(missing | unknown | gone),
             "never_imported": sorted(unasked),
             "cut_short": sorted(cut),
@@ -445,10 +519,12 @@ def _final(workspace, site_id, q: Question) -> dict:
             # How many of the days with anything to say of are missing, for each.
             "gaps": [_gap(period, lost, held) for period in periods],
         },
+        # The days any of the properties has it for, though another can lack them.
+        "known": held,
         "whole": whole,
         **answer,
         "notes": [
-            *([] if known[0] else ["Nothing came in for these dates, so their figures are unknown, not 0."]),
+            *([] if come[0] else ["Nothing came in for these dates, so their figures are unknown, not 0."]),
             *([] if reach.fair else ["Nothing came in for the dates compared with, so no change is given."]),
             *_notes(q, found, kind, periods, listed),
             *_short(short, needed, periods, missing, cut, unknown, absent, unasked),
@@ -465,12 +541,17 @@ def _gap(period: tuple[date, date], lost: set[date], held: set[date]) -> float:
 def rows_of(workspace, site_id, q: Question) -> QuerySet:
     """The rows an answer to the question adds up, for one that has to be split another way and still
     come to the same."""
+    return figures_of(workspace, site_id, q).rows
+
+
+def figures_of(workspace, site_id, q: Question) -> SiteFigures:
+    """Those rows, with how they were counted."""
     needed = _checked(q)
     listed = figures.listed_days(workspace, of_site(workspace, site_id), q.source)
     if not listed:
         raise Refused(f"There are no figures for {q.source.label} yet.")
     found, _kind = _rows(workspace, site_id, q, needed, _periods(q, listed))
-    return found.rows.filter(_where(q))
+    return replace(found, rows=found.rows.filter(_where(q)))
 
 
 def spread(
@@ -508,11 +589,15 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
         raise _cant(q.source, needed, refused, (*_OWN, *_PAGED))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
-        raise Refused(
+        raise NotWhole(
             "Google only gives that for a whole property, and none of the site's covers exactly what the "
             "site does. Name one of its properties to ask for that property's own figures."
         )
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
+
+
+def _days_of(rows: QuerySet, days: set[date]) -> set[date]:
+    return set(rows.filter(day__in=days).values_list("day", flat=True).distinct()) if days else set()
 
 
 def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> Refused:
@@ -550,7 +635,7 @@ def _total(workspace, site_id, q: Question, rows: SiteFigures, periods) -> SiteF
 # --- adding up ----------------------------------------------------------------------------
 
 
-def _measures(periods: list[tuple[date, date]]) -> dict[str, Any]:
+def _measures(periods: list[tuple[date, date]], positions: bool = True) -> dict[str, Any]:
     """The sums for each period. A position is weighted by impressions, as Google does it, and rows
     without one say nothing of it."""
     found: dict[str, Any] = {}
@@ -559,6 +644,8 @@ def _measures(periods: list[tuple[date, date]]) -> dict[str, Any]:
         placed = within & Q(position__isnull=False)
         found[f"clicks_{n}"] = Coalesce(Sum("clicks", filter=within), 0)
         found[f"impressions_{n}"] = Coalesce(Sum("impressions", filter=within), 0)
+        if not positions:
+            continue
         found[f"placed_{n}"] = Sum("impressions", filter=placed)
         found[f"weighted_{n}"] = Sum(
             F("position") * F("impressions"), filter=placed, output_field=FloatField()
@@ -566,14 +653,19 @@ def _measures(periods: list[tuple[date, date]]) -> dict[str, Any]:
     return found
 
 
-def summed(rows: QuerySet, periods, *by: str) -> QuerySet:
+def summed(rows: QuerySet, periods, *by: str, positions: bool = True) -> QuerySet:
     """The sums for each period, a row for each of `by`. Rows of the same page can be added up,
     then read with `answers`."""
-    return rows.order_by().values(*by).annotate(**_measures(periods))
+    return rows.order_by().values(*by).annotate(**_measures(periods, positions))
 
 
 def answers(row: dict, periods) -> dict:
     return _answers(row, periods)
+
+
+def each(row: dict, periods) -> list[dict]:
+    """The figures of every period, in their order."""
+    return [_figures(row, n) for n in range(len(periods))]
 
 
 def _sum(rows: QuerySet, periods) -> dict:
@@ -581,7 +673,8 @@ def _sum(rows: QuerySet, periods) -> dict:
 
 
 def _figures(row: dict, n: int) -> dict:
-    clicks, impressions, placed = row[f"clicks_{n}"] or 0, row[f"impressions_{n}"] or 0, row[f"placed_{n}"]
+    clicks, impressions = row[f"clicks_{n}"] or 0, row[f"impressions_{n}"] or 0
+    placed = row.get(f"placed_{n}")
     return {
         "clicks": clicks,
         "impressions": impressions,

@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import threading
+import uuid
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -20,7 +21,7 @@ from accounts.models import Membership, Organisation, User, Workspace
 from briefs import linktokens
 from config.redact import redact
 from googledata import api as google_api
-from googledata import connections, google
+from googledata import connections, console, google
 from googledata.models import ConnectAttempt, Ending, OrganisationConnection, WorkspaceConnection
 from publicapi.models import read_secret
 from workspaces.delete import delete_workspace, lock
@@ -31,6 +32,18 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 CLIENT_SECRET = "client-secret-sentinel-0123456789"
 PASSWORD = "a long enough passphrase"
+# An account that isn't there.
+NOTHING = {"account": "00000000-0000-4000-8000-000000000000", "revision": "x"}
+
+
+CLIENT_ID = "client-id.apps.googleusercontent.com"
+
+
+def id_token(**claims) -> str:
+    """What Google says about the account. Only the middle part is read."""
+    said = {"iss": google.ISSUER, "aud": CLIENT_ID, "sub": "1001", "email": "sam@agency.example", **claims}
+    body = base64.urlsafe_b64encode(json.dumps(said).encode()).rstrip(b"=").decode()
+    return f"header.{body}.signature"
 
 
 class FakeGoogle:
@@ -39,8 +52,9 @@ class FakeGoogle:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
         self.codes: dict[str, str] = {}  # code -> challenge
-        self.live: set[str] = set()
-        self.scope = google.SCOPE
+        self.live: dict[str, object] = {}  # refresh token -> its scope
+        self.scope: object = f"openid {google.EMAIL_SCOPE} {google.SCOPES[google.SEARCH_CONSOLE]}"
+        self.id_token: object = id_token()
         self.down = False
         self.error: str | None = None
         self.refresh = True
@@ -66,25 +80,34 @@ class FakeGoogle:
                 return httpx.Response(400, json={"error": "invalid_token"})
             self.live.clear()  # Google ends every grant the account gave this client.
             return httpx.Response(200, json={})
+        if str(request.url) == console.BASE:
+            return httpx.Response(200, json={})
         assert str(request.url) == google.TOKEN_URL
         assert data["client_secret"] == CLIENT_SECRET
         if data["grant_type"] == "refresh_token":
             if data["refresh_token"] not in self.live:
                 return httpx.Response(400, json={"error": "invalid_grant"})
-            return httpx.Response(200, json={"access_token": "ya29.sentinel", "scope": google.SCOPE})
+            return httpx.Response(
+                200, json={"access_token": "ya29.sentinel", "scope": self.live[data["refresh_token"]]}
+            )
         challenge = self.codes.pop(data["code"], None)
         verifier = hashlib.sha256(data["code_verifier"].encode()).digest()
         if challenge != base64.urlsafe_b64encode(verifier).rstrip(b"=").decode():
             return httpx.Response(400, json={"error": "invalid_grant"})
         token = f"1//refresh-sentinel-{len(self.calls)}"
-        self.live.add(token)
-        body = {"access_token": "ya29.sentinel", "expires_in": 3599, "scope": self.scope}
+        self.live[token] = self.scope
+        body = {
+            "access_token": "ya29.sentinel",
+            "expires_in": 3599,
+            "scope": self.scope,
+            "id_token": self.id_token,
+        }
         return httpx.Response(200, json={**body, **({"refresh_token": token} if self.refresh else {})})
 
 
 @pytest.fixture
 def fake(monkeypatch, settings) -> FakeGoogle:
-    settings.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com"
+    settings.GOOGLE_CLIENT_ID = CLIENT_ID
     settings.GOOGLE_CLIENT_SECRET = CLIENT_SECRET
     settings.CSRF_TRUSTED_ORIGINS = []
     found = FakeGoogle()
@@ -92,51 +115,131 @@ def fake(monkeypatch, settings) -> FakeGoogle:
     return found
 
 
-def start(client: Client, level: str = "workspace") -> str:
-    row = client.get("/api/google").json()[level]
-    body = {"level": level, "revision": row["revision"] if row else ""}
+def accounts(client: Client) -> list[dict]:
+    return client.get("/api/google").json()["accounts"]
+
+
+def at(status: dict, level: str = "workspace") -> dict | None:
+    """The first account at this level."""
+    return next((a for a in status["accounts"] if a["level"] == level), None)
+
+
+def start(
+    client: Client, level: str = "workspace", product: str = "search_console", account: dict | None = None
+) -> str:
+    body = {"product": product, "level": level}
+    if account:
+        body |= {"account": account["id"], "revision": account["revision"]}
     response = send(client, "post", "/api/google/connect", body)
     assert response.status_code == 200, response.content
     return response.json()["url"]
 
 
-def disconnect(client: Client, level: str = "workspace"):
-    row = client.get("/api/google").json()[level]
-    seen = row["revision"] if row else "none"
-    return send(client, "post", "/api/google/disconnect", {"level": level, "revision": seen})
+def disconnect(client: Client, level: str = "workspace", account: dict | None = None):
+    row = account or at(client.get("/api/google").json(), level)
+    seen = {"account": row["id"], "revision": row["revision"]} if row else NOTHING
+    return send(client, "post", "/api/google/disconnect", seen)
 
 
 def outcome(response) -> str:
     assert response.status_code == 302, response.content
-    path, _, how = response["Location"].partition("?google=")
-    assert path == "/settings/integrations"
+    where = urlsplit(response["Location"])
+    assert where.path == "/settings/integrations"
     assert response["Cache-Control"] == "no-store"
-    return how
+    return parse_qs(where.query)["google"][0]
 
 
-def connect(client: Client, fake: FakeGoogle, level: str = "workspace") -> None:
-    assert outcome(client.get(fake.allow(start(client, level)))) == "connected"
+def connect(
+    client: Client, fake: FakeGoogle, level: str = "workspace", product: str = "search_console"
+) -> None:
+    fake.scope = f"openid {google.EMAIL_SCOPE} {google.SCOPES[product]}"
+    assert outcome(client.get(fake.allow(start(client, level, product)))) == "connected"
 
 
 def test_without_keys_nothing_can_be_connected(owner, settings):
     settings.CSRF_TRUSTED_ORIGINS = []
     status = owner.get("/api/google").json()
-    assert status["configured"] is False and status["workspace"] is None
+    assert status["configured"] is False and status["accounts"] == []
     assert status["redirect_uri"] == "http://testserver/api/google/callback"
-    assert send(owner, "post", "/api/google/connect", {"level": "workspace"}).status_code == 409
+    assert (
+        send(
+            owner, "post", "/api/google/connect", {"product": "search_console", "level": "workspace"}
+        ).status_code
+        == 409
+    )
 
 
-def test_it_asks_for_read_only_search_console_with_pkce_and_nothing_else(owner, fake):
+def test_it_asks_for_read_only_search_console_and_an_email_address_with_pkce(owner, fake):
     url = start(owner)
     query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert query["scope"] == "https://www.googleapis.com/auth/webmasters.readonly"
-    assert (query["access_type"], query["prompt"]) == ("offline", "consent")
+    assert query["scope"] == "openid email https://www.googleapis.com/auth/webmasters.readonly"
+    assert (query["access_type"], query["prompt"]) == ("offline", "select_account consent")
     assert query["code_challenge_method"] == "S256" and len(query["code_challenge"]) == 43
     assert "include_granted_scopes" not in query
     attempt = ConnectAttempt.objects.get()
     assert attempt.verifier not in url and CLIENT_SECRET not in url
     assert query["state"] not in str(vars(attempt))
+
+
+def test_each_product_asks_for_its_own_access_only(fake):
+    asked = {}
+    for product in (google.SEARCH_CONSOLE, google.ANALYTICS):
+        url = google.authorise_url(product, "state", "verifier", "https://x.example/back")
+        asked[product] = parse_qs(urlsplit(url).query)["scope"][0]
+    assert asked == {
+        "search_console": "openid email https://www.googleapis.com/auth/webmasters.readonly",
+        "analytics": "openid email https://www.googleapis.com/auth/analytics.readonly",
+    }
+
+
+def _trade(fake, product: str) -> google.Grant:
+    url = google.authorise_url(product, "state", "verifier", "https://x.example/back")
+    fake.allow(url, "code-c")
+    return google.trade_code(product, "code-c", "verifier", "https://x.example/back")
+
+
+def test_a_grant_names_the_account_and_never_shows_its_token(fake):
+    grant = _trade(fake, google.SEARCH_CONSOLE)
+    assert (grant.subject, grant.email) == ("1001", "sam@agency.example")
+    assert grant.token.startswith("1//refresh-sentinel") and "sentinel" not in repr(grant)
+    # Search Console was allowed, which says nothing about Analytics.
+    with pytest.raises(google.ScopeMissing):
+        _trade(fake, google.ANALYTICS)
+    with pytest.raises(google.Withdrawn):
+        google.fresh_access(google.ANALYTICS, grant.token)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        None,
+        7,
+        "",
+        "not-a-token",
+        "a.!!!.c",
+        "a.bm90IGpzb24.c",
+        "a.W10.c",
+        id_token(aud="someone-else"),
+        id_token(iss="https://evil.example"),
+        id_token(sub=""),
+        id_token(sub=7),
+        id_token(sub="1" * 256),
+        id_token(sub="1\x00"),
+    ],
+)
+def test_an_account_google_does_not_name_is_not_kept(owner, fake, said):
+    back = fake.allow(start(owner))
+    fake.id_token = said
+    assert outcome(owner.get(back)) == "failed"
+    assert not WorkspaceConnection.objects.exists()
+
+
+@pytest.mark.parametrize("email", [None, 7, "", "x" * 400, "a\x00@b.example"])
+def test_an_account_without_a_usable_address_still_counts(fake, email):
+    fake.id_token = id_token(email=email)
+    grant = _trade(fake, google.SEARCH_CONSOLE)
+    assert (grant.subject, grant.email) == ("1001", "")
 
 
 @pytest.mark.parametrize(
@@ -146,12 +249,12 @@ def test_an_owner_connects_and_disconnects(owner, fake, level, model):
     connect(owner, fake, level)
     row = model.objects.get()
     status = owner.get("/api/google").json()
-    assert status[level]["connected_by"] == "Sam" and status[level]["problem"] == ""
+    assert at(status, level)["connected_by"] == "Sam" and at(status, level)["problem"] == ""
     assert (WorkspaceConnection.objects.count() + OrganisationConnection.objects.count()) == 1
     assert connections.access_token(row, Workspace.objects.get()) == "ya29.sentinel"
 
     gone = disconnect(owner, level).json()
-    assert gone["revoked"] is True and gone[level] is None
+    assert gone["ended"] == "ended" and gone["accounts"] == []
     assert not model.objects.exists() and fake.calls[-1][0] == google.REVOKE_URL
     # Again asks Google nothing, and never claims to have told it.
     calls = len(fake.calls)
@@ -266,7 +369,7 @@ def test_only_owners_and_admins_see_or_change_it(owner, fake, role):
     send(mo, "post", "/api/login", {"email": "mo@example.com", "password": PASSWORD})
     assert mo.get("/api/google").status_code == 403
     for path in ("connect", "disconnect", "check"):
-        body = {"level": "workspace", "revision": "x"}
+        body = {"product": "search_console", "level": "workspace", **NOTHING}
         assert send(mo, "post", f"/api/google/{path}", body).status_code == 403
     assert WorkspaceConnection.objects.count() == 1
 
@@ -278,7 +381,7 @@ def test_a_workspaces_own_connection_is_not_seen_from_its_sibling(owner, fake):
     second = Workspace.objects.create(organisation=first.organisation, name="Second")
     send(owner, "post", "/api/session/workspace", {"workspace": str(second.id)})
     status = owner.get("/api/google").json()
-    assert status["workspace"] is None and status["organisation"] is not None
+    assert at(status) is None and at(status, "organisation") is not None
     disconnect(owner, "workspace")
     assert WorkspaceConnection.objects.filter(workspace=first).exists()
 
@@ -305,7 +408,7 @@ def test_a_made_up_host_or_landing_is_ignored(owner, fake, settings):
     assert owner.get("/api/google", headers={"host": "evil.example"}).status_code == 400
     back = fake.allow(start(owner)) + "&next=https://evil.example&redirect_uri=https://evil.example"
     response = owner.get(back)
-    assert response["Location"] == "/settings/integrations?google=connected"
+    assert response["Location"] == "/settings/integrations?google=connected&product=search_console"
     assert fake.calls[0][1]["redirect_uri"] == "http://testserver/api/google/callback"
 
 
@@ -313,47 +416,47 @@ def test_a_withdrawn_grant_shows_reconnect_and_connecting_again_clears_it(owner,
     connect(owner, fake)
     fake.live.clear()
     checked = send(owner, "post", "/api/google/check", {}).json()
-    assert checked["workspace"]["problem"] == "reconnect"
+    assert at(checked)["problem"] == "reconnect"
     connect(owner, fake)
     assert WorkspaceConnection.objects.count() == 1
     # The one it replaced was not revoked: that would have ended the new one too.
     assert not [c for c in fake.calls if c[0] == google.REVOKE_URL]
-    assert send(owner, "post", "/api/google/check", {}).json()["workspace"]["problem"] == ""
+    assert at(send(owner, "post", "/api/google/check", {}).json())["problem"] == ""
 
 
 def test_google_being_down_changes_nothing_and_refused_keys_are_named(owner, fake):
     connect(owner, fake)
     fake.down = True
-    assert send(owner, "post", "/api/google/check", {}).json()["workspace"]["problem"] == ""
+    assert at(send(owner, "post", "/api/google/check", {}).json())["problem"] == ""
     fake.down, fake.error = False, "invalid_client"
-    assert send(owner, "post", "/api/google/check", {}).json()["workspace"]["problem"] == "keys"
+    assert at(send(owner, "post", "/api/google/check", {}).json())["problem"] == "keys"
 
 
 def test_an_answer_about_a_replaced_grant_is_dropped(owner, fake):
     connect(owner, fake)
     workspace = Workspace.objects.get()
-    old = connections.find("workspace", workspace)
+    old = connections.accounts("search_console", workspace)[0]
     connect(owner, fake)
-    fake.live.discard(connections._token(old))
+    fake.live.pop(connections._token(old))
     with pytest.raises(google.Withdrawn):
         connections.access_token(old, workspace)
-    assert connections.find("workspace", workspace).problem == ""
+    assert connections.accounts("search_console", workspace)[0].problem == ""
 
 
 def test_a_changed_link_key_shows_reconnect_and_can_still_be_disconnected(owner, fake, settings):
     connect(owner, fake)
     settings.LINK_KEY = "another key entirely"
-    assert send(owner, "post", "/api/google/check", {}).json()["workspace"]["problem"] == "reconnect"
+    assert at(send(owner, "post", "/api/google/check", {}).json())["problem"] == "reconnect"
     gone = disconnect(owner, "workspace").json()
     # Nothing could be sent to Google, so the person is told to remove it there.
-    assert gone["revoked"] is False and gone["workspace"] is None
+    assert gone["ended"] == "untold" and gone["accounts"] == []
 
 
 def test_a_token_is_forgotten_even_when_google_cannot_be_told(owner, fake):
     connect(owner, fake)
     fake.down = True
     gone = disconnect(owner, "workspace").json()
-    assert gone["revoked"] is False and not WorkspaceConnection.objects.exists()
+    assert gone["ended"] == "untold" and not WorkspaceConnection.objects.exists()
 
 
 def test_the_token_is_sealed_and_bound_to_its_row(owner, fake):
@@ -433,7 +536,8 @@ def test_two_people_connecting_at_once_leave_one_connection(owner, fake):
     def go(n: int) -> None:
         try:
             ready.wait(10)
-            connections.save("organisation", workspace, user.pk, f"1//token-{n}")
+            grant = google.Grant(f"1//token-{n}", "1001", "sam@agency.example")
+            connections.save("search_console", "organisation", workspace, user.pk, grant)
         except BaseException as e:
             errors.append(e)
         finally:
@@ -442,8 +546,7 @@ def test_two_people_connecting_at_once_leave_one_connection(owner, fake):
     threads = [threading.Thread(target=go, args=(n,)) for n in range(2)]
     [t.start() for t in threads]
     [t.join(20) for t in threads]
-    # The second had set out to make the first one, so it changes nothing.
-    assert [type(e) for e in errors] == [connections.Replaced]
+    assert not errors
     assert OrganisationConnection.objects.count() == 1
 
 
@@ -505,7 +608,7 @@ def test_google_returns_to_the_address_the_browser_is_on(owner, fake, settings):
         owner.get("/api/session")
         return owner.post(
             "/api/google/connect",
-            data=json.dumps({"level": "workspace"}),
+            data=json.dumps({"product": "search_console", "level": "workspace"}),
             content_type="application/json",
             headers={"X-CSRFToken": owner.cookies["csrftoken"].value, "origin": origin},
         )
@@ -526,42 +629,44 @@ def test_a_check_by_someone_demoted_meanwhile_writes_nothing(owner, fake):
 
 def test_disconnecting_never_reaches_a_connection_made_since(owner, fake):
     connect(owner, fake)
-    seen = owner.get("/api/google").json()["workspace"]["revision"]
+    [seen] = accounts(owner)
     connect(owner, fake)
-    stale = send(owner, "post", "/api/google/disconnect", {"level": "workspace", "revision": seen})
+    stale = disconnect(owner, account=seen)
     assert stale.status_code == 409 and WorkspaceConnection.objects.exists()
     assert not [c for c in fake.calls if c[0] == google.REVOKE_URL]
 
 
 def test_nothing_connects_anywhere_while_google_is_ending_a_grant(owner, fake):
     connect(owner, fake)
-    seen = owner.get("/api/google").json()["workspace"]["revision"]
+    [seen] = accounts(owner)
     first = Workspace.objects.get()
     second = Workspace.objects.create(organisation=first.organisation, name="Second")
     during = []
+    new = google.Grant("1//new", "1001", "sam@agency.example")
 
     def reconnect() -> None:
         fake.before_answer = lambda: None
         # Another workspace of the organization, whose connection may be the same account.
         with pytest.raises(connections.Busy):
-            connections.save("workspace", second, User.objects.get().pk, "1//new")
-        again = send(owner, "post", "/api/google/disconnect", {"level": "workspace", "revision": seen})
+            connections.save("search_console", "workspace", second, User.objects.get().pk, new)
+        again = disconnect(owner, account=seen)
         during.append(again.status_code)
         # The workspace it was started from can go meanwhile.
         with transaction.atomic():
             delete_workspace(lock(first.id))
 
     fake.before_answer = reconnect
-    assert connections.disconnect("workspace", first, User.objects.get().pk, seen) is True
+    user = User.objects.get().pk
+    assert connections.disconnect(first, user, uuid.UUID(seen["id"]), seen["revision"]) == "ended"
     assert during == [409]
     assert not WorkspaceConnection.objects.exists() and not connections._being_ended()
-    connections.save("workspace", second, User.objects.get().pk, "1//new")
+    connections.save("search_console", "workspace", second, User.objects.get().pk, new)
 
 
 def test_a_disconnect_that_died_part_way_stops_counting(owner, fake):
     Ending.objects.create(started=timezone.now() - connections.ENDING_FOR)
     connect(owner, fake)
-    assert disconnect(owner).json()["revoked"] is True
+    assert disconnect(owner).json()["ended"] == "ended"
     assert not connections._being_ended()
     connect(owner, fake)
 
@@ -586,7 +691,7 @@ def test_a_late_answer_never_clears_a_newer_reconnect(owner, fake):
 
     def withdrawn() -> None:
         fake.before_answer = lambda: None
-        live = set(fake.live)
+        live = dict(fake.live)
         fake.live.clear()
         connections.check(workspace, User.objects.get().pk)
         fake.live.update(live)  # The first answer was made before the grant ended.
@@ -599,7 +704,7 @@ def test_a_late_answer_never_clears_a_newer_reconnect(owner, fake):
 def test_a_check_google_never_answers_shows_nothing_to_someone_demoted(owner, fake, monkeypatch):
     connect(owner, fake)
 
-    def slow(token: str) -> str:
+    def slow(product: str, token: str) -> str:
         _role(owner, "member")
         raise google.Unreachable
 
@@ -618,7 +723,8 @@ def test_deleting_the_last_workspace_takes_an_account_only_the_connection_named(
 
 def test_an_old_consent_screen_never_replaces_a_connection_made_since(owner, fake):
     connect(owner, fake)
-    old = fake.allow(start(owner), "code-old-0123456789012345")
+    [seen] = accounts(owner)
+    old = fake.allow(start(owner, account=seen), "code-old-0123456789012345")
     connect(owner, fake)
     kept = WorkspaceConnection.objects.get().token_sealed
     assert outcome(owner.get(old)) == "replaced"
@@ -627,23 +733,25 @@ def test_an_old_consent_screen_never_replaces_a_connection_made_since(owner, fak
 
 def test_nothing_connects_for_a_while_after_google_did_not_answer_a_revocation(owner, fake):
     connect(owner, fake)
-    seen = owner.get("/api/google").json()["workspace"]["revision"]
+    [seen] = accounts(owner)
     fake.down = True
-    assert disconnect(owner).json()["revoked"] is False
+    assert disconnect(owner).json()["ended"] == "untold"
     fake.down = False
     assert outcome(owner.get(fake.allow(start(owner)))) == "busy"
     # Asking again never says Google was told.
-    body = {"level": "workspace", "revision": seen}
-    assert send(owner, "post", "/api/google/disconnect", body).status_code == 409
+    assert disconnect(owner, account=seen).status_code == 409
     Ending.objects.update(started=timezone.now() - connections.ENDING_FOR)
-    again = send(owner, "post", "/api/google/disconnect", body)
+    again = disconnect(owner, account=seen)
     assert again.status_code == 409 and "already disconnected" in again.json()["detail"]
     connect(owner, fake)
 
 
 def test_a_stale_page_never_sets_out_to_replace_a_connection_it_did_not_show(owner, fake):
     connect(owner, fake)
-    stale = send(owner, "post", "/api/google/connect", {"level": "workspace", "revision": ""})
+    [seen] = accounts(owner)
+    connect(owner, fake)
+    body = {"product": "search_console", "level": "workspace", "account": seen["id"]}
+    stale = send(owner, "post", "/api/google/connect", {**body, "revision": seen["revision"]})
     assert stale.status_code == 409 and not ConnectAttempt.objects.exists()
 
 
@@ -665,7 +773,7 @@ def test_a_grant_given_before_another_ending_finished_is_not_kept(owner, fake, m
     connect(owner, fake)
     trade = google.trade_code
 
-    def slow(*args) -> str:
+    def slow(*args) -> google.Grant:
         token = trade(*args)
         # Elsewhere on the install, the same account is disconnected from start to finish.
         disconnect(owner)

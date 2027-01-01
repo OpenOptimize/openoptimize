@@ -1,6 +1,7 @@
 // The parts every site screen shares: its heading, dates, how a figure moved, and paging.
 import { createContext, useContext, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Link } from 'react-router'
 import { useTitle } from '@/lib/page'
 import { count, moved, shown, valueOf, type Measure } from '@/lib/sites'
 import type { Numbers, Site } from '@/lib/types'
@@ -8,14 +9,16 @@ import { SiteMark } from '../SiteIcon'
 
 export const primary = 'flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40 max-sm:h-10'
 
-export function SiteHead({ site, title, count: shownCount, children }: { site: Site; title: string; count?: string; children?: ReactNode }) {
+/** `back` is the screen this one was opened from. */
+export function SiteHead({ site, title, count: shownCount, back, children }: { site: Site; title: string; count?: string; back?: { to: string; label: string }; children?: ReactNode }) {
   useTitle(`${title}, ${site.name}`)
   return (
     <div className="flex flex-none flex-wrap items-center gap-2 px-6 pb-4 pt-5 max-sm:px-4 max-sm:pt-4">
-      <h1 className="mr-auto flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.02em] max-sm:w-full">
+      {back && <Link to={back.to} aria-label={`Back to ${back.label}`} title={back.label} className="tool tool-touch -ml-2 flex-none"><ChevronLeft aria-hidden className="size-4" /></Link>}
+      <h1 className={`mr-auto flex min-w-0 items-center gap-2.5 text-[20px] font-bold tracking-[-0.02em] ${back ? 'max-sm:flex-1' : 'max-sm:w-full'}`}>
         {/* The menu names the site, and on a phone it is out of sight. */}
         <span className="flex sm:hidden"><SiteMark site={site} size={22} /></span>
-        {title}
+        <span className="min-w-0 wrap-anywhere">{title}</span>
         <span className="sr-only">, {site.name}</span>
         {shownCount && <span className="text-[13.5px] font-normal tracking-normal tabular-nums text-muted-foreground">{shownCount}</span>}
       </h1>
@@ -48,8 +51,12 @@ export const Uneven = createContext(false)
 export function Change({ now, before, of }: { now: Numbers; before: Numbers; of: Measure }) {
   const change = moved(now, before, of)
   const uneven = useContext(Uneven)
-  if (!change) return null
-  if (uneven && (of === 'clicks' || of === 'impressions')) return <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {change.was}</span>
+  return change && <Moved change={{ ...change, better: uneven && (of === 'clicks' || of === 'impressions') ? null : change.better }} />
+}
+
+/** `better` is null when a gain can't be told from a loss. */
+export function Moved({ change }: { change: { by: string; better: boolean | null; was: string } }) {
+  if (change.better === null) return <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {change.was}</span>
   return (
     <span title={`Was ${change.was}`} className={`whitespace-nowrap text-[12.5px] font-medium tabular-nums ${change.better ? 'text-good' : 'text-over'}`}>
       <span aria-hidden>{change.better ? '↑' : '↓'}</span>

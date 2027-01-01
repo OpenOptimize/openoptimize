@@ -40,6 +40,7 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
 | `GOOGLE_LANGUAGE_API_KEY` | No | Adding words Google recognizes on the ranking pages to a brief's terms. See [Google language data](#google-language-data). |
+| `GOOGLE_CRUX_API_KEY` | No | A site's Core Web Vitals. Free. See [Core Web Vitals](#core-web-vitals). |
 | `OPENOPTIMIZE_CACHE_BACKEND` | No | Where searches, answers and pages are cached so nothing is paid for twice. `disk` (the default) keeps them with the app's data. `s3` keeps them in S3-compatible storage that several servers can share; set `OPENOPTIMIZE_CACHE_S3_BUCKET` too, and the other `OPENOPTIMIZE_CACHE_S3_*` settings in `.env.example` as your storage needs. |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
@@ -73,6 +74,21 @@ until a brief is rebuilt. To bring Google's words into an existing brief, open
 If Google refuses the key or cannot be reached, the brief is built without it,
 and **Pages** says why.
 
+### Core Web Vitals
+
+Optional and free. With a Google key, a site can show
+[how fast people find its pages](web-vitals.md), from people using Chrome.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make or pick a
+   project, and turn on the **Chrome UX Report API**.
+2. Under **APIs & Services**, then **Credentials**, create an API key, and limit it to
+   the Chrome UX Report API.
+3. Put it in `.env` as `GOOGLE_CRUX_API_KEY` and restart.
+
+The key is never shown or logged, and isn't in exports. Google gets the addresses of the
+pages in each site someone starts this for, so leave it off for sites whose addresses are
+private. All sites share the key and its limit.
+
 ### Site icons
 
 This needs no key and is on from the start. Lists of websites, such as a brief's
@@ -82,6 +98,13 @@ who is looking. A site with no icon shows letters of its name.
 
 To ask Google nothing, set `OPENOPTIMIZE_SITE_ICONS=0` in `.env` and restart.
 Every site then shows its letters.
+
+### Google's search updates
+
+This needs no key either. Your server reads Google's public list of its
+[search updates](changes.md#googles-search-updates) every six hours and sends
+nothing about your sites. To turn it off, set `OPENOPTIMIZE_SEARCH_UPDATES=0` in
+`.env` and restart.
 
 ## Create the first account
 
@@ -260,11 +283,26 @@ Text written through share links can take up to 250 MB of one brief's history. A
 that, saving still works, but fewer of the links' own versions are kept. To change it,
 set `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` in `.env` and restart.
 
+## Room for crawlers' requests
+
+Each request from a [crawler](crawlers.md) is kept for 90 days, and daily totals for
+good. A log file added by hand can be up to 2,000 MB. To change either, set
+`OPENOPTIMIZE_CRAWLER_REQUEST_DAYS` or `OPENOPTIMIZE_CRAWLER_FILE_MAX_MB` in `.env`
+and restart. A proxy of your own in front of the app may have a lower limit on
+uploads.
+
 ## Scoring several sites at once
 
 The worker scores the [pages of one site](site-pages.md#score-your-pages) at a time, so
 a second site waits. To score more at once, set `WORKER_SCORE_THREADS` in `.env`, such
 as `2`, and restart.
+
+## Asking Google about several sites at once
+
+The worker asks Google whether pages are in its index one at a time, about 2,000 an
+hour. With many large sites, set `WORKER_INSPECT_THREADS` in `.env`, such as `2`, and
+restart. Each Search Console property still has at most 2,000 a day, which is Google's
+limit.
 
 ## Load example briefs
 

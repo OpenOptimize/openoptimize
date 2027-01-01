@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api, ApiError } from '@/lib/api'
-import { describe, isGroup, type Choice, type Group, type Item } from '@/lib/filters'
+import { describe, isGroup, type Given, type Group, type Item } from '@/lib/filters'
 import type { About, LinkShows, SiteLink, SiteLinks } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useCan } from '@/lib/session'
@@ -23,7 +23,7 @@ export type Start = Partial<Omit<About, 'measures'>> & { left?: string }
 const ONLY_MOST = 10
 /** The filters a link or report can keep to, which is by plain words in a query or URL, all of which have to hold. The rest are said, never
  * dropped in silence: they could be there to keep something out of sight. `more` is what else narrows the list, in words. */
-export function carried(group: Group, countries: Choice[] = [], more: string[] = []): Pick<Start, 'only' | 'left'> {
+export function carried(group: Group, given: Given = {}, more: string[] = []): Pick<Start, 'only' | 'left'> {
   const only: LinkShows['only'] = []
   const left: Item[] = []
   for (const item of group.items) {
@@ -32,7 +32,7 @@ export function carried(group: Group, countries: Choice[] = [], more: string[] =
     else left.push(item)
   }
   const any = group.join === 'any' && group.items.length > 1
-  const said = any ? describe(group, countries) : left.length ? describe({ join: 'all', items: left }, countries) : ''
+  const said = any ? describe(group, given) : left.length ? describe({ join: 'all', items: left }, given) : ''
   return { only: any ? [] : only, left: [said, ...more].filter(Boolean).join('; ') || undefined }
 }
 

@@ -121,9 +121,12 @@ test('no picture is made while its figures are those of an earlier choice', asyn
 })
 
 for (const width of [360, 390, 768, 1440]) {
-  test(`every chart on Overview can be a picture, and the dialog fits at ${width} px`, async ({ page }) => {
+  test(`every chart on Overview can be a picture, and the dialog fits at ${width} px`, async ({ page, api }) => {
+    // Ten pictures, each drawn full size.
+    test.slow()
+    api.overviewLayout = { boxes: [{ name: 'each-figure', shown: true }] }
     await page.setViewportSize({ width, height: 900 })
-    for (const name of ['Clicks from Google Search', 'Impressions in Google Search', 'Click-through rate in Google Search', 'Average position in Google Search']) {
+    for (const name of ['Google Search performance', 'Clicks from Google Search', 'Impressions in Google Search', 'Click-through rate in Google Search', 'Average position in Google Search']) {
       const dialog = await open(page, name, '/sites/s1/overview')
       for (const shape of ['Slide', 'Tall']) {
         await dialog.getByRole('button', { name: shape, exact: true }).click()
