@@ -12,8 +12,8 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts.models import Membership, Workspace
+from bing import beside, importing
 from bing import client as bing_client
-from bing import importing
 from bing.models import (
     BingKey,
     BingLink,
@@ -32,6 +32,7 @@ from bing.models import (
 )
 from briefs import jobs, schedules
 from briefs.models import Job, Schedule
+from googledata import importing as google_importing
 from publicapi.models import ApiToken
 from workspaces import delete
 
@@ -251,6 +252,27 @@ def test_the_daily_turn_queues_one_import(owner, fake):
     assert "GetRankAndTrafficStats" in [method for method, _ in fake.asked]
     assert send(owner, "post", f"/api/sites/{site}/bing/automatic", {"on": False}).status_code == 200
     assert not schedules.is_on(row.workspace_id, importing.IMPORT_JOB, row.id)
+
+
+def test_a_daily_import_is_nobody_waiting_and_one_asked_for_is(owner, fake):
+    connected(owner)
+    work()
+    assert not google_importing.someone_waits()
+    Schedule.objects.filter(kind=importing.IMPORT_JOB).update(due=timezone.now())
+    assert schedules.tick()
+    job = Job.objects.get(kind=importing.IMPORT_JOB, status=Job.Status.QUEUED)
+    # Google's automatic imports stand aside for as long as someone waits.
+    assert not google_importing.someone_waits()
+    job.payload["requested_by"] = "1"
+    job.save()
+    assert google_importing.someone_waits()
+
+
+def test_a_note_keeps_what_it_says_and_loses_what_is_for_the_api():
+    said = "Google leaves some out, so it adds up to less. `whole` is the total."
+    assert beside.API_ONLY.sub("", said) == "Google leaves some out, so it adds up to less."
+    assert beside.API_ONLY.sub("", "Never add `a` up.") == ""
+    assert beside.API_ONLY.sub("", "Counted by page.") == "Counted by page."
 
 
 def test_figures_stay_when_a_site_lets_go_until_deleted_by_name(owner, fake):

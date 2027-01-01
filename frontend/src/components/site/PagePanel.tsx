@@ -88,7 +88,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                     <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>
                     <tbody>{data.searches.map((s) => <tr key={s.query}><td className="wrap-anywhere">{s.query}</td><td className="n">{count(s.clicks)}</td><td className="n">{count(s.impressions)}</td><td className="n">{shown(s.position, 'position')}</td></tr>)}</tbody>
                   </table>
-                ) : <p className="text-muted-foreground">Google hides the queries for this page.</p>}
+                ) : <p className="text-muted-foreground">Google anonymizes the queries for this page.</p>}
               </section>}
             </>
           )}

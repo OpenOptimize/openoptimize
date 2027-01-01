@@ -73,7 +73,7 @@ def clicks_fell(look: Look) -> list[Found]:
             title="Clicks from Bing fell",
             severity=LOOK,
             what="Fewer clicks in the last 14 days than in the 14 before.",
-            figures=[Figure("Clicks", now, before)],
+            figures=[Figure("Clicks", now, before, better="more")],
             series=[Point(day, clicks) for day, clicks in held.values_list("day", "clicks")],
             series_name="Clicks",
             notes=["All of Bing: web, chat, news, images and video."],

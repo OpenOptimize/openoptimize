@@ -70,7 +70,7 @@ test('what filters leave out of the totals is said', async ({ page, api }) => {
   await open(page)
   await page.getByRole('button', { name: 'Top 3' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.getByText(/^These totals leave out searches Google hides/)).toBeVisible()
+  await expect(page.getByText(/^These totals leave out searches Google anonymizes/)).toBeVisible()
   await expect(page.getByText('Filters on figures change the list, not the chart.')).toBeVisible()
 })
 

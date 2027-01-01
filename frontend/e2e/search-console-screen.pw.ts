@@ -97,8 +97,8 @@ test('the table is narrowed, and only the filters go along to another list', asy
   await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ band: '10', show: 'declining', q: 'gutter', filters: JSON.stringify([{ on: 'query', operator: 'contains', value: 'ladder', to: '' }]) })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('list', { name: 'Filters in use' })).toHaveText('Query contains ladder')
-  // Part of the list, so nothing can be said of what Google hides.
-  await expect(page.getByText('Google hides')).toHaveCount(0)
+  // Part of the list, so nothing can be said of what Google anonymizes.
+  await expect(page.getByText('Google anonymizes')).toHaveCount(0)
   await page.getByRole('group', { name: 'List' }).getByRole('button', { name: 'Pages' }).click()
   await expect.poll(() => api.tablesAsked.at(-1)).toEqual({ type: 'web', by: 'pages', filters: JSON.stringify([{ on: 'query', operator: 'contains', value: 'ladder', to: '' }]) })
   await expect(page.getByLabel('Search URLs')).toHaveValue('')

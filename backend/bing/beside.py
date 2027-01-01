@@ -3,6 +3,7 @@ positions and counts are never added together."""
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from django.db.models import Max
@@ -22,6 +23,8 @@ ROWS = 50
 SEARCHES = 10
 # More searches than either gives.
 EVERY = 10**6
+# A sentence that names a field of the API.
+API_ONLY = re.compile(r"\s*[^.]*`[^.]*\.")
 
 
 def on_page(workspace, row: BingSite, site_id, page_id, given: tuple[date, date] | None) -> dict | None:
@@ -60,8 +63,8 @@ def _google(workspace, site_id, start: date, end: date) -> tuple[dict[str, dict]
     except query.Refused as e:
         return {}, str(e), []
     rows = {r["query"].strip().lower(): r for r in said["rows"]}
-    # What explains a field of the API means nothing on a screen.
-    notes = [note for note in said.get("notes", []) if "`" not in note]
+    # A sentence about a field of the API means nothing on a screen.
+    notes = [kept for note in said.get("notes", []) if (kept := API_ONLY.sub("", note))]
     if missing := len(said.get("days", {}).get("missing", [])):
         notes.append(f"Google has no figures for {missing} of these days, so its counts cover fewer.")
     return rows, "" if rows else "Google has no queries for these dates.", notes

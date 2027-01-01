@@ -118,7 +118,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await open(page)
     await page.getByRole('button', { name: 'Content ideas' }).click()
     await expect(page.getByText('roof leak repair cost')).toBeVisible()
-    await expect(page.getByText('Google hides rare queries, so there may be more.')).toBeVisible()
+    await expect(page.getByText('Google anonymizes rare queries, so there may be more.')).toBeVisible()
     await expect(page.getByRole('link', { name: 'How to look after your gutters, part 1' }).first()).toHaveAttribute('href', '/sites/s1/pages?q=%2Fguides%2Fgutter-guide-1%2F&open=page-1')
     await expectNoPageOverflow(page)
   })

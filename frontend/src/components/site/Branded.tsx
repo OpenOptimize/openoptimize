@@ -15,8 +15,8 @@ import { Key, Lines } from './Lines'
 const OURS = 'var(--brand)'
 const REST = 'var(--foreground)'
 const WAYS = {
-  words: { title: 'By your brand words', about: 'Searches with one of your words in them, or one letter off. Searches Google hides can’t be read, so they are on neither side.' },
-  google: { title: 'By Google', about: 'Google decides which are branded, and you can’t change it. It counts the searches it hides too, from 21 February 2026.' },
+  words: { title: 'By your brand words', about: 'Searches with one of your words in them, or one letter off. Searches Google anonymizes can’t be read, so they are on neither side.' },
+  google: { title: 'By Google', about: 'Google decides which are branded, and you can’t change it. It counts the searches it anonymizes too, from 21 February 2026.' },
 } as const
 type Of = 'clicks' | 'impressions'
 

@@ -184,7 +184,7 @@ function Console({ site }: { site: Site }) {
   const note = apart || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'anonymizes the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
   const about = !chart || chart.absent ? [] : [
-    chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google hides. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google hides when it splits figures this way.'),
+    chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google anonymizes. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google anonymizes when it splits figures this way.'),
     byFigures(used(filters.group, even)) && 'Filters on figures change the list, not the chart.',
   ].filter((said) => typeof said === 'string')
   /** What a picture says the figures are narrowed to. With the site hidden, words typed into a filter could still name it. */

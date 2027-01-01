@@ -928,6 +928,11 @@ search-*.json      What was imported from Search Console. Figures name their add
                    what each is. search-days.json lists the days of web search held whole,
                    and search-parts.json those of every other kind. Never add two files or
                    two sources together: they split the same clicks in different ways.
+saved-filters.json    Filters saved under a name, for each site.
+brand-words.json      The words that make a search a branded one, for each site.
+page-and-keyword-groups.json  Groups of pages or searches, with their rules.
+bing-*.json        What was imported from Bing Webmaster Tools. Never add two of these files
+                   together: they split the same clicks in different ways.
 index-pages.json   What Google last answered about each page in its index, in full.
 index-changes.json Every change in how a page stood in Google's index, and when it was seen.
 index-days.json    How many of each site's pages were indexed, by day, and Google's reasons.
@@ -966,5 +971,5 @@ manifest.json      When this was made and how many of each there are.
 
 Not included: passwords (your websites' included), sign-in sessions, access tokens, webhooks and their
 secrets, where alerts are sent, share link and invite tokens, reset links, the work queue, and the
-install's search provider keys.
+install's search provider keys and Bing keys.
 """

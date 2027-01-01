@@ -7,6 +7,7 @@ class BingConfig(AppConfig):
     def ready(self) -> None:
         from alerts import registry
         from briefs import jobs, schedules
+        from googledata import importing as search_importing
 
         from . import checks, importing
 
@@ -32,3 +33,6 @@ class BingConfig(AppConfig):
         jobs.HANDLERS[importing.IMPORT_JOB] = importing.run
         jobs.FAILURE_HANDLERS[importing.IMPORT_JOB] = importing.failed
         schedules.EVERY[importing.IMPORT_JOB] = importing.EVERY
+        # Google's automatic imports stand aside for work somebody asked for, which one of these isn't
+        # unless it says who.
+        search_importing.IMPORTS.add(importing.IMPORT_JOB)
