@@ -45,6 +45,7 @@ from analytics.models import (
     LandingDay,
     LandingDeviceDay,
     LandingSourceDay,
+    NotFoundTitles,
     PageViewDay,
     SiteAnalytics,
     TotalDay,
@@ -650,6 +651,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         workspace=workspace, number="123456789", name=f"{tag} visits", status="done", blind=["a grant"]
     )
     SiteAnalytics.objects.create(workspace=workspace, site=site, property=visited)
+    NotFoundTitles.objects.create(workspace=workspace, site=site, titles=["page not found"])
     of_visited = {"workspace": workspace, "property": visited}
     AnalyticsPart.objects.create(
         **of_visited, kind="landing", day=when.date(), imported=when, asked=when, revenue_hidden=True
