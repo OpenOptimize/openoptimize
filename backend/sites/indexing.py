@@ -1117,8 +1117,10 @@ def run(job: Job) -> None:
             _for_nothing(page, out)
         reads[page.id] = reads.get(page.id, 0) + 1
         again = reads[page.id] < MAX_READS
-        # Pages that lead to each other end as the one the site had, the same on every run.
-        settled = reads.keys() if page.id in first or not again else ()
+        # Pages that lead to each other end as the one the site had, the same on every run, and well
+        # before any of them is out of reads. Once round and back shows that an address leads in a circle.
+        enough = 1 if page.id in first or not again else 2
+        settled = {id_ for id_, n in reads.items() if n >= (3 if id_ == page.id else enough)}
         waiting = {p.id for p in pending}
         for also in write_one(job, site.id, out, rules, again=again, settled=settled):
             # One read already is read again when an address went back to it.

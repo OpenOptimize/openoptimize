@@ -49,6 +49,8 @@ DAY = timedelta(days=1)
 
 # Random walks for each seed.
 ROUNDS = 25
+# Ways a site can change, for each seed.
+SITES = 6
 # Walks that once gave a page another's address, or left what it said before with no page.
 KNOWN = [
     [
@@ -592,6 +594,55 @@ def test_pages_that_lead_to_each_other_are_read_as_one_of_them(fixture_site, how
         assert site.index_read == 2
         assert site.index_read + site.index_excluded + site.index_failed == site.index_total
     assert len(set(ends)) == 1 and (how == "canonicals" or ends[0] == kept)
+
+
+@pytest.mark.parametrize("how", ["redirect", "canonical"])
+def test_a_page_goes_back_to_an_address_when_its_canonical_says_so(fixture_site, how):  # noqa: F811
+    client, made, _, replies = fixture_site
+    flights = replies["/au/flights"]
+    replies["/au/flights"] = naming("x")
+    if how == "redirect":
+        redirects(replies, "flights", "x")
+    replies["/au/x"] = flights
+    read(client, made)
+    assert listed(made["id"]) == {"x", "hotels", "cars"}
+    replies["/au/flights"], replies["/au/x"] = flights, naming("flights")
+    read(client, made)
+    page = by_path("/au/flights")
+    assert listed(made["id"]) == {"flights", "hotels", "cars"} and page.profile_version is not None
+
+
+@pytest.mark.parametrize("seed", range(2))
+def test_every_run_ends_with_each_page_read(fixture_site, seed):  # noqa: F811
+    """Redirects and canonicals between five addresses, two of them not in the sitemap, changing between
+    runs."""
+    client, made, _, replies = fixture_site
+    chance, there = random.Random(seed), ["flights", "hotels", "cars", "x", "y"]
+    for n in range(SITES):
+        says = {
+            "flights": "canonical x",
+            "x": "redirect flights",
+            "hotels": "redirect x",
+            "cars": "",
+            "y": "",
+        }
+        for name in there if n or seed else []:
+            to = chance.choice([other for other in there if other != name])
+            says[name] = chance.choice(["", f"redirect {to}", f"canonical {to}"])
+        for name, said in says.items():
+            how, _, to = said.partition(" ")
+            replies[f"/au/{name}"] = naming(to) if how == "canonical" else ok(CARS)
+            if how == "redirect":
+                redirects(replies, name, to)
+        for _ in range(2):
+            read(client, made)
+            site = Site.objects.get(id=made["id"])
+            assert site.index_status == "done", says
+            assert site.index_read + site.index_excluded + site.index_failed == site.index_total, says
+            for row in SitePage.objects.filter(site=site).select_related("page"):
+                assert row.read_at is not None and row.read_at >= site.index_started, (says, row.page.address)
+                assert row.page.mark not in ("redirected", "canonical"), (says, row.page.address)
+                assert row.page.mark or row.page.profile_version is not None, (says, row.page.address)
 
 
 def test_a_redirect_turns_around_from_an_address_the_site_skips(fixture_site):  # noqa: F811
