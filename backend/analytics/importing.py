@@ -17,6 +17,7 @@ from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from django.utils import timezone
@@ -24,6 +25,7 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs
 from briefs.models import Job
 from googledata import connections, console, google
@@ -41,9 +43,17 @@ from googledata.importing import (
 )
 from sites import addresses
 
-from . import kinds, reports
-from .models import AnalyticsGap, AnalyticsPart, AnalyticsPlace, AnalyticsProperty, AnalyticsSource, Kind
-from .properties import BUSY, IMPORT_JOB, Status
+from . import kinds, reports, titles
+from .models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    Kind,
+    NotFoundDay,
+)
+from .properties import BUSY, IMPORT_JOB, SOURCE, Status, users_of
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +83,8 @@ HOUR = timedelta(hours=1)
 # before or may only be having trouble, and a month when it never has.
 GAP_SHORT = timedelta(days=1)
 GAP_LONG = timedelta(days=30)
+# After this long without an import, days that alerts were already asked about can have come in.
+BEHIND = timedelta(days=3)
 
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NOT_CONNECTED = "Google Analytics is not connected any more. Connect it again, then import."
@@ -142,6 +154,9 @@ def wanted(
     if held is None:
         return True
     if held.asked >= began:
+        # An import can take days, and may have read this one before it was over.
+        if counted(day, today) and not counted(day, held.asked.astimezone(zone).date()):
+            return True
         # By this import, but maybe through an account that turned out not to be shown revenue.
         return held.revenue_hidden and sees and held.fewer < FEWER_MAX
     if settled(day, held.asked, zone):
@@ -228,7 +243,10 @@ def run(job: Job) -> None:
 
 def failed(job: Job) -> None:
     error = (job.result or {}).get("error") or FAILED
-    _mine(job).update(status=Status.FAILED, run=None, error=error[:500], waiting_until=None)
+    found = _mine(job).values_list("id", flat=True).first()
+    if found and _mine(job).update(status=Status.FAILED, run=None, error=error[:500], waiting_until=None):
+        # Whatever keeps figures from coming in can be a check's to say.
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found]), SOURCE, brought=False)
 
 
 def _pass_on(job: Job) -> bool:
@@ -394,6 +412,7 @@ def _import(job: Job) -> None:
     _update(job, **said)
     for name, value in said.items():
         setattr(found, name, value)
+    _retitle(share)
     zone = zone_of(found)
     today = timezone.now().astimezone(zone).date()
     listed = _days(share, today)
@@ -402,9 +421,30 @@ def _import(job: Job) -> None:
         _update(job, since=found.since)
         _quiet(share, listed, today)
         _read(share, listed, today, zone)
-    with _holding(job):
+    with _holding(job) as mine:
+        # Changed since they were read above. Whoever did left them to this import.
+        if titles.lacks(mine, titles.titles_for(mine)):
+            _again(job, timezone.now(), status=Status.QUEUED)
+            return
+        before = _mine(job).values_list("imported_at", flat=True).first()
         _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
+        anew = before is None or timezone.now() - before > BEHIND
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE, anew=anew)
         jobs.finish(job)
+
+
+def _retitle(share: _Run) -> None:
+    """Ask again for the pages not found once a site looks for words Google wasn't asked for."""
+    wanted = titles.titles_for(share.found)
+    if not titles.lacks(share.found, wanted):
+        return
+    with _holding(share.job) as found:
+        own = {"property": found, "kind": Kind.NOT_FOUND}
+        _delete(NotFoundDay, share.workspace.id, property_id=found.id)
+        AnalyticsPart.objects.in_workspace(share.workspace).filter(**own).delete()
+        AnalyticsGap.objects.in_workspace(share.workspace).filter(**own).delete()
+        _mine(share.job).update(not_found_titles=wanted)
+    share.found.not_found_titles = wanted
 
 
 def _days(share: _Run, today: date) -> set[date]:
@@ -513,7 +553,15 @@ def _ask_kind(share: _Run, kind: Kind, day: date) -> reports.Answer | None:
     try:
         return share.ask(
             lambda token: reports.report(
-                token, number, day, day, spec.dimensions, tuple(spec.figures), share.alive, spec.some
+                token,
+                number,
+                day,
+                day,
+                spec.dimensions,
+                tuple(spec.figures),
+                share.alive,
+                spec.some,
+                share.found.not_found_titles if spec.titled else None,
             )
         )
     except console.BadRequest:
@@ -654,6 +702,11 @@ def _names(spec: kinds.Spec, answer: reports.Answer, own: dict) -> list[dict]:
             AnalyticsSource, own, {names[2:4] for names in said}, lambda s: {"source": s[0], "medium": s[1]}
         )
         return [{**row, "source_id": sources[names[2:4]]} for row, names in zip(found, said, strict=True)]
+    if spec.titled:
+        return [
+            {**row, "title": names[2][:300], "came": _came(names[3])}
+            for row, names in zip(found, said, strict=True)
+        ]
     if spec.names:
         [column] = spec.names
         longest = spec.model._meta.get_field(column).max_length
@@ -669,6 +722,19 @@ def _host(said: str) -> str:
     except addresses.Refused:
         # Some letters are longer in lower case.
         return said.lower()[:253]
+
+
+def _came(said: str) -> str:
+    """The page before, without what follows its path, or empty when Google doesn't know."""
+    try:
+        parts = urlsplit(said)
+        host = parts.hostname or ""
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not host:
+        # An app says its own name: `android-app://com.example/`.
+        return host[:500]
+    return f"{_host(host)}{parts.path.rstrip('/')}"[:500]
 
 
 def _country(said: str) -> str:

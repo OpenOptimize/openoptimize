@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Notice } from '@/components/Head'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
+import { useKept } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, loadSites } from '@/lib/sites'
 import type { Site } from '@/lib/types'
@@ -11,23 +12,7 @@ import { TurnedAway } from './TurnedAway'
 const KEPT = 'openoptimize.page-titles'
 
 /** Whether the lists show titles or only addresses. This browser remembers. */
-export function useTitles(): [boolean, () => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return localStorage.getItem(KEPT) !== 'off'
-    } catch {
-      return true
-    }
-  })
-  return [on, () => {
-    setOn(!on)
-    try {
-      localStorage.setItem(KEPT, on ? 'off' : 'on')
-    } catch {
-      // Not kept for next time. It still holds until the page is left.
-    }
-  }]
-}
+export const useTitles = () => useKept(KEPT, true)
 
 export const TitlesToggle = ({ on, flip }: { on: boolean; flip: () => void }) => (
   <button type="button" aria-pressed={on} className={`btn ${on ? 'bg-accent!' : ''}`} onClick={flip}>Titles</button>

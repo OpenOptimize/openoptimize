@@ -18,6 +18,7 @@ from .models import (
     LandingDay,
     LandingDeviceDay,
     LandingSourceDay,
+    NotFoundDay,
     PageViewDay,
     TotalDay,
 )
@@ -61,6 +62,8 @@ class Spec:
     some: str = ""
     # The column that says how full an answer is (`AnalyticsPart.adds_up`).
     counts: str = "sessions"
+    # Only pages with one of `AnalyticsProperty.not_found_titles` in their title.
+    titled: bool = False
 
     @property
     def placed(self) -> bool:
@@ -84,6 +87,14 @@ SPECS: dict[Kind, Spec] = {
         ("event",),
         "keyEvents",
         "key_events",
+    ),
+    Kind.NOT_FOUND: Spec(
+        NotFoundDay,
+        ("hostName", "pagePath", "pageTitle", "pageReferrer"),
+        {"screenPageViews": "views", "activeUsers": "people"},
+        ("title", "came"),
+        counts="views",
+        titled=True,
     ),
 }
 # The rest can be parts of one: Google shares a key event between visits.

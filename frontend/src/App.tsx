@@ -5,6 +5,7 @@ import { Setup, SignIn } from './screens/Auth'
 import { Briefs } from './screens/Briefs'
 import { MyBriefs } from './screens/MyBriefs'
 import { NewBrief } from './screens/NewBrief'
+import { NotFound } from './screens/NotFound'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
@@ -14,6 +15,7 @@ import { Opportunities } from './screens/Opportunities'
 import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
+import { Analytics } from './screens/Analytics'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -56,6 +58,8 @@ const router = createBrowserRouter([
       { path: 'sites/:id/pages', element: <SitePages /> },
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/analytics', element: <Analytics /> },
+      { path: 'sites/:id/analytics/not-found', element: <NotFound /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

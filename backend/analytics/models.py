@@ -60,6 +60,8 @@ class AnalyticsProperty(WorkspaceOwned):
     imported_at = models.DateTimeField(null=True, blank=True)
     # The first day Google has anything for, when last asked.
     since = models.DateField(null=True, blank=True)
+    # The words in a title that `NotFoundDay` was asked for by.
+    not_found_titles = models.JSONField(default=list, blank=True)
     # When someone asked for all of it to be deleted, by name. Only this deletes it.
     deleting = models.DateTimeField(null=True, blank=True)
 
@@ -81,6 +83,17 @@ class SiteAnalytics(WorkspaceOwned):
         ]
 
 
+class NotFoundTitles(WorkspaceOwned):
+    """The words that say, in a page's title, that the site has no such page. No row, the usual ones
+    (`notfound.TITLES`)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    titles = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["site"], name="analytics_notfoundtitles_unique")]
+
+
 class Kind(models.TextChoices):
     """One way a day's figures are split. Each is asked for, finished and counted alone."""
 
@@ -93,6 +106,7 @@ class Kind(models.TextChoices):
     DEVICE = "landing-device", "Landing pages by device"
     PAGE = "page", "Pages viewed"
     EVENT = "event", "Key events"
+    NOT_FOUND = "not-found", "Pages not found"
 
 
 class AnalyticsPart(WorkspaceOwned):
@@ -311,6 +325,20 @@ class KeyEventDay(DayFigures):
         indexes = _by_place("event")
 
 
+class NotFoundDay(DayFigures):
+    """Views of addresses the site has no page at, by where people came from."""
+
+    place = models.ForeignKey(AnalyticsPlace, on_delete=models.CASCADE, related_name="+", db_index=False)
+    title = models.CharField(max_length=300)
+    # The page before, as a host and a path. What came after a `?` can be somebody's, and is left out.
+    came = models.CharField(max_length=500, blank=True, default="")
+    views = models.IntegerField()
+    people = models.IntegerField()
+
+    class Meta:
+        indexes = _by_place("notfound")
+
+
 # Every table of figures, for deleting and exporting them all.
 FIGURES: tuple[type[DayFigures], ...] = (
     TotalDay,
@@ -322,4 +350,5 @@ FIGURES: tuple[type[DayFigures], ...] = (
     LandingDeviceDay,
     PageViewDay,
     KeyEventDay,
+    NotFoundDay,
 )

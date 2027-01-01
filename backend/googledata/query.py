@@ -183,10 +183,11 @@ def ask(workspace, site_id, q: Question) -> dict:
 
 
 @contextmanager
-def answering(too_long: str = TOO_LONG) -> Iterator[None]:
-    """One moment's view for all an answer needs, and no more than `SECONDS` to give it in."""
+def answering(too_long: str = TOO_LONG, seconds: float | None = None) -> Iterator[None]:
+    """One moment's view for all an answer needs, and no more than so many seconds to give it in,
+    `SECONDS` unless told."""
     try:
-        with _limited(too_long):
+        with _limited(too_long, SECONDS if seconds is None else seconds):
             yield
     except OperationalError as e:
         if getattr(e.__cause__, "sqlstate", "") != "57014":
@@ -199,13 +200,13 @@ def answering(too_long: str = TOO_LONG) -> Iterator[None]:
 
 
 @contextmanager
-def _limited(too_long: str) -> Iterator[None]:
+def _limited(too_long: str, seconds: float) -> Iterator[None]:
     outer = connection.in_atomic_block
     with transaction.atomic():
         with connection.cursor() as cursor:
             if not outer:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        until = time.monotonic() + SECONDS
+        until = time.monotonic() + seconds
 
         def within(execute, sql, params, many, context):
             # After one fails, Postgres takes nothing but the way back out, and that must get through.

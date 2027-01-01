@@ -14,6 +14,20 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Read Google Analytics through the API and MCP server.** Visits by date, channel, source, AI tool, landing page, country, device or key event, and
+  missing pages people land on, with what the figures leave out (decision 0148).
+- **Alerts can look at Google Analytics.** Visits or key events that fell, tracking that stopped, and figures that stopped coming in (decision 0147).
+- **Find missing pages people land on.** **Analytics** has **Pages not found**: addresses your site has no page at, where people came from, which ones an
+  AI tool likely made up, and the closest page you do have. Export them to start a list of redirects. It goes by the page's title, and you can say what
+  yours says (decision 0146).
+- **See visits from AI tools.** **Analytics** has a list of the visits that came from links in ChatGPT, Perplexity, Gemini, Claude, Copilot and other AI
+  tools. Press one to see its landing pages and its days, or see them all together. Many such visits arrive with no source, and the screen says so
+  (decision 0145).
+- **See visits beside search.** With Google Analytics connected, **Pages** has columns for sessions, key events and revenue, and a page's panel shows its
+  visits under its searches. On **Search Console**, press **Google Analytics** to put a second chart under the first, on the same days (decision 0144).
+- **See Google Analytics for a site.** Its menu has **Analytics**: sessions, new people, engagement, key events and revenue over time, by channel, source,
+  landing page, country, device, key event or date. Press a row to see only that. A landing page shows where its visits came from, and leads to its brief
+  (decision 0143).
 - **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
   property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
   name in Settings → Sites (decision 0142).
