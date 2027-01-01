@@ -1,8 +1,8 @@
 """The searches Google counts and won't name, as a share of all of them. See docs/decisions/0163.
 
 It is what is left of a total once the named ones are taken away, so it can only be told on days when
-both are held in full. On any other day nobody knows how much was hidden and how much was never
-imported, and saying "hidden" for both would blame Google for a gap of ours."""
+both are held in full. On any other day nobody knows how much was anonymized and how much was never
+imported, and saying "anonymized" for both would blame Google for a gap of ours."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class Amount:
     named_clicks: int = 0
     named_impressions: int = 0
 
-    def hidden(self, of: str) -> int:
+    def anonymized(self, of: str) -> int:
         # Google rounds the two apart, so the named ones can come to a few more.
         return max(getattr(self, of) - getattr(self, f"named_{of}"), 0)
 
@@ -54,7 +54,9 @@ class Measured:
 
 def why_not(asked: performance.Asked) -> str:
     if "query" in asked.narrow.needs:
-        return "A filter on queries only finds the ones Google names. Clear it to see how many are hidden."
+        return (
+            "A filter on queries only finds the ones Google names. Clear it to see how many are anonymized."
+        )
     if asked.source in sitepages.UNNAMED:
         return "Google names no searches for this kind, so there is nothing to compare."
     return ""
@@ -64,12 +66,13 @@ def why_none(asked: performance.Asked, missing: int | None = None, cut: int = 0)
     """Why no day of these could be measured."""
     if missing is None and _split(asked):
         return (
-            "For pages, Google leaves hidden searches out when a country or a device is chosen. "
+            "For pages, Google leaves anonymized queries out when a country or a device is chosen. "
             "Clear those to see them."
         )
     if cut and not missing:
         return (
-            "Google gave only its top rows for these days. How many of the others are hidden can't be told."
+            "Google gave only its top rows for these days. "
+            "How many of the others are anonymized can't be told."
         )
     return "No day of these has both the total and the named searches yet."
 
@@ -91,7 +94,7 @@ def by_day(workspace, site_id: UUID, asked: performance.Asked) -> Measured | Non
 
 
 def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple[list[dict], int, int, str]:
-    """The pages with the most hidden, how many have any, the days measured, and why there are none."""
+    """The pages with the most anonymized, how many have any, the days measured, and why there are none."""
     narrow = replace(asked.narrow, needs=asked.narrow.needs | {"page"})
     pair = _pair(workspace, site_id, replace(asked, periods=asked.periods[:1], narrow=narrow))
     if pair is None:
@@ -107,8 +110,8 @@ def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple
 
     names = sums(named)
     found = [(address, _amount(row, names.get(address))) for address, row in sums(whole).items()]
-    found = [(address, amount) for address, amount in found if amount.hidden(of)]
-    found.sort(key=lambda pair: (-pair[1].hidden(of), pair[0]))
+    found = [(address, amount) for address, amount in found if amount.anonymized(of)]
+    found.sort(key=lambda pair: (-pair[1].anonymized(of), pair[0]))
     return [{"address": a, "amount": n} for a, n in found[:PAGES_SHOWN]], len(found), len(held), ""
 
 

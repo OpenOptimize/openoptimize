@@ -3,7 +3,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import type { BrandSplit, GroupFigures, HiddenSearches, OpenOptimizeApi, SearchAnswer, SearchFigures, SearchPeriod, SearchQuestion, SearchRow, SearchSources, SiteGroups, SiteSummary } from './api.ts'
+import type { BrandSplit, GroupFigures, AnonymizedQueries, OpenOptimizeApi, SearchAnswer, SearchFigures, SearchPeriod, SearchQuestion, SearchRow, SearchSources, SiteGroups, SiteSummary } from './api.ts'
 import { guarded, ok } from './results.ts'
 
 const SOURCES = ['web', 'web-ai', 'multimodal', 'multimodal-ai', 'image', 'video', 'news', 'discover', 'discover-ai', 'google-news'] as const
@@ -142,14 +142,14 @@ export function formatBrand(a: BrandSplit): string {
   return lines.join('\n')
 }
 
-export function formatHidden(a: HiddenSearches): string {
+export function formatAnonymized(a: AnonymizedQueries): string {
   const lines = dated(a)
   if (!a.total) return [...lines, `Can’t be measured: ${a.why}`].join('\n')
-  const said = (h: NonNullable<HiddenSearches['total']>) =>
-    `${count(h.hidden_clicks)} of ${count(h.clicks)} clicks hidden (${share(h.hidden_clicks, h.clicks)}), ${count(h.hidden_impressions)} of ${count(h.impressions)} impressions hidden (${share(h.hidden_impressions, h.impressions)})`
+  const said = (h: NonNullable<AnonymizedQueries['total']>) =>
+    `${count(h.anonymized_clicks)} of ${count(h.clicks)} clicks anonymized (${share(h.anonymized_clicks, h.clicks)}), ${count(h.anonymized_impressions)} of ${count(h.impressions)} impressions anonymized (${share(h.anonymized_impressions, h.impressions)})`
   lines.push(`In all, counted by ${a.counted}: ${said(a.total)}`)
   if (a.previous) lines.push(`Before: ${said(a.previous)}`)
-  if (a.pages.length > 0) lines.push('', `Pages with the most hidden, ${count(a.pages.length)} of ${count(a.pages_total)}:`, ...a.pages.map((p) => `- ${p.page}: ${said(p)}`))
+  if (a.pages.length > 0) lines.push('', `Pages with the most anonymized, ${count(a.pages.length)} of ${count(a.pages_total)}:`, ...a.pages.map((p) => `- ${p.page}: ${said(p)}`))
   return lines.join('\n')
 }
 
@@ -326,16 +326,16 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
   )
 
   server.registerTool(
-    'get_hidden_searches',
+    'get_anonymized_queries',
     {
-      title: 'See how much search Google hides',
+      title: 'See how much search Google anonymizes',
       description: 'How many clicks and impressions come from searches Google counts but does not name, in all and for the pages with the most. Use it to say how much a list of searches leaves out.',
-      inputSchema: z.strictObject({ ...period, of: z.enum(['clicks', 'impressions']).optional().describe('What pages are listed by the most hidden of (default clicks)') }),
+      inputSchema: z.strictObject({ ...period, of: z.enum(['clicks', 'impressions']).optional().describe('What pages are listed by the most anonymized of (default clicks)') }),
       annotations: READS,
     },
     guarded(async ({ site_id, ...asked }: { site_id: string; of?: string } & SearchPeriod) => {
-      const found = await api.hiddenSearches(site_id, asked)
-      return ok(formatHidden(found), { ...found })
+      const found = await api.anonymizedQueries(site_id, asked)
+      return ok(formatAnonymized(found), { ...found })
     }),
   )
 }

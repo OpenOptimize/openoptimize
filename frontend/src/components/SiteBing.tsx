@@ -1,7 +1,7 @@
 // Which Bing site a site takes its figures from, and importing them (decision 0180). For owners
 // and admins, from the site's row in Settings → Sites.
 import { useEffect, useState } from 'react'
-import { ChartColumn, Download, ListChecks, Square, Trash2 } from 'lucide-react'
+import { Download, ListChecks, ScanSearch, Square, Trash2 } from 'lucide-react'
 import { day, days, failed, number, on, PROBLEMS, span } from '@/components/bing'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -210,7 +210,7 @@ export function SiteBing({ site, onChanged }: { site: { id: string; name: string
   return (
     <>
       <button type="button" className="btn flex items-center gap-1.5" onClick={() => setOpen(true)} aria-label={`Bing for ${site.name}`}>
-        <ChartColumn className="size-3.5" /> Bing
+        <ScanSearch className="size-3.5" /> Bing
       </button>
       {open && <BingDialog site={site} onClose={() => { setOpen(false); onChanged() }} />}
     </>

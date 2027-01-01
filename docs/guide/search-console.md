@@ -218,7 +218,7 @@ The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or *
 - **Optimize** and **Continue** work as they do on Pages. Beside a query, they're for the page that got the most from it.
 - **Export** gives you the whole table as you've filtered it.
 
-Some lists add up to less than the total, because Google hides rare queries. The screen says how many clicks
+Some lists add up to less than the total, because Google anonymizes rare queries. The screen says how many clicks
 are behind them. Google gives no queries for generative AI or multimodal search, and no position for generative AI.
 
 ### Filter the figures
@@ -236,7 +236,7 @@ or **Position 4 to 20**. Questions, buying words, comparisons and "near me" are 
 
 Two things to know when you read the figures:
 
-- **A filter on queries leaves out the searches Google hides**, so its totals are lower than the real ones. A filter on pages alone doesn't.
+- **A filter on queries leaves out the searches Google anonymizes**, so its totals are lower than the real ones. A filter on pages alone doesn't.
 - **A filter on clicks, impressions, CTR or position picks rows of the list.** The chart stays as it was.
 
 Filters are in the page's address, so you can bookmark a view or send it to someone.
@@ -263,27 +263,27 @@ be right. Shorter words must be exact, and so must names of more than three word
 
 You then see two answers side by side:
 
-- **By your brand words** covers every day you have. Google hides some searches, and nobody can say whether those are branded, so they have
+- **By your brand words** covers every day you have. Google anonymizes some searches, and nobody can say whether those are branded, so they have
   a row of their own.
-- **By Google** starts on 21 February 2026, and only for a whole property with enough searches. It counts hidden searches too. Google doesn't
+- **By Google** starts on 21 February 2026, and only for a whole property with enough searches. It counts anonymized queries too. Google doesn't
   say how it decides, and you can't change it.
 
 The two differ because they count different things. Use yours to filter and to look back, and Google's to check it.
 
 Select **Branded** or **Not branded** to see those queries. **Filters** has the same two buttons on every screen of the site that uses queries.
 
-### See how much Google hides
+### See how much Google anonymizes
 
-Google counts rare searches in your totals but doesn't name them. To see how many, open **Search Console** and select **Hidden**.
+Google counts rare searches in your totals but doesn't name them. To see how many, open **Search Console** and select **Anonymized**.
 
 - **The share** is the part of your clicks or impressions with no search named. At 40%, lists of queries and filters on queries
   cover the other 60%. The higher it is, the less those lists say about the site as a whole. Totals and page figures aren't affected.
 - **The chart** shows the share over time. It breaks on days with no clicks to share, and on days that can't be measured because a part isn't imported or Google
-  gave only the top rows. Those last are counted under the chart and never as hidden.
-- **Pages with the most hidden** are the ones whose lists of queries leave out the most. Select one to find it in the list of pages.
+  gave only the top rows. Those last are counted under the chart and never as anonymized.
+- **Pages with the most anonymized** are the ones whose lists of queries leave out the most. Select one to find it in the list of pages.
 
 Clear any filter on queries first, because it only finds searches Google names. With a country or a device chosen, there is no answer for single
-pages: Google leaves hidden searches out of those figures.
+pages: Google leaves anonymized queries out of those figures.
 
 ## Stop importing, or delete the history
 

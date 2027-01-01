@@ -38,7 +38,7 @@ in it is rising and falling. Select any of those to open it in Search Console.
 
 - A page or a search can be in more than one group and counts in each. Don't add groups up.
 - A keyword group has only searches Google names. Google leaves rare ones out, so the real figures are higher. See
-  [how much Google hides](search-console.md#see-how-much-google-hides).
+  [how much Google anonymizes](search-console.md#see-how-much-google-anonymizes).
 - If any day is missing, in these dates or those before, the group isn't compared.
 - A page group shows how many of the pages under **Pages** it has. Its figures also count addresses Google has that aren't listed there, such as
   pages you left out, so they can be higher than the list adds up to.

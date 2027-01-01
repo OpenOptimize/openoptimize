@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { Bell, BookOpen, ChartColumn, ChartLine, Check, ChevronsUpDown, CircleHelp, FileSearch, FileText, Folders, Gauge, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, ChartLine, Check, ChevronsUpDown, CircleHelp, ClipboardList, FileSearch, FileText, Folders, Gauge, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, ScanSearch, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { SiteIcons, SiteMark } from './SiteIcon'
@@ -66,6 +66,7 @@ function BriefSearch() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  const phone = useNarrow(640)
   useEffect(() => {
     if (!onList) setText('')
   }, [onList])
@@ -85,7 +86,7 @@ function BriefSearch() {
           else next.delete('q')
           navigate(next.toString() ? `/briefs?${next}` : '/briefs', { replace: onList })
         }}
-        placeholder="Search briefs and keywords"
+        placeholder={phone ? 'Search briefs' : 'Search briefs and keywords'}
         aria-label="Search briefs and keywords"
         className="min-w-0 flex-1 text-ellipsis bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
       />
@@ -130,11 +131,11 @@ const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Acti
   { path: 'opportunities', label: 'Opportunities', icon: Lightbulb, needs: 'manage' },
   { path: 'pages', label: 'Pages', icon: Globe },
   { path: 'groups', label: 'Groups', icon: Folders },
-  { path: 'reports', label: 'Reports', icon: ChartColumn, needs: 'manage' },
+  { path: 'reports', label: 'Reports', icon: ClipboardList, needs: 'manage' },
   { path: 'changes', label: 'Changes', icon: History },
   { path: 'alerts', label: 'Alerts', icon: Bell, needs: 'manage' },
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
-  { path: 'bing', label: 'Bing', icon: ChartColumn, needs: 'manage' },
+  { path: 'bing', label: 'Bing', icon: ScanSearch, needs: 'manage' },
   { path: 'indexing', label: 'Indexing', icon: FileSearch, needs: 'manage' },
   { path: 'web-vitals', label: 'Core Web Vitals', icon: Gauge, needs: 'manage' },
 ]

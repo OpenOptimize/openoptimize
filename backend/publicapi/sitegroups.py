@@ -1,4 +1,4 @@
-"""The public API's groups, branded searches and hidden searches of a site (docs/decisions/0166).
+"""The public API's groups, branded searches and anonymized queries of a site (docs/decisions/0166).
 Read only, from the same answers the app shows."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
-from filters import brands_api, groups_api, hidden, hidden_api, tree
+from filters import anonymized, anonymized_api, brands_api, groups_api, tree
 from filters.models import SiteGroup
 from googledata import kinds, performance, query, sitepages
 from googledata.models import Source
@@ -67,8 +67,10 @@ class BrandIn(PeriodIn):
     )
 
 
-class HiddenIn(PeriodIn):
-    of: hidden.Of = Field(default="clicks", description="What the pages are listed by the most hidden of.")
+class AnonymizedIn(PeriodIn):
+    of: anonymized.Of = Field(
+        default="clicks", description="What the pages are ordered by: the most anonymized."
+    )
 
 
 class DatedOut(Schema):
@@ -110,24 +112,24 @@ class BrandOut(DatedOut):
     why: str = Field(description="Why there is no split, or empty.")
 
 
-class HiddenSum(Schema):
+class AnonymizedSum(Schema):
     clicks: int
     impressions: int
-    hidden_clicks: int = Field(description="Of those, from searches Google counts but doesn't name.")
-    hidden_impressions: int
+    anonymized_clicks: int = Field(description="Of those, from searches Google counts but doesn't name.")
+    anonymized_impressions: int
 
 
-class HiddenPage(HiddenSum):
+class AnonymizedPage(AnonymizedSum):
     page: str
 
 
-class HiddenOut(DatedOut):
+class AnonymizedOut(DatedOut):
     counted: Literal["property", "page"] = Field(description="How the totals are counted.")
-    total: HiddenSum | None = Field(description="Null when it can't be measured. `why` says why.")
-    previous: HiddenSum | None
+    total: AnonymizedSum | None = Field(description="Null when it can't be measured. `why` says why.")
+    previous: AnonymizedSum | None
     days_measured: int = Field(description="How many of the days asked for the totals are from.")
-    pages: list[HiddenPage] = Field(description="The 200 with the most hidden.")
-    pages_total: int = Field(description="How many pages have any hidden.")
+    pages: list[AnonymizedPage] = Field(description="The 200 with the most anonymized.")
+    pages_total: int = Field(description="How many pages have any anonymized.")
     why: str
 
 
@@ -303,15 +305,17 @@ def branded(request: HttpRequest, site_id: UUID, given: Query[BrandIn]):
 
 
 @router.get(
-    "/sites/{site_id}/hidden-searches", response=HiddenOut, summary="How much of the search Google hides"
+    "/sites/{site_id}/anonymized-queries",
+    response=AnonymizedOut,
+    summary="How much search Google anonymizes",
 )
-def hidden_searches(request: HttpRequest, site_id: UUID, given: Query[HiddenIn]):
+def anonymized_queries(request: HttpRequest, site_id: UUID, given: Query[AnonymizedIn]):
     """The clicks and impressions of searches Google counts but doesn't name, in all and by page."""
-    _known(request, HiddenIn)
+    _known(request, AnonymizedIn)
     workspace, site = _site(request, site_id)
     with _answering():
         asked, notes = _asked(workspace, site, given)
-        said = hidden_api.answer(workspace, site_id, asked, given.of)
+        said = anonymized_api.answer(workspace, site_id, asked, given.of)
     now = said.get("now")
     days, of = said.get("days", 0), len(sitepages.days_in(asked.periods[:1]))
     if now:

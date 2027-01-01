@@ -5,7 +5,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Branded } from '@/components/site/Branded'
-import { Hidden } from '@/components/site/Hidden'
+import { Anonymized } from '@/components/site/Anonymized'
 import { Dates } from '@/components/site/Dates'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
@@ -77,7 +77,7 @@ function Console({ site }: { site: Site }) {
   const measures: Measure[] = data?.position === false ? ['clicks', 'impressions', 'ctr'] : ['clicks', 'impressions', 'ctr', 'position']
   const named = lists.includes('queries')
   const branded = named && get('by') === 'branded'
-  const hiding = named && get('by') === 'hidden'
+  const hiding = named && get('by') === 'anonymized'
   // These two are not lists of rows.
   const apart = branded || hiding
   const words = !apart && (by === 'queries' || by === 'pages')
@@ -120,7 +120,7 @@ function Console({ site }: { site: Site }) {
     setText('')
     filters.reset()
   }
-  const split = (next: PerformanceList | 'branded' | 'hidden', more: Record<string, string> = {}) => {
+  const split = (next: PerformanceList | 'branded' | 'anonymized', more: Record<string, string> = {}) => {
     setText('')
     change({ ...own, by: next, sort: '', direction: '', open: '', ...more })
   }
@@ -181,7 +181,7 @@ function Console({ site }: { site: Site }) {
   // Whether the list is of all the chart counts, so that what it comes to less by is what Google leaves out.
   const whole = !q && !get('band') && !(even && get('show')) && !ofQueries && !byFigures({ join: 'all', items: filtered })
   const hidden = chart && found && fresh && rows.fresh && whole && (by === 'queries' || filtered.length > 0) && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
-  const note = apart || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'hides the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
+  const note = apart || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'anonymizes the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
   const about = !chart || chart.absent ? [] : [
     chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google hides. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google hides when it splits figures this way.'),
@@ -228,7 +228,7 @@ function Console({ site }: { site: Site }) {
                     : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh || filters.waiting }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
-                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('hidden')}>Hidden</button>}</span>
+                  <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('anonymized')}>Anonymized</button>}</span>
                 </div>
                 {!apart && <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {words && (
@@ -247,7 +247,7 @@ function Console({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>
-              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} fed={data?.search.days_done ?? 0} /> : hiding ? <Hidden site={site} asked={shared} show={filters.waiting ? undefined : openPage} fed={data?.search.days_done ?? 0} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
+              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} fed={data?.search.days_done ?? 0} /> : hiding ? <Anonymized site={site} asked={shared} show={filters.waiting ? undefined : openPage} fed={data?.search.days_done ?? 0} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>

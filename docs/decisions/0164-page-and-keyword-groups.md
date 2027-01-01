@@ -26,7 +26,7 @@ can't be named, compared with the others or followed as pages come and go.
   at once, including those marked later.
 - **Figures follow the rules every list has.** Pages are counted by page and once each. Clicks, impressions and positions are added up first and shares worked
   out after, so a page in two groups counts in each. Groups overlap, so there is no total of them. A keyword group has only searches Google names
-  ([0163](0163-hidden-searches.md)), and the screen says so. Nothing is compared when a day of either period is missing.
+  ([0163](0163-anonymized-queries.md)), and the screen says so. Nothing is compared when a day of either period is missing.
 - **A page group's count is of pages in the site's list, and its figures are of every address Google has.** So the figures are the same as Search Console's
   with that filter, and can be more than Pages adds up to. A keyword group counts only searches that led to or showed an address of the site, as a property
   can hold other sites too.

@@ -609,7 +609,7 @@ def test_a_used_up_allowance_waits(owner, fake, site):
 # --- accounts ----------------------------------------------------------------------------
 
 
-def test_hidden_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(owner, fake, site):
+def test_anonymized_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(owner, fake, site):
     [token] = fake.live
     fake.blind = {token}
     sold = {ago(1): [visit(totalRevenue=5, keyEvents=1)], ago(30): [visit(totalRevenue=7)]}

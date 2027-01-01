@@ -87,9 +87,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the pages by theirs | `GET /api/v1/sites/{id}/web-vitals/pages?device=phone&state=fails` |
 | Read one page's | `GET /api/v1/sites/{id}/web-vitals/page?address=https://example.com/page` |
 | List its page groups and keyword groups | `GET /api/v1/sites/{id}/groups` |
-| See how each group did | `GET /api/v1/sites/{id}/groups/figures`, as [below](#groups-branded-and-hidden-searches) |
+| See how each group did | `GET /api/v1/sites/{id}/groups/figures`, as [below](#groups-branded-and-anonymized-queries) |
 | Compare branded searches with the rest | `GET /api/v1/sites/{id}/branded` |
-| See how much search Google hides | `GET /api/v1/sites/{id}/hidden-searches` |
+| See how much search Google anonymizes | `GET /api/v1/sites/{id}/anonymized-queries` |
 | Read its [Bing](bing.md) figures | `GET /api/v1/sites/{id}/bing` with `what` as `totals`, `queries`, `pages`, `crawl`, `issues` or `links`, and `limit` and `offset`. `start` and `end` apply to totals, queries, pages and crawl |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
@@ -594,9 +594,9 @@ that names it.
 Use `values` in place of `value` for several. For conditions on clicks and other figures, use
 `limits`. `where` is about the site, so it can't go with `property_id`.
 
-## Groups, branded and hidden searches
+## Groups, branded and anonymized queries
 
-The figures of a site's [groups](groups.md), its branded searches and the searches Google hides are
+The figures of a site's [groups](groups.md), its branded searches and the searches Google anonymizes are
 the same ones the app shows. The token has to be made by an owner or admin. Anyone's token can list page
 groups, and keyword groups are left out for the rest.
 
@@ -608,7 +608,7 @@ isn't one of them gets a 422 that names it.
 | --- | --- | --- |
 | `groups/figures` | `kind`: `page` (the default) or `query` for keyword groups | Each group's figures, and `count`, how many pages or searches are in it on any date |
 | `branded` | `by`: `words` (the default) for the site's own brand words, or `google` | `branded`, `other`, and `neither` for what is on neither side |
-| `hidden-searches` | `of`: `clicks` (the default) or `impressions`, to order the pages by | `total`, `previous` and the 200 `pages` with the most hidden |
+| `anonymized-queries` | `of`: `clicks` (the default) or `impressions`, to order the pages by | `total`, `previous` and the 200 `pages` with the most anonymized |
 
 **Read `notes` before using them.** They say which days are missing, what can't be compared and what
 Google leaves out. What isn't known is null, with why in `why` or `problem`, and is never 0. When there

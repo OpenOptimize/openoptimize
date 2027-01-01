@@ -6,7 +6,7 @@ import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { AlertDetail, AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { AlertDetail, AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, BingBeside, BingCrawl, BingDetail, BingFound, BingIssues, BingLinks, BingOnPage, BingSources, BingPerformance, BingTable, BingKept, BingKey, BingSite, BingWarning, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, AnonymizedQueries, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
@@ -450,7 +450,7 @@ export class MockApi {
   groupSuggestions: GroupSuggestion[] = []
   groupsAsked: Record<string, string>[] = []
   brandWords: BrandWords = { words: [], never: [], suggested: ['Example'] }
-  hiddenSearches: HiddenSearches | null = null
+  anonymizedQueries: AnonymizedQueries | null = null
   brandSplits: Partial<Record<'words' | 'google', BrandSplit>> = {}
   brandPreview: BrandPreview = { first: null, last: null, total: 0, clicks: 0, rows: [] }
   /** Long filters by id, as an address names them. */
@@ -1018,7 +1018,7 @@ export class MockApi {
       return json(this.brandWords)
     }
     if (path.endsWith('/brand-words/preview')) return json(this.brandPreview)
-    if (path.endsWith('/performance/hidden') && this.hiddenSearches) return json(this.hiddenSearches)
+    if (path.endsWith('/performance/anonymized') && this.anonymizedQueries) return json(this.anonymizedQueries)
     const way = /\/performance\/brand\/(words|google)$/.exec(path)?.[1] as 'words' | 'google' | undefined
     if (way) return json(way === 'words' && !this.brandWords.words.length ? { by: way, branded: null, other: null, neither: null, since: null, missing: 0, why: 'Add what people call this site to tell its branded searches apart.' } satisfies BrandSplit : this.brandSplits[way])
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {

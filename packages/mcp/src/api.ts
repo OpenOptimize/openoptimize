@@ -481,15 +481,15 @@ export type BrandSplit = SearchDated & {
   why: string
 }
 
-type HiddenSum = { clicks: number; impressions: number; hidden_clicks: number; hidden_impressions: number }
+type AnonymizedSum = { clicks: number; impressions: number; anonymized_clicks: number; anonymized_impressions: number }
 
 /** Without `total`, `why` says why it can't be measured. */
-export type HiddenSearches = SearchDated & {
+export type AnonymizedQueries = SearchDated & {
   counted: 'property' | 'page'
-  total: HiddenSum | null
-  previous: HiddenSum | null
+  total: AnonymizedSum | null
+  previous: AnonymizedSum | null
   days_measured: number
-  pages: (HiddenSum & { page: string })[]
+  pages: (AnonymizedSum & { page: string })[]
   pages_total: number
   why: string
 }
@@ -712,8 +712,8 @@ export class OpenOptimizeApi {
     return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/branded${asQuery(asked)}`)
   }
 
-  hiddenSearches(siteId: string, asked: SearchPeriod & { of?: string }): Promise<HiddenSearches> {
-    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/hidden-searches${asQuery(asked)}`)
+  anonymizedQueries(siteId: string, asked: SearchPeriod & { of?: string }): Promise<AnonymizedQueries> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/anonymized-queries${asQuery(asked)}`)
   }
 
   bingData(siteId: string, question: BingQuestion): Promise<BingAnswer> {

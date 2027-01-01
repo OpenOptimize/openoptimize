@@ -461,7 +461,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
     ("GET", "/api/sites/{site_id}/reports/{key}/card"): 400,
     ("GET", "/api/sites/{site_id}/performance/brand/{by}"): 400,
-    ("GET", "/api/sites/{site_id}/performance/hidden"): 400,
+    ("GET", "/api/sites/{site_id}/performance/anonymized"): 400,
     ("POST", "/api/sites/{site_id}/alerts/own/try"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection

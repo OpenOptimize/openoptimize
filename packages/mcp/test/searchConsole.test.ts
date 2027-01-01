@@ -167,7 +167,7 @@ describe('Search Console tools', () => {
     ['find_declining_pages', { site_id: 's1', min_clicks: 5 }, 'min_clicks'],
     ['find_search_opportunities', { site_id: 's1', dimensions: ['page'] }, 'dimensions'],
     ['get_group_figures', { site_id: 's1', group: 'g1' }, 'group'],
-    ['get_hidden_searches', { site_id: 's1', by: 'page' }, 'by'],
+    ['get_anonymized_queries', { site_id: 's1', by: 'page' }, 'by'],
   ])('%s refuses a field it does not know, by name (%j)', async (name, args, field) => {
     const { calls, call } = await connect([{ body: [] }])
     const r = await call(name, args)
@@ -231,14 +231,14 @@ describe('Search Console tools', () => {
     expect(text(await call('get_branded_searches', { site_id: 's1', by: 'google' }))).toContain('No split: Add brand words.')
   })
 
-  it('get_hidden_searches gives the share hidden, or says it can’t be measured', async () => {
-    const total = { clicks: 200, impressions: 1000, hidden_clicks: 50, hidden_impressions: 700 }
+  it('get_anonymized_queries gives the share anonymized, or says it can’t be measured', async () => {
+    const total = { clicks: 200, impressions: 1000, anonymized_clicks: 50, anonymized_impressions: 700 }
     const body = { ...dated, counted: 'property', total, previous: null, days_measured: 28, pages: [{ page: 'https://example.com/a', ...total }], pages_total: 9, why: '' }
     const { calls, call } = await connect([{ body }, { body: { ...body, total: null, pages: [], why: 'Not in yet.' } }])
-    const said = text(await call('get_hidden_searches', { site_id: 's1', of: 'impressions' }))
-    expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/hidden-searches?of=impressions`)
-    expect(said).toContain('50 of 200 clicks hidden (25.0%)')
-    expect(said).toContain('Pages with the most hidden, 1 of 9')
-    expect(text(await call('get_hidden_searches', { site_id: 's1' }))).toContain('Can’t be measured: Not in yet.')
+    const said = text(await call('get_anonymized_queries', { site_id: 's1', of: 'impressions' }))
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/anonymized-queries?of=impressions`)
+    expect(said).toContain('50 of 200 clicks anonymized (25.0%)')
+    expect(said).toContain('Pages with the most anonymized, 1 of 9')
+    expect(text(await call('get_anonymized_queries', { site_id: 's1' }))).toContain('Can’t be measured: Not in yet.')
   })
 })

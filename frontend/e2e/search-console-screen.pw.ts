@@ -14,7 +14,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await expect(chart.getByRole('button', { name: 'Total clicks' })).toHaveAttribute('aria-pressed', 'true')
     await expect(chart.getByRole('img')).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'gutter cleaning', exact: true })).toBeVisible()
-    await expect(page.getByText('Google hides the queries behind 40 of 100 clicks.')).toBeVisible()
+    await expect(page.getByText('Google anonymizes the queries behind 40 of 100 clicks.')).toBeVisible()
     await expectNoPageOverflow(page)
   })
 }

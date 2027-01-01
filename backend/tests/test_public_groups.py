@@ -1,4 +1,4 @@
-"""A site's groups, branded and hidden searches through the public API: docs/decisions/0166. Every
+"""A site's groups, branded and anonymized queries through the public API: docs/decisions/0166. Every
 address, search and number here is made up."""
 
 import json
@@ -12,8 +12,8 @@ from publicapi.models import ApiToken
 from sites.models import Site
 
 from .helpers import send
+from .test_anonymized import D1, D3, SHOP, site  # noqa: F401 - a fixture
 from .test_groups import filled, make, rule  # noqa: F401 - a fixture
-from .test_hidden import D1, D3, SHOP, site  # noqa: F401 - a fixture
 from .test_search_console import fake  # noqa: F401 - a fixture
 from .test_search_console_pages import FLIGHTS
 from .test_site_index import fixture_site  # noqa: F401 - a fixture
@@ -123,7 +123,7 @@ def test_dates_it_has_not_are_refused_or_said(filled, read):  # noqa: F811
     assert any(note.startswith("Not compared") for note in said["notes"])
     # A field that was only misspelled is not passed over.
     assert "begin" in read(id_, "groups/figures", 422, begin="2026-12-01")["detail"]
-    assert "There are no figures for" in read(id_, "hidden-searches", 400, source="image")["detail"]
+    assert "There are no figures for" in read(id_, "anonymized-queries", 400, source="image")["detail"]
 
 
 def test_a_query_can_ask_for_a_group_and_for_brand_words(filled, query):  # noqa: F811
@@ -187,11 +187,11 @@ def test_only_owners_and_admins_see_searches(filled, read):  # noqa: F811
     said = read(id_, "groups", headers=member)
     assert [g["name"] for g in said["groups"]] == ["Hotels"]
     assert said["notes"]
-    for tail in ("groups/figures", "branded", "hidden-searches"):
+    for tail in ("groups/figures", "branded", "anonymized-queries"):
         read(id_, tail, 403, headers=member)
 
 
-def test_branded_and_hidden_as_the_app_says(owner, site, read):  # noqa: F811
+def test_branded_and_anonymized_as_the_app_says(owner, site, read):  # noqa: F811
     span = {"start": str(D1), "end": str(D3)}
     said = read(site, "branded", **span)
     assert (said["branded"], said["other"], said["neither"]) == (None, None, None)
@@ -204,13 +204,18 @@ def test_branded_and_hidden_as_the_app_says(owner, site, read):  # noqa: F811
     # Google puts those on a side too.
     assert not any("rare searches" in note for note in read(site, "branded", by="google", **span)["notes"])
 
-    said = read(site, "hidden-searches", **span)
-    assert said["total"] == {"clicks": 36, "impressions": 600, "hidden_clicks": 12, "hidden_impressions": 300}
-    assert [(p["page"], p["hidden_clicks"]) for p in said["pages"]] == [(SHOP, 12)]
+    said = read(site, "anonymized-queries", **span)
+    assert said["total"] == {
+        "clicks": 36,
+        "impressions": 600,
+        "anonymized_clicks": 12,
+        "anonymized_impressions": 300,
+    }
+    assert [(p["page"], p["anonymized_clicks"]) for p in said["pages"]] == [(SHOP, 12)]
     assert (said["days_measured"], said["pages_total"], said["why"]) == (3, 1, "")
 
 
 def test_another_workspaces_site_is_not_found(filled, read):  # noqa: F811
     mine = head(filled[1]["id"])
-    for tail in ("groups", "groups/figures", "branded", "hidden-searches"):
+    for tail in ("groups", "groups/figures", "branded", "anonymized-queries"):
         read("0" * 32, tail, 404, headers=mine)

@@ -876,6 +876,271 @@
         "title": "AllIn",
         "type": "object"
       },
+      "AnonymizedIn": {
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "country": {
+            "default": "",
+            "description": "Three letters, such as `aus`.",
+            "pattern": "^([A-Za-z]{3})?$",
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "default": "",
+            "enum": [
+              "",
+              "desktop",
+              "mobile",
+              "tablet"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest final day when left out.",
+            "title": "End"
+          },
+          "of": {
+            "default": "clicks",
+            "description": "What the pages are ordered by: the most anonymized.",
+            "enum": [
+              "clicks",
+              "impressions"
+            ],
+            "title": "Of",
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                "enum": [
+                  "web",
+                  "web-ai",
+                  "multimodal",
+                  "multimodal-ai",
+                  "image",
+                  "video",
+                  "news",
+                  "discover",
+                  "discover-ai",
+                  "google-news"
+                ],
+                "title": "Source",
+                "type": "string"
+              }
+            ],
+            "default": "web",
+            "description": "Which kind of search."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "AnonymizedIn",
+        "type": "object"
+      },
+      "AnonymizedOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted": {
+            "description": "How the totals are counted.",
+            "enum": [
+              "property",
+              "page"
+            ],
+            "title": "Counted",
+            "type": "string"
+          },
+          "days_measured": {
+            "description": "How many of the days asked for the totals are from.",
+            "title": "Days Measured",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pages": {
+            "description": "The 200 with the most anonymized.",
+            "items": {
+              "$ref": "#/components/schemas/AnonymizedPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "pages_total": {
+            "description": "How many pages have any anonymized.",
+            "title": "Pages Total",
+            "type": "integer"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnonymizedSum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnonymizedSum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it can't be measured. `why` says why."
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "start",
+          "end",
+          "compared_with",
+          "notes",
+          "counted",
+          "total",
+          "previous",
+          "days_measured",
+          "pages",
+          "pages_total",
+          "why"
+        ],
+        "title": "AnonymizedOut",
+        "type": "object"
+      },
+      "AnonymizedPage": {
+        "properties": {
+          "anonymized_clicks": {
+            "description": "Of those, from searches Google counts but doesn't name.",
+            "title": "Anonymized Clicks",
+            "type": "integer"
+          },
+          "anonymized_impressions": {
+            "title": "Anonymized Impressions",
+            "type": "integer"
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "anonymized_clicks",
+          "anonymized_impressions",
+          "page"
+        ],
+        "title": "AnonymizedPage",
+        "type": "object"
+      },
+      "AnonymizedSum": {
+        "properties": {
+          "anonymized_clicks": {
+            "description": "Of those, from searches Google counts but doesn't name.",
+            "title": "Anonymized Clicks",
+            "type": "integer"
+          },
+          "anonymized_impressions": {
+            "title": "Anonymized Impressions",
+            "type": "integer"
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "anonymized_clicks",
+          "anonymized_impressions"
+        ],
+        "title": "AnonymizedSum",
+        "type": "object"
+      },
       "AnyIn": {
         "additionalProperties": false,
         "properties": {
@@ -3744,271 +4009,6 @@
           "notes"
         ],
         "title": "GroupsOut",
-        "type": "object"
-      },
-      "HiddenIn": {
-        "properties": {
-          "compare": {
-            "anyOf": [
-              {
-                "enum": [
-                  "previous",
-                  "last_year"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
-            "title": "Compare"
-          },
-          "country": {
-            "default": "",
-            "description": "Three letters, such as `aus`.",
-            "pattern": "^([A-Za-z]{3})?$",
-            "title": "Country",
-            "type": "string"
-          },
-          "device": {
-            "default": "",
-            "enum": [
-              "",
-              "desktop",
-              "mobile",
-              "tablet"
-            ],
-            "title": "Device",
-            "type": "string"
-          },
-          "end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The newest final day when left out.",
-            "title": "End"
-          },
-          "of": {
-            "default": "clicks",
-            "description": "What the pages are listed by the most hidden of.",
-            "enum": [
-              "clicks",
-              "impressions"
-            ],
-            "title": "Of",
-            "type": "string"
-          },
-          "source": {
-            "allOf": [
-              {
-                "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
-                "enum": [
-                  "web",
-                  "web-ai",
-                  "multimodal",
-                  "multimodal-ai",
-                  "image",
-                  "video",
-                  "news",
-                  "discover",
-                  "discover-ai",
-                  "google-news"
-                ],
-                "title": "Source",
-                "type": "string"
-              }
-            ],
-            "default": "web",
-            "description": "Which kind of search."
-          },
-          "start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "28 days up to `end` when left out.",
-            "title": "Start"
-          }
-        },
-        "title": "HiddenIn",
-        "type": "object"
-      },
-      "HiddenOut": {
-        "properties": {
-          "compared_with": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PeriodOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "counted": {
-            "description": "How the totals are counted.",
-            "enum": [
-              "property",
-              "page"
-            ],
-            "title": "Counted",
-            "type": "string"
-          },
-          "days_measured": {
-            "description": "How many of the days asked for the totals are from.",
-            "title": "Days Measured",
-            "type": "integer"
-          },
-          "end": {
-            "format": "date",
-            "title": "End",
-            "type": "string"
-          },
-          "notes": {
-            "description": "What to know before using these figures, in words.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Notes",
-            "type": "array"
-          },
-          "pages": {
-            "description": "The 200 with the most hidden.",
-            "items": {
-              "$ref": "#/components/schemas/HiddenPage"
-            },
-            "title": "Pages",
-            "type": "array"
-          },
-          "pages_total": {
-            "description": "How many pages have any hidden.",
-            "title": "Pages Total",
-            "type": "integer"
-          },
-          "previous": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HiddenSum"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "source": {
-            "$ref": "#/components/schemas/Source"
-          },
-          "start": {
-            "format": "date",
-            "title": "Start",
-            "type": "string"
-          },
-          "total": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HiddenSum"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null when it can't be measured. `why` says why."
-          },
-          "why": {
-            "title": "Why",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "start",
-          "end",
-          "compared_with",
-          "notes",
-          "counted",
-          "total",
-          "previous",
-          "days_measured",
-          "pages",
-          "pages_total",
-          "why"
-        ],
-        "title": "HiddenOut",
-        "type": "object"
-      },
-      "HiddenPage": {
-        "properties": {
-          "clicks": {
-            "title": "Clicks",
-            "type": "integer"
-          },
-          "hidden_clicks": {
-            "description": "Of those, from searches Google counts but doesn't name.",
-            "title": "Hidden Clicks",
-            "type": "integer"
-          },
-          "hidden_impressions": {
-            "title": "Hidden Impressions",
-            "type": "integer"
-          },
-          "impressions": {
-            "title": "Impressions",
-            "type": "integer"
-          },
-          "page": {
-            "title": "Page",
-            "type": "string"
-          }
-        },
-        "required": [
-          "clicks",
-          "impressions",
-          "hidden_clicks",
-          "hidden_impressions",
-          "page"
-        ],
-        "title": "HiddenPage",
-        "type": "object"
-      },
-      "HiddenSum": {
-        "properties": {
-          "clicks": {
-            "title": "Clicks",
-            "type": "integer"
-          },
-          "hidden_clicks": {
-            "description": "Of those, from searches Google counts but doesn't name.",
-            "title": "Hidden Clicks",
-            "type": "integer"
-          },
-          "hidden_impressions": {
-            "title": "Hidden Impressions",
-            "type": "integer"
-          },
-          "impressions": {
-            "title": "Impressions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "clicks",
-          "impressions",
-          "hidden_clicks",
-          "hidden_impressions"
-        ],
-        "title": "HiddenSum",
         "type": "object"
       },
       "IndexOut": {
@@ -9397,6 +9397,176 @@
         "summary": "List the workspace's sites"
       }
     },
+    "/api/v1/sites/{site_id}/anonymized-queries": {
+      "get": {
+        "description": "The clicks and impressions of searches Google counts but doesn't name, in all and by page.",
+        "operationId": "publicapi_sitegroups_anonymized_queries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which kind of search.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+                  "enum": [
+                    "web",
+                    "web-ai",
+                    "multimodal",
+                    "multimodal-ai",
+                    "image",
+                    "video",
+                    "news",
+                    "discover",
+                    "discover-ai",
+                    "google-news"
+                  ],
+                  "title": "Source",
+                  "type": "string"
+                }
+              ],
+              "default": "web",
+              "description": "Which kind of search."
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The newest final day when left out.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest final day when left out.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "previous",
+                    "last_year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Three letters, such as `aus`.",
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Three letters, such as `aus`.",
+              "pattern": "^([A-Za-z]{3})?$",
+              "title": "Country",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "desktop",
+                "mobile",
+                "tablet"
+              ],
+              "title": "Device",
+              "type": "string"
+            }
+          },
+          {
+            "description": "What the pages are ordered by: the most anonymized.",
+            "in": "query",
+            "name": "of",
+            "required": false,
+            "schema": {
+              "default": "clicks",
+              "description": "What the pages are ordered by: the most anonymized.",
+              "enum": [
+                "clicks",
+                "impressions"
+              ],
+              "title": "Of",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymizedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "How much search Google anonymizes"
+      }
+    },
     "/api/v1/sites/{site_id}/bing": {
       "get": {
         "description": "What was imported from Bing Webmaster Tools. It only reads what is stored, so it never\ncalls Bing. With no dates, the last 28 days Bing gave figures for.",
@@ -9879,176 +10049,6 @@
           }
         ],
         "summary": "How each group did"
-      }
-    },
-    "/api/v1/sites/{site_id}/hidden-searches": {
-      "get": {
-        "description": "The clicks and impressions of searches Google counts but doesn't name, in all and by page.",
-        "operationId": "publicapi_sitegroups_hidden_searches",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "site_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Site Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Which kind of search.",
-            "in": "query",
-            "name": "source",
-            "required": false,
-            "schema": {
-              "allOf": [
-                {
-                  "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
-                  "enum": [
-                    "web",
-                    "web-ai",
-                    "multimodal",
-                    "multimodal-ai",
-                    "image",
-                    "video",
-                    "news",
-                    "discover",
-                    "discover-ai",
-                    "google-news"
-                  ],
-                  "title": "Source",
-                  "type": "string"
-                }
-              ],
-              "default": "web",
-              "description": "Which kind of search."
-            }
-          },
-          {
-            "description": "28 days up to `end` when left out.",
-            "in": "query",
-            "name": "start",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "28 days up to `end` when left out.",
-              "title": "Start"
-            }
-          },
-          {
-            "description": "The newest final day when left out.",
-            "in": "query",
-            "name": "end",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The newest final day when left out.",
-              "title": "End"
-            }
-          },
-          {
-            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
-            "in": "query",
-            "name": "compare",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "previous",
-                    "last_year"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
-              "title": "Compare"
-            }
-          },
-          {
-            "description": "Three letters, such as `aus`.",
-            "in": "query",
-            "name": "country",
-            "required": false,
-            "schema": {
-              "default": "",
-              "description": "Three letters, such as `aus`.",
-              "pattern": "^([A-Za-z]{3})?$",
-              "title": "Country",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "device",
-            "required": false,
-            "schema": {
-              "default": "",
-              "enum": [
-                "",
-                "desktop",
-                "mobile",
-                "tablet"
-              ],
-              "title": "Device",
-              "type": "string"
-            }
-          },
-          {
-            "description": "What the pages are listed by the most hidden of.",
-            "in": "query",
-            "name": "of",
-            "required": false,
-            "schema": {
-              "default": "clicks",
-              "description": "What the pages are listed by the most hidden of.",
-              "enum": [
-                "clicks",
-                "impressions"
-              ],
-              "title": "Of",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HiddenOut"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "TokenAuth": []
-          }
-        ],
-        "summary": "How much of the search Google hides"
       }
     },
     "/api/v1/sites/{site_id}/indexing": {

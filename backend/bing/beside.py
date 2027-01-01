@@ -60,7 +60,8 @@ def _google(workspace, site_id, start: date, end: date) -> tuple[dict[str, dict]
     except query.Refused as e:
         return {}, str(e), []
     rows = {r["query"].strip().lower(): r for r in said["rows"]}
-    notes = list(said.get("notes", []))
+    # What explains a field of the API means nothing on a screen.
+    notes = [note for note in said.get("notes", []) if "`" not in note]
     if missing := len(said.get("days", {}).get("missing", [])):
         notes.append(f"Google has no figures for {missing} of these days, so its counts cover fewer.")
     return rows, "" if rows else "Google has no queries for these dates.", notes

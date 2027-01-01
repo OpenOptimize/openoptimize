@@ -822,7 +822,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/groups"),
         ("GET", "/api/v1/sites/{site_id}/groups/figures"),
         ("GET", "/api/v1/sites/{site_id}/branded"),
-        ("GET", "/api/v1/sites/{site_id}/hidden-searches"),
+        ("GET", "/api/v1/sites/{site_id}/anonymized-queries"),
         ("GET", "/api/v1/sites/{site_id}/bing"),
         ("GET", "/api/v1/alerts"),
         ("GET", "/api/v1/alerts/{alert_id}"),

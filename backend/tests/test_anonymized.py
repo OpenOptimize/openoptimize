@@ -34,7 +34,7 @@ def site(owner, fake) -> str:  # noqa: F811
 
 
 def get(client, site: str, status: int = 200, **asked) -> dict:
-    said = client.get(f"/api/sites/{site}/performance/hidden", {"compare": "none", **asked})
+    said = client.get(f"/api/sites/{site}/performance/anonymized", {"compare": "none", **asked})
     assert said.status_code == status, said.content
     return said.json()
 
@@ -42,31 +42,36 @@ def get(client, site: str, status: int = 200, **asked) -> dict:
 SPAN = f"{D1}_{D3}"
 
 
-def test_what_is_left_of_the_total_is_hidden(owner, site):
+def test_what_is_left_of_the_total_is_anonymized(owner, site):
     said = get(owner, site, range=SPAN)
-    assert said["now"] == {"clicks": 36, "impressions": 600, "hidden_clicks": 12, "hidden_impressions": 300}
-    assert [p["now"]["hidden_clicks"] for p in said["points"]] == [0, 4, 8]
+    assert said["now"] == {
+        "clicks": 36,
+        "impressions": 600,
+        "anonymized_clicks": 12,
+        "anonymized_impressions": 300,
+    }
+    assert [p["now"]["anonymized_clicks"] for p in said["points"]] == [0, 4, 8]
     assert (said["days"], said["days_asked"], said["days_missing"], said["days_cut"]) == (3, 3, 0, 0)
-    # A page with none hidden isn't in the list.
-    assert [(p["address"], p["clicks"], p["hidden_clicks"]) for p in said["pages"]] == [(SHOP, 18, 12)]
+    # A page with none anonymized isn't in the list.
+    assert [(p["address"], p["clicks"], p["anonymized_clicks"]) for p in said["pages"]] == [(SHOP, 18, 12)]
     assert (said["pages_total"], said["pages_days"], said["before"]) == (1, 3, None)
 
 
-def test_a_day_without_both_is_not_called_hidden(owner, site):
+def test_a_day_without_both_is_not_called_anonymized(owner, site):
     parts = SearchPart.objects.filter(day=D3, source="web", kind="own-query")
     assert parts.update(capped=True)
     said = get(owner, site, range=SPAN)
-    assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["days"]) == (20, 4, 2)
+    assert (said["now"]["clicks"], said["now"]["anonymized_clicks"], said["days"]) == (20, 4, 2)
     assert said["points"][-1]["now"] is None
     assert (said["days_missing"], said["days_cut"]) == (0, 1)
     # Nor is one without the site's own named searches, and it doesn't take the others with it.
     parts.delete()
     said = get(owner, site, range=SPAN)
-    assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["days"]) == (20, 4, 2)
+    assert (said["now"]["clicks"], said["now"]["anonymized_clicks"], said["days"]) == (20, 4, 2)
     assert (said["days_missing"], said["days_cut"], said["counted"]) == (1, 0, "property")
     # Only where the property has none of them is it by page.
     said = get(owner, site, range=f"{D3}_{D3}")
-    assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["counted"]) == (16, 8, "page")
+    assert (said["now"]["clicks"], said["now"]["anonymized_clicks"], said["counted"]) == (16, 8, "page")
     assert SearchDay.objects.filter(day=D3).delete()[0]
     assert get(owner, site, range=SPAN)["pages_days"] == 2
 
@@ -75,7 +80,7 @@ def test_days_compared_with_never_take_the_answer_away(owner, site):
     SearchDay.objects.update(capped=True)
     SearchPart.objects.filter(day=D1, kind="own-query").delete()
     said = get(owner, site, range=f"{D2}_{D2}", compare=f"{D1}_{D1}")
-    assert (said["now"]["hidden_clicks"], said["before"]) == (4, None)
+    assert (said["now"]["anonymized_clicks"], said["before"]) == (4, None)
 
 
 def test_only_the_top_rows_is_a_reason_of_its_own(owner, site):
@@ -87,7 +92,7 @@ def test_only_the_top_rows_is_a_reason_of_its_own(owner, site):
 
 def test_it_is_compared_only_when_every_day_is_measured(owner, site):
     both = get(owner, site, range=f"{D2}_{D2}", compare=f"{D1}_{D1}")
-    assert (both["now"]["hidden_clicks"], both["before"]["hidden_clicks"]) == (4, 0)
+    assert (both["now"]["anonymized_clicks"], both["before"]["anonymized_clicks"]) == (4, 0)
     SearchPart.objects.filter(day=D1, kind="own-query").update(capped=True)
     assert get(owner, site, range=f"{D2}_{D2}", compare=f"{D1}_{D1}")["before"] is None
 
@@ -100,10 +105,10 @@ def test_a_country_and_filters(owner, site):
     country = json.dumps([{"on": "country", "operator": "is", "value": "aus"}])
     for asked in ({"country": "aus"}, {"device": "mobile"}, {"filters": country}):
         said = get(owner, site, range=SPAN, **asked)
-        assert (said["now"]["clicks"], said["now"]["hidden_clicks"]) == (36, 12), asked
+        assert (said["now"]["clicks"], said["now"]["anonymized_clicks"]) == (36, 12), asked
         assert said["pages"] == [] and "For pages" in said["pages_why"]
     page = json.dumps([{"on": "address", "operator": "contains", "value": "shop"}])
-    assert get(owner, site, range=SPAN, filters=page)["now"]["hidden_clicks"] == 12
+    assert get(owner, site, range=SPAN, filters=page)["now"]["anonymized_clicks"] == 12
     said = get(owner, site, range=SPAN, filters=page, country="aus")
     assert said["now"] is None and "For pages" in said["why"]
 
@@ -121,13 +126,13 @@ def test_a_day_only_another_property_has_is_not_a_quiet_one(owner, fake):  # noq
     for model in (SearchPart, SearchDay):
         assert model.objects.filter(**www).delete()[0]
     said = get(owner, made, **dates)
-    assert said["now"]["hidden_clicks"] == 4 and said["before"] is None
+    assert said["now"]["anonymized_clicks"] == 4 and said["before"] is None
 
 
 def test_pages_say_when_google_gave_only_the_top_rows(owner, site):
     SearchDay.objects.update(capped=True)
     said = get(owner, site, range=SPAN)
-    assert said["now"]["hidden_clicks"] == 12 and "only its top rows" in said["pages_why"]
+    assert said["now"]["anonymized_clicks"] == 12 and "only its top rows" in said["pages_why"]
 
 
 def test_only_owners_and_admins_see_it(place, fixture_site):  # noqa: F811

@@ -688,14 +688,14 @@ export type BrandSplit = {
   missing: number
   why: string
 }
-export type HiddenAmount = { clicks: number; impressions: number; hidden_clicks: number; hidden_impressions: number }
+export type AnonymizedAmount = { clicks: number; impressions: number; anonymized_clicks: number; anonymized_impressions: number }
 /** Searches Google counts and doesn't name (decision 0163). Without `now`, `why` says why. */
-export type HiddenSearches = {
-  now: HiddenAmount | null
+export type AnonymizedQueries = {
+  now: AnonymizedAmount | null
   /** Only when every day of both periods is measured. */
-  before: HiddenAmount | null
-  points: { start: string; end: string; now: HiddenAmount | null }[]
-  pages: (HiddenAmount & { address: string })[]
+  before: AnonymizedAmount | null
+  points: { start: string; end: string; now: AnonymizedAmount | null }[]
+  pages: (AnonymizedAmount & { address: string })[]
   pages_total: number
   days: number
   days_asked: number

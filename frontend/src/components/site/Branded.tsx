@@ -68,7 +68,7 @@ function Split({ site, by, asked, of, compared, saved, filter, add }: { site: Si
                   <tbody>
                     {row('Branded', 'yes', OURS, branded)}
                     {row('Not branded', 'no', REST, other)}
-                    {neither && neither[of] > 0 && <tr><td className="text-muted-foreground">{by === 'words' ? 'Hidden by Google' : 'Not told by Google'}</td><td className="n">{count(neither[of])}</td><td className="n">{share(neither[of])}</td></tr>}
+                    {neither && neither[of] > 0 && <tr><td className="text-muted-foreground">{by === 'words' ? 'Anonymized by Google' : 'Not told by Google'}</td><td className="n">{count(neither[of])}</td><td className="n">{share(neither[of])}</td></tr>}
                   </tbody>
                 </table>
                 {neither === null && <p className="mb-3 text-[12.5px] text-muted-foreground">Shares are of the searches told apart. There may be more.</p>}

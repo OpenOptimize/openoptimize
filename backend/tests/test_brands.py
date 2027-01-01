@@ -267,7 +267,7 @@ def test_branded_or_a_figure(owner, site):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_hidden_searches_are_not_said_to_be_none(owner, site):
+def test_anonymized_queries_are_not_said_to_be_none(owner, site):
     put(owner, site, ["Northwind"])
     country = json.dumps([{"on": "country", "operator": "is", "value": "aus"}])
     assert get(owner, site, "performance/brand/words")["neither"]["clicks"] == 4
