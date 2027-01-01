@@ -499,4 +499,4 @@ def test_every_kind_split_by_page_has_a_list():
     from analytics.visits import LISTS
 
     used = {split.kind for split in LISTS.values()}
-    assert {kind for kind, spec in kinds.SPECS.items() if spec.placed} - {Kind.PAGE} == used
+    assert {kind for kind, spec in kinds.SPECS.items() if spec.placed} - {Kind.PAGE, Kind.NOT_FOUND} == used

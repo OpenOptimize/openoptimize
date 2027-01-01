@@ -37,7 +37,7 @@ NONE_YET = "No Google Analytics figures have been imported for this site yet."
 TOO_LONG = "That took too long. Try fewer days, or try again in a few minutes."
 
 
-class DatesIn(Schema):
+class MissingIn(Schema):
     start: Day | None = Field(None, description="28 days up to `end` when left out.")
     end: Day | None = Field(None, description="The newest finished day when left out.")
     compare: Literal["previous", "last_year"] | None = Field(
@@ -48,7 +48,7 @@ class DatesIn(Schema):
     offset: int = Field(0, ge=0)
 
 
-class AnalyticsIn(DatesIn):
+class AnalyticsIn(MissingIn):
     what: What = Field("dates", description="What to split visits by.")
     only: Only | None = Field(
         None, description="Count only the visits of one row of a list: `value` says which."
@@ -126,7 +126,7 @@ def _answering() -> Iterator[None]:
         raise HttpError(400, str(e)) from None
 
 
-def _all_known(request: HttpRequest, asked: type[DatesIn]) -> None:
+def _all_known(request: HttpRequest, asked: type[MissingIn]) -> None:
     """Refuse a misspelled name. Left out without a word, the answer would be to another question."""
     if odd := sorted(set(request.GET) - set(asked.model_fields)):
         raise HttpError(422, f"There is no {', '.join(f'`{name[:50]}`' for name in odd)} to ask with.")
@@ -137,7 +137,7 @@ def _days(count: int) -> str:
 
 
 def _dates(
-    workspace: Workspace, site: Site, given: DatesIn, kind: Kind
+    workspace: Workspace, site: Site, given: MissingIn, kind: Kind
 ) -> tuple[list[Period], visits.Standing, list[str]]:
     """The dates to answer for, and what is known to be missing from them."""
     if not of_site(workspace, site.id):
@@ -266,11 +266,11 @@ def analytics(request: HttpRequest, site_id: UUID, given: Query[AnalyticsIn]):
     response=MissingOut,
     summary="List the missing pages people land on",
 )
-def not_found(request: HttpRequest, site_id: UUID, given: Query[DatesIn]):
+def not_found(request: HttpRequest, site_id: UUID, given: Query[MissingIn]):
     """Addresses people opened that the site has no page at, told by the page's title, the most viewed
     first. From what has been imported from Google Analytics."""
     workspace, site = _site(request, site_id)
-    _all_known(request, DatesIn)
+    _all_known(request, MissingIn)
     with _answering():
         periods, _stand, notes = _dates(workspace, site, given, Kind.NOT_FOUND)
         found = notfound.table(workspace, site.id, periods, query._clean(given.q))

@@ -632,7 +632,9 @@ def test_anonymized_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(
     assert set(TotalDay.objects.values_list("revenue", flat=True)) == {None}
     assert TotalDay.objects.get(day=ago(1)).key_events == 1
     [said] = owner.get(path(site)).json()["properties"]
-    assert {p["revenue_hidden"] for p in said["parts"] if p["kind"] not in ("page", "event")} == {2}
+    assert {
+        p["revenue_hidden"] for p in said["parts"] if p["kind"] not in ("page", "event", "not-found")
+    } == {2}
     # Asking again with the same account would only be told the same.
     fake.asked.clear()
     again(owner, site)

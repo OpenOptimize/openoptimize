@@ -4551,74 +4551,6 @@
         "title": "DataOut",
         "type": "object"
       },
-      "DatesIn": {
-        "properties": {
-          "compare": {
-            "anyOf": [
-              {
-                "enum": [
-                  "previous",
-                  "last_year"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
-            "title": "Compare"
-          },
-          "end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The newest finished day when left out.",
-            "title": "End"
-          },
-          "limit": {
-            "default": 100,
-            "maximum": 1000,
-            "minimum": 1,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "default": 0,
-            "minimum": 0,
-            "title": "Offset",
-            "type": "integer"
-          },
-          "q": {
-            "default": "",
-            "description": "Only rows whose name has all of these words.",
-            "maxLength": 500,
-            "title": "Q",
-            "type": "string"
-          },
-          "start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "28 days up to `end` when left out.",
-            "title": "Start"
-          }
-        },
-        "title": "DatesIn",
-        "type": "object"
-      },
       "DayRow": {
         "properties": {
           "checked": {
@@ -7287,6 +7219,74 @@
           }
         },
         "title": "MissedIn",
+        "type": "object"
+      },
+      "MissingIn": {
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest finished day when left out.",
+            "title": "End"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "description": "Only rows whose name has all of these words.",
+            "maxLength": 500,
+            "title": "Q",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "MissingIn",
         "type": "object"
       },
       "MissingOut": {
