@@ -9,6 +9,7 @@ import logging
 import re
 import sys
 import types
+import uuid
 from pathlib import Path
 
 import httpx
@@ -26,6 +27,7 @@ from ninja.openapi.views import default_home
 from ninja.operation import PathView
 
 from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck
 from briefs.models import Brief, Draft, DraftVersion, Folder, ShareLink, Tag, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
@@ -34,7 +36,8 @@ from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from reports.models import FollowedSearch, SavedReport
-from sites.models import Site
+from sites.addresses import page_key
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import DOC, member_of, send
 
@@ -131,6 +134,7 @@ def routes() -> list[tuple[str, str]]:
 BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
 PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
+FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
     ("PUT", "/api/v1/briefs/{brief_id}/links/skipped"): {"address": "https://example.com/", "skipped": True},
@@ -191,20 +195,40 @@ BODIES = {
     ("POST", "/api/v1/sites/{site_id}/reports/{key}"): {},
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
-    ("POST", "/api/google/connect"): {"level": "workspace"},
-    ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
+    ("POST", "/api/google/connect"): {"product": "search_console", "level": "workspace"},
+    ("POST", "/api/google/disconnect"): {"account": str(uuid.uuid4()), "revision": "x"},
     ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
     ("POST", "/api/sites/{site_id}/scores/cost"): {},
     ("POST", "/api/sites/{site_id}/opportunities/dismiss"): {"pages": ["0" * 32]},
+    ("PUT", "/api/sites/{site_id}/brand-words"): {"words": ["a brand"]},
+    ("POST", "/api/sites/{site_id}/brand-words/preview"): {"words": ["a brand"]},
+    ("POST", "/api/sites/{site_id}/groups"): {"kind": "page", "name": "A group", "rules": FILTERS},
+    ("POST", "/api/sites/{site_id}/groups/preview"): {"kind": "page", "rules": FILTERS},
+    ("PATCH", "/api/sites/{site_id}/groups/{group_id}"): {"name": "changed"},
+    ("POST", "/api/sites/{site_id}/saved-filters"): {"name": "A filter", "filters": FILTERS},
+    ("PATCH", "/api/sites/{site_id}/saved-filters/{filter_id}"): {"filters": FILTERS},
+    ("POST", "/api/sites/{site_id}/kept-filters"): {"filters": FILTERS},
     ("POST", "/api/sites/{site_id}/ideas/dismiss"): {"ideas": ["an idea"]},
     ("POST", "/api/sites/{site_id}/ideas/cost"): {"ideas": ["an idea"]},
     ("POST", "/api/sites/{site_id}/ideas/briefs"): {"ideas": ["an idea"], "agreed": 1},
     ("POST", "/api/sites/{site_id}/optimise/cost"): {"pages": ["0" * 32]},
     ("POST", "/api/sites/{site_id}/optimise"): {"pages": ["0" * 32], "agreed": 1},
     ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
+    ("POST", "/api/sites/{site_id}/analytics/automatic"): {"property_id": "0" * 32, "on": True},
+    ("POST", "/api/analytics/kept/{kept_id}/delete"): {
+        "name": "a",
+        "days": 1,
+        "first": "2026-01-01",
+        "last": "2026-01-01",
+        "parts": 1,
+    },
+    ("PUT", "/api/sites/{site_id}/analytics"): {"properties": [], "seen": []},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
+    ("PUT", "/api/sites/{site_id}/google-index/automatic"): {"on": True},
+    ("PUT", "/api/sites/{site_id}/web-vitals/automatic"): {"on": True},
+    ("POST", "/api/sites/{site_id}/google-index/check"): {"pages": ["0" * 32]},
     ("POST", "/api/search-console/kept/{property_id}/delete"): {
         "name": "https://example.com/",
         "days": 1,
@@ -212,8 +236,19 @@ BODIES = {
         "last": "2026-01-01",
         "parts": 1,
     },
-    ("POST", "/api/search-console/about"): {"level": "workspace", "site_url": "sc-domain:a.example"},
+    ("POST", "/api/bing/keys"): {"name": "", "key": "a-made-up-bing-key"},
+    ("PUT", "/api/sites/{site_id}/bing"): {"url": ""},
+    ("POST", "/api/sites/{site_id}/bing/automatic"): {"on": True},
+    ("POST", "/api/bing/kept/{bing_site_id}/delete"): {"name": "https://a.example/"},
+    ("POST", "/api/search-console/about"): {"site_url": "sc-domain:a.example"},
     ("POST", "/api/new-sites"): {"sites": [{"name": "A site", "home": "a.example", "country": "AU"}]},
+    ("POST", "/api/alerts/mark"): {"alerts": ["0" * 32], "status": "resolved"},
+    ("PUT", "/api/sites/{site_id}/alerts/checks/{name}"): {"on": False},
+    ("POST", "/api/sites/{site_id}/alerts/own/try"): {},
+    ("POST", "/api/sites/{site_id}/alerts/own"): {"rule": {}},
+    ("PUT", "/api/sites/{site_id}/alerts/own/{own_id}"): {"name": "Mine now", "rule": {}},
+    ("POST", "/api/sites/{site_id}/alerts/places"): {"kind": "slack", "levels": ["look"]},
+    ("PUT", "/api/sites/{site_id}/alerts/places/{place_id}"): {"kind": "slack", "levels": ["look"]},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",
@@ -225,6 +260,15 @@ BODIES = {
         "markets": [{"country": "AU"}],
         "is_default": True,
     },
+}
+
+
+# And in its address.
+QUERIES = {
+    ("GET", "/api/v1/sites/{site_id}/page-links"): "?address=https://theirs.example/",
+    ("GET", "/api/v1/sites/{site_id}/page-linkers"): "?address=https://theirs.example/",
+    ("GET", "/api/v1/sites/{site_id}/indexing/page"): "?address=https://theirs.example/",
+    ("GET", "/api/v1/sites/{site_id}/web-vitals/page"): "?address=https://theirs.example/",
 }
 
 
@@ -276,7 +320,7 @@ def test_every_other_route_needs_a_session(client, method, path):
 
 @pytest.mark.parametrize(("method", "path"), BEARER)
 def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, method, path):
-    address = fill(path)
+    address = fill(path) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     assert send(owner, method.lower(), address, body).status_code == 401
     _, secret = ApiToken.issue(Workspace.objects.get(), "test", User.objects.get(email="sam@example.com"))
@@ -321,6 +365,12 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     site = Site.objects.create(
         workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
     )
+    # The one in `QUERIES`, so that only the site keeps it from being found.
+    now = timezone.now()
+    page = Page.objects.create(workspace=other, address=site.home, first_seen=now, last_seen=now)
+    SitePage.objects.create(workspace=other, site=site, page=page, listed=now)
+    key, host, rest = page_key(site.home)
+    PageUrl.objects.create(workspace=other, page=page, key=key, host=host, path=rest)
     connected = PublishConnection.objects.create(
         workspace=other,
         site=site,
@@ -329,6 +379,17 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         password="abcdEFGH1234ijklMNOP5678",
         connected_by=stranger,
     )
+    alert = Alert.objects.create(
+        workspace=other,
+        site=site,
+        check_name="search.clicks-fell",
+        severity="look",
+        title="Theirs",
+        updated=timezone.now(),
+        changed=timezone.now(),
+    )
+    own = OwnAlert.objects.create(workspace=other, site=site, name="Theirs", rule={"metric": "clicks"})
+    place = Destination.objects.create(workspace=other, site=site, kind="webhook", webhook=hook, by=stranger)
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     saved = SavedReport.objects.create(workspace=other, site=site, report="close-to-the-top", name="Theirs")
     version = DraftVersion.objects.create(
@@ -357,8 +418,13 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         folder_id=folder.id,
         tag_id=tag.id,
         site_id=site.id,
+        alert_id=alert.id,
+        own_id=own.id,
+        place_id=place.id,
+        name="search.clicks-fell",
         saved_id=saved.id,
-    )
+        by="words",
+    ) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
         _, secret = ApiToken.issue(
@@ -383,6 +449,9 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
     assert SavedReport.objects.get().name == "Theirs" and not FollowedSearch.objects.exists()
+    assert Alert.objects.get().status == "open" and not SiteCheck.objects.exists()
+    assert OwnAlert.objects.get().name == "Theirs"
+    assert Destination.objects.get().kind == "webhook"
     token.refresh_from_db()
     hook.refresh_from_db()
     assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()
@@ -744,6 +813,23 @@ def test_route_walk_covers_public_and_automation_apis():
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
         ("GET", "/api/v1/sites/{site_id}/reports"),
         ("POST", "/api/v1/sites/{site_id}/reports/{key}"),
+        ("GET", "/api/v1/sites/{site_id}/internal-links"),
+        ("GET", "/api/v1/sites/{site_id}/page-links"),
+        ("GET", "/api/v1/sites/{site_id}/page-linkers"),
+        ("GET", "/api/v1/sites/{site_id}/indexing"),
+        ("GET", "/api/v1/sites/{site_id}/indexing/pages"),
+        ("GET", "/api/v1/sites/{site_id}/indexing/page"),
+        ("GET", "/api/v1/sites/{site_id}/indexing/sitemaps"),
+        ("GET", "/api/v1/sites/{site_id}/web-vitals"),
+        ("GET", "/api/v1/sites/{site_id}/web-vitals/pages"),
+        ("GET", "/api/v1/sites/{site_id}/web-vitals/page"),
+        ("GET", "/api/v1/sites/{site_id}/groups"),
+        ("GET", "/api/v1/sites/{site_id}/groups/figures"),
+        ("GET", "/api/v1/sites/{site_id}/branded"),
+        ("GET", "/api/v1/sites/{site_id}/anonymized-queries"),
+        ("GET", "/api/v1/sites/{site_id}/bing"),
+        ("GET", "/api/v1/alerts"),
+        ("GET", "/api/v1/alerts/{alert_id}"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

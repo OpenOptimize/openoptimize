@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 HOST = "https://www.example.com"
 AUS = {"name": "Example AU", "home": f"{HOST}/au/", "country": "AU"}
 NZL = {"name": "Example NZ", "home": f"{HOST}/nz/", "country": "NZ"}
-SOURCE = {"level": "workspace", "site_url": DOMAIN}
+SOURCE = {"site_url": DOMAIN}
 
 
 def clicks(page: str, country: str, n: int) -> tuple:
@@ -28,7 +28,7 @@ def clicks(page: str, country: str, n: int) -> tuple:
 
 
 def about(client, site_url: str = DOMAIN) -> dict:
-    response = send(client, "post", "/api/search-console/about", {"level": "workspace", "site_url": site_url})
+    response = send(client, "post", "/api/search-console/about", {"site_url": site_url})
     assert response.status_code == 200, response.content
     return response.json()
 

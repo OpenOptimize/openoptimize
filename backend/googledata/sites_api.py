@@ -18,7 +18,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace
 from sites.models import Site
 
-from . import connections, figures, joining, pages, properties, upkeep
+from . import connections, figures, google, joining, pages, properties, upkeep
 from .models import SiteProperty
 
 router = Router(auth=django_auth)
@@ -41,19 +41,13 @@ GONE = "That site no longer exists. Reload and try again."
 
 
 class PropertyIn(Schema):
-    level: Literal["organisation", "workspace"]
     site_url: str = Field(min_length=1, max_length=2000)
-
-
-class SeenIn(Schema):
-    id: UUID
-    level: Literal["organisation", "workspace"]
 
 
 class ChooseIn(Schema):
     properties: list[PropertyIn]
     # The ones the person was shown, so a list changed since is never overwritten.
-    seen: list[SeenIn]
+    seen: list[UUID]
 
 
 class ImportIn(Schema):
@@ -114,7 +108,6 @@ class EraseIn(Schema):
 
 class PropertyOut(Schema):
     id: UUID
-    level: str
     site_url: str
     status: str
     error: str
@@ -178,17 +171,23 @@ class SearchConsoleOut(Schema):
 
 
 class AvailableProperty(Schema):
-    level: str
     site_url: str
     covers: bool
     # What is already held for it, when no site uses it.
     history: HistoryOut | None
 
 
+class AccountProblem(Schema):
+    """An account that couldn't be asked, and why."""
+
+    # Empty for one connected before OpenOptimize asked for it.
+    email: str
+    problem: str
+
+
 class AvailableOut(Schema):
     properties: list[AvailableProperty]
-    # What is wrong with a connection that couldn't be asked, by level.
-    problems: dict[str, str]
+    problems: list[AccountProblem]
 
 
 class PropertySite(Schema):
@@ -197,7 +196,6 @@ class PropertySite(Schema):
 
 
 class WorkspaceProperty(Schema):
-    level: str
     site_url: str
     # False for one a site uses that no connected account could be seen to read just now.
     readable: bool
@@ -206,8 +204,7 @@ class WorkspaceProperty(Schema):
 
 class WorkspacePropertiesOut(Schema):
     properties: list[WorkspaceProperty]
-    # What is wrong with a connection that couldn't be asked, by level.
-    problems: dict[str, str]
+    problems: list[AccountProblem]
 
 
 class FiguresOut(Schema):
@@ -251,14 +248,13 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     users = properties.user_counts(workspace, [p.id for p in rows])
     empty = {"n": 0, "first": None, "last": None, "capped": 0, "short": 0, "partial": 0}
     return {
-        "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
+        "connected": bool(connections.accounts(google.SEARCH_CONSOLE, workspace)),
         "joining": properties.joining(workspace),
         "refreshing": properties.refreshing(workspace, [p.id for p in rows]),
         "kept": any(not p["deleting"] for p in properties.kept(workspace)),
         "properties": [
             {
                 "id": p.id,
-                "level": p.level,
                 "site_url": p.site_url,
                 "status": p.status,
                 "error": p.error,
@@ -300,7 +296,7 @@ def _change(request: HttpRequest, site_id: UUID, change, *args) -> dict:
     except properties.BeingDeleted:
         raise HttpError(409, BEING_DELETED) from None
     except properties.NotReadable:
-        raise HttpError(400, "The connected Google account can't read that property.") from None
+        raise HttpError(400, "No connected Google account can read that property.") from None
     return _out(workspace, site_id)
 
 
@@ -323,8 +319,8 @@ def available(request: HttpRequest, site_id: UUID):
 
 @router.put("/sites/{site_id}/search-console", response=SearchConsoleOut)
 def choose(request: HttpRequest, site_id: UUID, payload: ChooseIn):
-    wanted = [(p.level, p.site_url) for p in payload.properties]
-    return _change(request, site_id, properties.choose, wanted, [(p.id, p.level) for p in payload.seen])
+    wanted = [p.site_url for p in payload.properties]
+    return _change(request, site_id, properties.choose, wanted, payload.seen)
 
 
 @router.post("/sites/{site_id}/search-console/import", response=SearchConsoleOut)

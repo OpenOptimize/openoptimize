@@ -17,8 +17,9 @@ month, or which pages share a search.
   A report that says nothing has no Filters button, so one written before this still works.
 - **They mean what they do in Search Console.** They are written and read as in 0160, a test compares the two, and Postgres
   judges what is asked of a query, as Python has other rules for some capitals and spaces.
-- **They are in the page's address, and aren't saved with a report.** Saved filters are to be shared by every screen.
-- **The public API has none yet**, as in 0160. Its `search` finds words in a name or address.
+- **They are in the page's address, and aren't saved with a report.** The site's saved filters ([0161](0161-saved-filters-and-long-lists.md)) can be
+  chosen here, as on every other screen.
+- **The public API's reports have none yet.** Their `search` finds words in a name or address. The Search Console query takes them as `where`.
 
 ## Consequences
 

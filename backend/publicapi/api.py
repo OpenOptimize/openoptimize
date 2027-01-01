@@ -74,10 +74,15 @@ from usage import budget
 from usage.api import CostOut, brief_cost
 
 from . import webhooks
+from .alertsdata import router as alerts_router
+from .bingdata import router as bing_router
+from .indexing import router as indexing_router
+from .links import router as links_router
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
 from .reports import router as reports_router
 from .searchdata import router as search_router
 from .shapes import attempt_out, bearer_properties, full, publication_out, summary
+from .sitegroups import router as groups_router
 
 MAX_PAGE_SIZE = 200
 BLOCK_TYPES = Literal["h1", "h2", "h3", "p", "li", "quote", "other", "image"]
@@ -105,8 +110,9 @@ v1 = NinjaAPI(
     title="OpenOptimize API",
     version="1",
     description=(
-        "Create briefs, read them, score drafts against them, send drafts to WordPress and query the "
-        "Search Console figures of your sites. Every request carries an access token made by a "
+        "Create briefs, read them, score drafts against them, send drafts to WordPress, query the "
+        "Search Console figures of your sites, and see which of their pages are indexed and how fast "
+        "people find them. Every request carries an access token made by a "
         "workspace owner or admin. A token acts inside its workspace only, and can do only what the "
         "person who made it can do there now."
     ),
@@ -117,6 +123,11 @@ v1 = NinjaAPI(
 )
 v1.add_router("", search_router)
 v1.add_router("", reports_router)
+v1.add_router("", links_router)
+v1.add_router("", indexing_router)
+v1.add_router("", groups_router)
+v1.add_router("", bing_router)
+v1.add_router("", alerts_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,
@@ -1461,8 +1472,7 @@ def make_webhook(request: HttpRequest, payload: WebhookIn):
         except webhooks.Refused as e:
             raise HttpError(400, str(e)) from e
         events = list(dict.fromkeys(payload.events))
-        if not events:
-            raise HttpError(400, "Choose at least one event")
+        # None at all is fine: Alerts can send to one of its own accord (decision 0214).
         if any(e not in EVENTS for e in events):
             raise HttpError(400, "Unknown event")
         secret = Webhook.new_secret()
@@ -1482,6 +1492,8 @@ def turn_off_webhook(request: HttpRequest, hook_id: UUID):
 @automation.post("/webhooks/{hook_id}/test", response={202: DeliveryOut})
 def test_webhook(request: HttpRequest, hook_id: UUID):
     hook = _hook(request, hook_id)
+    if not webhooks.may_test(hook.workspace_id):
+        raise HttpError(429, webhooks.TOO_MANY_TESTS)
     deliveries = webhooks.queue_event(hook.workspace, "ping", None, only=hook)
     if not deliveries:
         raise HttpError(409, "This webhook is turned off")

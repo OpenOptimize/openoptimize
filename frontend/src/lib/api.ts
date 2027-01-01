@@ -88,16 +88,18 @@ function writeHeaders(): Record<string, string> {
   return { 'X-CSRFToken': csrfToken(), ...shownHeader() }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, ask = true): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   try {
     return await send<T>(method, path, body)
   } catch (e) {
-    if (!(e instanceof OverBudget) || !ask) throw e
+    if (!(e instanceof OverBudget)) throw e
     return askOverBudget(e, () => send<T>(method, overBudget(path), body))
   }
 }
 
-async function send<T>(method: string, path: string, body?: unknown, always = false): Promise<T> {
+type RequestOptions = Pick<RequestInit, 'signal' | 'redirect'>
+
+async function send<T>(method: string, path: string, body?: unknown, always = false, options?: RequestOptions): Promise<T> {
   if (moved && method !== 'GET' && !always) throw new ApiError(412, MOVED_HERE)
   // Reads name the workspace too, so a tab never shows another workspace's data as its own.
   // Moving back names no workspace: the session is in another one, which is the point.
@@ -106,6 +108,7 @@ async function send<T>(method: string, path: string, body?: unknown, always = fa
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
+      ...options,
       method,
       headers,
       credentials: 'same-origin',
@@ -114,6 +117,8 @@ async function send<T>(method: string, path: string, body?: unknown, always = fa
   } catch {
     throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
   }
+  // A test can stop here if a proxy sends the request to a sign-in page.
+  if (response.type === 'opaqueredirect') throw new ApiError(401, 'Reload and sign in again.')
   if (response.status === 204) return undefined as T
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
@@ -155,7 +160,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   /** A post that throws OverBudget instead of asking, for a caller that times its requests. */
-  postUnasked: <T>(path: string, body?: unknown) => request<T>('POST', path, body, false),
+  postUnasked: <T>(path: string, body?: unknown, options?: RequestOptions) => send<T>('POST', path, body, false, options),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),

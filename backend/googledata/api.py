@@ -1,4 +1,4 @@
-"""Connecting Google in Settings, for owners and admins. See docs/decisions/0070."""
+"""Connecting Google in Settings, for owners and admins. See docs/decisions/0070 and 0140."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import HASH_SESSION_KEY as HASH_KEY
@@ -26,8 +27,8 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import User, Workspace
 
-from . import connections, google
-from .models import ORGANISATION, WORKSPACE, ConnectAttempt, Connection
+from . import connections, google, properties
+from .models import ConnectAttempt, Connection
 
 router = Router(auth=django_auth)
 
@@ -44,25 +45,30 @@ ALREADY_GONE = (
 NO_KEYS = "This install has no Google keys yet. The guide says how to add them."
 
 
-class LevelIn(Schema):
-    level: Literal["organisation", "workspace"]
-
-
-class ConnectIn(LevelIn):
-    # The connection the person was looking at, empty for none: the only one theirs may replace.
-    revision: str = Field("", max_length=64)
-
-
-class DisconnectIn(LevelIn):
-    # The connection the person was looking at, so one made since is never ended instead.
+class SeenIn(Schema):
+    # The connection the person was looking at, so one made since is never changed instead.
+    account: UUID
     revision: str = Field(max_length=64)
+
+
+class ConnectIn(Schema):
+    product: Literal["search_console", "analytics"]
+    level: Literal["organisation", "workspace"]
+    # The account to renew and the grant the person was shown for it. Neither to add one.
+    account: UUID | None = None
+    revision: str = Field("", max_length=64)
 
 
 class ConnectOut(Schema):
     url: str
 
 
-class ConnectionOut(Schema):
+class AccountOut(Schema):
+    id: UUID
+    product: str
+    level: str
+    # Empty for one connected before OpenOptimize asked for it.
+    email: str
     connected: datetime
     connected_by: str
     problem: str
@@ -76,13 +82,14 @@ class GoogleOut(Schema):
     # What to give Google as the redirect address when making them.
     redirect_uri: str
     organisation_name: str
-    organisation: ConnectionOut | None
-    workspace: ConnectionOut | None
+    # In the order they are tried.
+    accounts: list[AccountOut]
 
 
 class DisconnectOut(GoogleOut):
-    # False when Google could not be told: the person removes access there themselves.
-    revoked: bool
+    # "shared": left at Google, as something else here may be using that account. "untold": Google
+    # could not be told, and the person removes the access there themselves.
+    ended: Literal["ended", "shared", "untold"]
 
 
 def install_origin(request: HttpRequest) -> str:
@@ -99,11 +106,13 @@ def install_origin(request: HttpRequest) -> str:
     return request.build_absolute_uri("/").rstrip("/")
 
 
-def _connection(row: Connection | None) -> dict | None:
-    if row is None:
-        return None
+def _account(row: Connection) -> dict:
     by = row.connected_by
     return {
+        "id": row.id,
+        "product": row.product,
+        "level": row.level,
+        "email": row.email,
         "connected": row.connected,
         "connected_by": (by.name or by.email) if by else "",
         "problem": row.problem,
@@ -117,8 +126,11 @@ def _status(request: HttpRequest, workspace: Workspace) -> dict:
         "configured": google.configured(),
         "redirect_uri": install_origin(request) + CALLBACK,
         "organisation_name": workspace.organisation.name,
-        "organisation": _connection(connections.find(ORGANISATION, workspace)),
-        "workspace": _connection(connections.find(WORKSPACE, workspace)),
+        "accounts": [
+            _account(row)
+            for product in connections.PRODUCTS
+            for row in connections.accounts(product, workspace)
+        ],
     }
 
 
@@ -155,9 +167,12 @@ def connect(request: HttpRequest, payload: ConnectIn, response: HttpResponse):
     with transaction.atomic():
         if not access.allows(access.held_role(request.user.pk, workspace), Action.MANAGE):
             raise HttpError(403, refusal(Action.MANAGE))
-        row = connections.find(payload.level, workspace)
-        if (connections.revision(row) if row else "") != payload.revision:
-            raise HttpError(409, REPLACED)
+        level = payload.level
+        if payload.account is not None:
+            row = connections.get(workspace, payload.account)
+            if row is None or row.product != payload.product or connections.revision(row) != payload.revision:
+                raise HttpError(409, REPLACED)
+            level = row.level
         attempts = ConnectAttempt.objects.in_workspace(workspace)
         attempts.filter(started__lt=now - PENDING_FOR).delete()
         ConnectAttempt.objects.create(
@@ -167,19 +182,25 @@ def connect(request: HttpRequest, payload: ConnectIn, response: HttpResponse):
             session_hash=_hash(request.session.session_key),
             verifier=verifier,
             redirect_uri=origin + CALLBACK,
-            level=payload.level,
-            replaces=payload.revision,
+            product=payload.product,
+            level=level,
+            account=payload.account,
+            replaces=payload.revision if payload.account else "",
             started=now,
         )
     response["Cache-Control"] = "no-store"
-    return {"url": google.authorise_url(state, verifier, origin + CALLBACK)}
+    return {"url": google.authorise_url(payload.product, state, verifier, origin + CALLBACK)}
 
 
 @router.get("/google/callback", auth=None, include_in_schema=False)
 def callback(request: HttpRequest):
     """Where Google sends the person back. Always answers with a redirect to the same
     screen, which says how it went: the code never stays in the address bar."""
-    response = HttpResponseRedirect(f"{LANDING}?google={_finish(request)}")
+    attempt = _claim(request) if request.user.is_authenticated else None
+    said = {"google": _finish(request, attempt) if attempt else "expired"}
+    if attempt:
+        said["product"] = attempt.product
+    response = HttpResponseRedirect(f"{LANDING}?{urlencode(said)}")
     response["Cache-Control"] = "no-store"
     return response
 
@@ -219,12 +240,7 @@ def _claim(request: HttpRequest) -> ConnectAttempt | None:
     return attempt if taken and attempt.started > timezone.now() - PENDING_FOR else None
 
 
-def _finish(request: HttpRequest) -> str:
-    if not request.user.is_authenticated:
-        return "expired"
-    attempt = _claim(request)
-    if attempt is None:
-        return "expired"
+def _finish(request: HttpRequest, attempt: ConnectAttempt) -> str:
     if request.GET.get("iss", google.ISSUER) != google.ISSUER:
         return "failed"
     workspace = attempt.workspace
@@ -239,15 +255,18 @@ def _finish(request: HttpRequest) -> str:
         return "failed"
     try:
         given = timezone.now()
-        token = google.trade_code(code, attempt.verifier, attempt.redirect_uri)
-        connections.save(
+        grant = google.trade_code(attempt.product, code, attempt.verifier, attempt.redirect_uri)
+        old = connections.get(workspace, attempt.account, attempt.level) if attempt.account else None
+        as_asked = connections.save(
+            attempt.product,
             attempt.level,
             workspace,
             request.user.pk,
-            token,
-            attempt.replaces,
+            grant,
+            (attempt.account, attempt.replaces) if attempt.account else None,
             given,
             lambda: _still_here(request, workspace.id),
+            properties.loses_nothing(workspace, old, grant) if old else True,
         )
     except google.ScopeMissing:
         return "scope"
@@ -263,14 +282,43 @@ def _finish(request: HttpRequest) -> str:
         return "busy"
     except connections.Replaced:
         return "replaced"
-    return "connected"
+    return "connected" if as_asked else "another"
+
+
+class AfterProperty(Schema):
+    name: str
+    # The address of the account that takes it over: empty when that isn't known, null when no
+    # account is left.
+    taken_by: str | None
+    # False when that account couldn't be asked whether it can read the property.
+    sure: bool
+
+
+class AfterOut(Schema):
+    # Whether the access stays at Google, as something else here may be using that account.
+    stays: bool
+    properties: list[AfterProperty]
+
+
+@router.get("/google/accounts/{account_id}/after", response=AfterOut)
+def after(request: HttpRequest, account_id: UUID):
+    """What disconnecting this account would do in this workspace. Asks Google."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    row = connections.get(workspace, account_id)
+    if row is None:
+        raise HttpError(404, ALREADY_GONE)
+    try:
+        found = properties.after(workspace, request.user.pk, row)
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    return {"stays": connections.elsewhere(row), "properties": found}
 
 
 @router.post("/google/disconnect", response=DisconnectOut)
-def disconnect(request: HttpRequest, payload: DisconnectIn):
+def disconnect(request: HttpRequest, payload: SeenIn):
     workspace = allowed(request, Action.MANAGE).workspace
     try:
-        revoked = connections.disconnect(payload.level, workspace, request.user.pk, payload.revision)
+        ended = connections.disconnect(workspace, request.user.pk, payload.account, payload.revision)
     except connections.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
     except connections.Replaced:
@@ -281,4 +329,4 @@ def disconnect(request: HttpRequest, payload: DisconnectIn):
         raise HttpError(409, ALREADY_GONE) from None
     except connections.Busy:
         raise HttpError(409, "It is being disconnected already. Reload in a moment.") from None
-    return {**_status(request, workspace), "revoked": revoked}
+    return {**_status(request, workspace), "ended": ended}

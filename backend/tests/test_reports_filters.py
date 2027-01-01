@@ -134,11 +134,14 @@ def test_each_report_can_be_filtered_by_what_it_offers(fixture_site):  # noqa: F
     client, site, _, _ = fixture_site  # noqa: F811
     every_report(site)
     follow(client, site, "found", "nobody saw this")
-    for report in registry.all_():
+    # Other areas' reports say nothing, and have no Filters button.
+    searched = [report for report in registry.all_() if report.filters]
+    assert len(searched) == 12
+    for report in searched:
         whole = get(client, site, f"/{report.key}")
         rows = whole["rows"]
         assert rows and whole["total"] == len(rows), report.key
-        assert whole["report"]["filters"] == list(report.filters) and report.filters, report.key
+        assert whole["report"]["filters"] == list(report.filters), report.key
         for on in report.filters:
             kind = tree.FIELDS[on][0]
             if kind == tree.NUMBER and on != "query_words":

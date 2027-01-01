@@ -11,7 +11,7 @@ from typing import Any
 from django.db import connection
 
 from . import words
-from .pages import _address, matching
+from .places import address_test, key_of, matching
 from .sql import counted_words
 from .tree import FIELDS, NUMBER, Group, Part, holds, parts
 
@@ -34,8 +34,12 @@ def _test[R](part: Part, rows: list[R], value: Callable[[R, str], Any]) -> Calla
     if FIELDS[part.on][0] == NUMBER:
         return lambda row: part.holds(_rounded(part.on, value(row, part.on)))
     texts = {value(row, part.on) for row in rows}
-    passes = matching(texts, part.values).__contains__ if part.test == "matches" else _address(part)
-    return lambda row: passes(value(row, part.on)) != part.negative
+    if part.test == "matches":
+        through = matching(texts, part.values)
+    else:
+        passes = address_test(part)
+        through = {text for text in texts if passes(text, key_of(text))}
+    return lambda row: (value(row, part.on) in through) != part.negative
 
 
 def _rounded(on: str, figure: float | None) -> float | None:
@@ -53,7 +57,7 @@ def _queries(part: Part, texts: Collection[str]) -> set[str]:
     if part.test == "matches":
         return matching(texts, part.values)
     if part.test in ("is", "in"):
-        return _where(texts, "LOWER(t) = ANY(%s)", [value.lower() for value in part.values])
+        return _where(texts, "LOWER(t) IN (SELECT LOWER(unnest(%s::text[])))", list(part.values))
     before, after = {"contains": ("%", "%"), "starts_with": ("", "%"), "ends_with": ("%", "")}[part.test]
     like = [before + connection.ops.prep_for_like_query(value) + after for value in part.values]
     return _where(texts, "UPPER(t) LIKE ANY(ARRAY(SELECT UPPER(p) FROM unnest(%s::text[]) AS p))", like)

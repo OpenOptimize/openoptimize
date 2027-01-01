@@ -218,6 +218,8 @@ def run(job: Job) -> None:
     complete = found.complete and not robots_missed
     if not complete:
         problems.insert(0, PARTIAL)
+    # Pasted pages alone have no sitemap to be in. One that can't be read just now is another matter.
+    mapped = sitemap_keys(found) if given or not pasted else None
     while True:
         # Pages with clicks in Search Console belong on the list too, in a sitemap or not.
         using = search_properties.using(search_properties.of_site(workspace_id, site.id))
@@ -230,7 +232,7 @@ def run(job: Job) -> None:
             ]
         )
         # Not written when the site's properties changed meanwhile: those clicks may be from one it dropped.
-        if _write(job, site.id, kept, problems, complete=complete, using=using):
+        if _write(job, site.id, kept, problems, complete=complete, using=using, mapped=mapped):
             return
 
 
@@ -250,6 +252,17 @@ def gather(found: Iterable[tuple[str, Rules]]) -> dict[str, tuple[str, str, str,
         if key not in kept or kind == PageUrl.Kind.CURRENT:
             kept[key] = (address, host, path, kind)
     return kept
+
+
+def sitemap_keys(found: sitemaps.Found) -> set[str]:
+    """The keys of every page the sitemaps name, those the site leaves out too."""
+    keys = set()
+    for raw in found.addresses:
+        try:
+            keys.add(addresses.page_key(addresses.page_address(raw))[0])
+        except addresses.Refused:
+            continue
+    return keys
 
 
 def _first(problems: list[str]) -> str | None:
@@ -333,7 +346,35 @@ def list_pages(workspace_id, site_id, kept: dict, *, complete: bool) -> datetime
     return now
 
 
-def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool, using: set) -> bool:
+def _mark_mapped(workspace_id, site_id, mapped: set[str] | None, *, complete: bool) -> None:
+    """Note which of the site's pages its sitemaps have. When some could not be read, a page that
+    is in none of the others keeps what was known of it."""
+    own = SitePage.objects.in_workspace(workspace_id).filter(site_id=site_id)
+    if mapped is None:
+        own.exclude(in_sitemap=None).update(in_sitemap=None)
+        return
+    listed: set = set()
+    keys = sorted(mapped)
+    for n in range(0, len(keys), BATCH):
+        rows = PageUrl.objects.in_workspace(workspace_id).filter(key__in=keys[n : n + BATCH])
+        listed.update(rows.values_list("page_id", flat=True))
+    rows = list(own.order_by("id").values_list("id", "page_id", "in_sitemap"))
+    for value in (True, False) if complete else (True,):
+        ids = [id_ for id_, page, was in rows if (page in listed) == value and was != value]
+        for n in range(0, len(ids), BATCH):
+            own.filter(id__in=ids[n : n + BATCH]).update(in_sitemap=value)
+
+
+def _write(
+    job: Job,
+    site_id,
+    kept: dict,
+    problems: list[str],
+    *,
+    complete: bool,
+    using: set,
+    mapped: set[str] | None,
+) -> bool:
     """Make the pages this run found the site's list, and say how it went. False, with nothing
     written, when the site's Search Console properties are no longer these."""
     with jobs.leased(job):
@@ -348,6 +389,7 @@ def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool
             jobs.finish(job)
             return True
         now = list_pages(workspace_id, site.id, kept, complete=complete)
+        _mark_mapped(workspace_id, site.id, mapped, complete=complete)
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
             find_status=Site.FindStatus.DONE,
             find_error="",

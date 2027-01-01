@@ -20,7 +20,7 @@ from accounts import access
 from accounts.access import Action, Place
 from accounts.api import allowed, refusal
 from accounts.models import hold_workspace
-from filters import tree
+from filters import kept, tree
 from googledata import history, performance, query
 from googledata.models import Source
 from googledata.performance_api import with_pages
@@ -415,7 +415,7 @@ def _answer(
     """The page asked for, or the last one when there are fewer by now."""
     down = {"asc": False, "desc": True}.get(given.direction)
     try:
-        filters = tree.read(given.filters, frozenset(report.filters))
+        filters = kept.read(asked.workspace, site.id, given.filters, frozenset(report.filters))
     except tree.Refused as e:
         raise HttpError(400, str(e)) from None
 
@@ -447,10 +447,10 @@ def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
         }
         for r in answer.rows
     ]
-    if not asked.periods or asked.stand is None or asked.stand.last is None:
-        return rows
-    screen = performance.Asked(Source.WEB, asked.periods)
-    return with_pages(asked.workspace, site_id, screen, asked.stand.last, rows)
+    # A report that needs no Search Console leads to the site's pages without it too.
+    screen = performance.Asked(Source.WEB, asked.periods or [])
+    last = asked.stand.last if asked.stand else None
+    return with_pages(asked.workspace, site_id, screen, last, rows)
 
 
 # --- saving -------------------------------------------------------------------------------

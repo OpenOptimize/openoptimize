@@ -13,6 +13,7 @@ import uuid
 
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 from briefs.models import WorkspaceOwned
 
@@ -245,6 +246,14 @@ class SitePage(WorkspaceOwned):
     # When this site's reading run last dealt with the page, read or left out. The site's own
     # mark of progress: another site reading the same page does not move it.
     read_at = models.DateTimeField(null=True, blank=True)
+    # The last day another page of this site linked to it in its text, so losing every link can be
+    # told (decision 0209).
+    linked_on = models.DateField(null=True)
+    # Whether one of the site's sitemaps has it (docs/decisions/0197). Empty when that isn't known:
+    # its sitemaps have not been read since this was kept, or it has none.
+    in_sitemap = models.BooleanField(null=True)
+    # When the site came to list the page. Empty for those listed before this was kept.
+    listed = models.DateTimeField(null=True, default=timezone.now)
 
     class Meta:
         constraints = [

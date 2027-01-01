@@ -62,7 +62,7 @@ function One({ site, report }: { site: Site; report: string }) {
     return () => window.clearTimeout(timer)
   }, [text, q])
 
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const asked = new URLSearchParams()
   for (const key of ['range', 'settings', 'q', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
   if (filters.asked) asked.set('filters', filters.asked)

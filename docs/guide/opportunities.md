@@ -55,7 +55,7 @@ Those shown most come first, with the page Google shows now.
 - **Dismiss** takes an idea off the list, and you can bring it back.
 
 An idea is left out when a page's title, address or target keyword already has all its words. So are single words, queries
-that use search operators and queries shown fewer than 10 times. Google hides rare queries, so the list is
+that use search operators and queries shown fewer than 10 times. Google anonymizes rare queries, so the list is
 never complete.
 
 Next: [Read your search reports](reports.md).

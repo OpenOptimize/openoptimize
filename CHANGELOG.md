@@ -34,10 +34,61 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
   the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
   how it was worked out. For owners and admins (decision 0150).
+- **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
+- **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
+- **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,
+  with the sentence and the words to link. No content score changes. Scorer 0.12.0 (decision 0208).
+- **A page's panel shows its internal links:** the pages that link to it, what it links to, the words used, and which of those links are broken
+  or go through a redirect (decision 0207).
+- **Reports now has Internal links:** pages nothing links to in its text, pages with few links that Google shows, broken links and links through a
+  redirect, pages far from the home page, and the words used to link to each page (decision 0206).
+- **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
+  property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
+  name in Settings → Sites (decision 0142).
+- **Import Google Analytics.** Connect it in Settings → Integrations, then press **Analytics** on a site's row in Settings → Sites and choose its
+  properties. Visits, engagement, key events and revenue come in for every day Google has, by landing page, channel, source, country and device. If you
+  made your own Google keys, turn on the Google Analytics Data API and Admin API and add the `analytics.readonly` scope first. A busy site with 5,000
+  pages can need about 8.5 GB for three years (decision 0141).
+- **Connect several Google accounts for Search Console.** If one stops working, or can't see a property any more, another that can
+  takes over by itself, so imports carry on when someone leaves. Settings → Integrations shows each account's address, and
+  says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you
+  reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
+  the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
+- **Groups, branded and anonymized queries in the API and MCP.** Read a site's groups and how each did, compare branded searches with the rest, and see how much
+  Google anonymizes. Questions to Search Console can name a group and join conditions with "or" (decision 0166).
+- **Get groups suggested.** **Groups** suggests page groups from a site's folders and keyword groups from searches that share words and pages. Look at what
+  each finds before you save it (decision 0165).
+- **Follow parts of a site as groups.** A site has a new screen, **Groups**. Group pages by folder, by brief tag or by any rule on their URLs, and searches
+  by their words, or choose them by hand. New pages and searches join by themselves. Each group has its figures, its trend and what in it is rising and
+  falling. Any group, or every group marked as a priority, is also a filter on Pages, Opportunities and Search Console (decision 0164).
+- **See how much Google anonymizes.** Search Console has an **Anonymized** list: the share of clicks and impressions from searches Google counts but doesn't name,
+  over time and by page. Days that aren't fully imported are left out and never counted as anonymized (decision 0163).
+- **Tell branded searches from the rest.** Search Console has a **Branded** list. Add the names people use for a site, see which searches they find
+  before you save, and compare your split with Google's own. Misspellings of longer names count too. **Branded** and **Not branded** are filters on Search
+  Console, Pages and Opportunities (decision 0162).
+- **Save filters and use them again.** Save the filters in use under a name, keep them to yourself or share them with the workspace. A pasted list can now
+  have thousands of lines and still be linked to. Shared filters are in the workspace's export (decision 0161).
+- **Alerts for each site.** Each time new Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer shown, pages
+  rising, searches that left or reached the top 10, and figures that stopped coming in. **Alerts** in the site's menu shows what changed, day by day, with the pages or
+  searches behind it and what to do next. Resolve, snooze or dismiss each one, and choose the checks and their limits for each site. For owners and admins. A worker thread is
+  kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
+- **Set up your own alerts.** Pick clicks, impressions, CTR or position, some pages, searches, countries or devices, and a change or a limit. Before you save, it shows how
+  often it would have told you in the last 90 days (decision 0213).
+- **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
+  are kept encrypted (decision 0214).
+- **A slow webhook no longer holds up new briefs.** Webhooks are sent by a worker thread of their own (`WORKER_WEBHOOK_THREADS`), and more forms of private address are refused (decision 0214).
+- **A weekly summary** of one site or all of them, in the same places: clicks against the week before, what rose and fell, open alerts and what you published (decision 0215).
+- **Read alerts from the API and an AI agent.** `GET /api/v1/alerts` and the MCP tools `list_alerts` and `get_alert` give what changed, what is behind it and what a list leaves out (decision 0216).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
-  site reads every page in full once. Reports built on this come next (decision 0205).
+  site reads every page in full once. See decision 0205.
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
+- **Alerts.** Checks look at a site's figures, links and pages for problems and good news, and keep an alert for as long as each
+  lasts. A worker thread is kept for them, which `WORKER_ALERT_THREADS` changes (decision 0210).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
@@ -47,18 +98,43 @@ A brief keeps the builder version it was built with until you rebuild it.
   query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
   One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
   now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
-- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
-  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You choose what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
+- A Bing screen for each site: clicks, impressions and CTR over time beside an earlier period,
+  and the queries and pages Bing listed, with what is rising and falling.
+- Bing's crawling of a site over time, the addresses it had trouble with, and the pages other
+  sites link to, on the Bing screen.
+- Bing beside Google: a page's panel shows both, and a short report lists the queries one of
+  them has on its first page and the other doesn't.
+- The public API and MCP server read a site's Bing figures, and the guide says how to get a
+  key.
+- Alerts for Bing: clicks fell, and figures stopped coming in.
+- **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
+  impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
+  against a real Bing account (decision 0180).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
+- **Google can be asked whether each page of a site is in its index**, in turn, within what Google allows each Search Console property. Pages with clicks and new pages
+  go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
+- **Alerts for indexing and Core Web Vitals:** pages that dropped out of Google, new pages it hasn't indexed, too few pages in its index, and a site or pages that no
+  longer pass Core Web Vitals. Each has limits of its own for each site (decision 0201).
+- **Indexing, sitemaps and Core Web Vitals can be read through the API and by AI agents**, with what each answer leaves out in words. Only an owner's or admin's
+  token can, and nothing is asked of Google (decision 0200).
+- **Core Web Vitals**, a new screen under a site: how fast people using Chrome found the site and each page, on phones and on computers, over time, and the share of
+  clicks that go to pages that pass. A page Google has no figures for says so. It is off until someone starts it, and needs a free Google key,
+  `GOOGLE_CRUX_API_KEY`. New worker thread: `WORKER_VITALS_THREADS` (decision 0199).
+- **Indexing lists the sitemaps Search Console knows of**, with Google's errors and warnings, and how many of the pages in each are indexed. Each file is read once
+  a day while checking is on (decision 0198).
+- **Indexing shows what needs attention**: pages that dropped out of Google's index, new ones not in it after 14 days, pages in the sitemap that aren't indexed or
+  with clicks but not in it, pages Google picked another address for, and pages not crawled for 90 days. A site's sitemap is noted the next time its pages are found.
+- **Indexing**, a new screen under a site: how many pages Google has indexed over time, its reasons for the rest with what each means, and every page with its last crawl,
+  the address Google shows and its rich results. Open a page for its history. **Check now** asks about the pages you choose, and shows what is left of today's allowance. For
+  owners and admins (decision 0196).
 
 ## 1.9.0
 

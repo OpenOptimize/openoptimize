@@ -49,21 +49,18 @@ for (const width of [...PHONES, 640, 1024, 1440]) {
   })
 }
 
-test('at 390 px the search box ends its hint with an ellipsis, not halfway through a letter', async ({ page }) => {
+test('at 390 px the whole of the search box’s hint can be read', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 })
   await page.goto('/briefs')
   const search = page.getByRole('searchbox', { name: 'Search briefs and keywords' }).or(page.getByRole('textbox', { name: 'Search briefs and keywords' }))
-  await expect(search).toBeVisible()
+  await expect(search).toHaveAttribute('placeholder', 'Search briefs')
   await page.evaluate(() => document.fonts.ready)
-  // The hint is wider than the box at this width; an ellipsis says there is more.
   const fits = await search.evaluate((el: HTMLInputElement) => {
     const pen = document.createElement('canvas').getContext('2d')!
     pen.font = getComputedStyle(el).font
     return pen.measureText(el.placeholder).width <= el.clientWidth
   })
-  expect(fits, 'the hint fits at this width, so the test shows nothing').toBe(false)
-  expect(await search.evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
-  expect(await search.evaluate((el) => getComputedStyle(el, '::placeholder').textOverflow), 'the hint itself').toBe('ellipsis')
+  expect(fits).toBe(true)
 })
 
 for (const width of [360, 390, 640, 1024, 1440]) {

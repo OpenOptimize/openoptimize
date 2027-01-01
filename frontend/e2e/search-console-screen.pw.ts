@@ -14,7 +14,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await expect(chart.getByRole('button', { name: 'Total clicks' })).toHaveAttribute('aria-pressed', 'true')
     await expect(chart.getByRole('img')).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'gutter cleaning', exact: true })).toBeVisible()
-    await expect(page.getByText('Google hides the queries behind 40 of 100 clicks.')).toBeVisible()
+    await expect(page.getByText('Google anonymizes the queries behind 40 of 100 clicks.')).toBeVisible()
     await expectNoPageOverflow(page)
   })
 }
@@ -97,8 +97,8 @@ test('the table is narrowed, and only the filters go along to another list', asy
   await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ band: '10', show: 'declining', q: 'gutter', filters: JSON.stringify([{ on: 'query', operator: 'contains', value: 'ladder', to: '' }]) })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('list', { name: 'Filters in use' })).toHaveText('Query contains ladder')
-  // Part of the list, so nothing can be said of what Google hides.
-  await expect(page.getByText('Google hides')).toHaveCount(0)
+  // Part of the list, so nothing can be said of what Google anonymizes.
+  await expect(page.getByText('Google anonymizes')).toHaveCount(0)
   await page.getByRole('group', { name: 'List' }).getByRole('button', { name: 'Pages' }).click()
   await expect.poll(() => api.tablesAsked.at(-1)).toEqual({ type: 'web', by: 'pages', filters: JSON.stringify([{ on: 'query', operator: 'contains', value: 'ladder', to: '' }]) })
   await expect(page.getByLabel('Search URLs')).toHaveValue('')
@@ -143,9 +143,9 @@ test('what isn’t in yet is said', async ({ page, api }) => {
 test('it is only in the menu for owners and admins', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/search-console')
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Opportunities', 'Pages', 'Reports', 'Changes', 'Search Console'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Opportunities', 'Pages', 'Groups', 'Reports', 'Changes', 'Alerts', 'Search Console', 'Bing', 'Indexing', 'Core Web Vitals'])
   api.role = 'member'
   await page.reload()
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Pages', 'Changes'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Pages', 'Groups', 'Changes'])
   await expect(page.getByRole('heading', { name: 'Only owners and admins can see Search Console' })).toBeVisible()
 })

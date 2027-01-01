@@ -18,7 +18,7 @@ import contextlib
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import NoReturn
@@ -93,6 +93,10 @@ GAP_LONG = timedelta(days=30)
 # How near the oldest day Google keeps a day has to be to be looked for again once it is read.
 EDGE = timedelta(days=3)
 BATCH = 2000
+# Long jobs that nobody waits for, and imports, which somebody waits for only when it says who. Other
+# apps add their own.
+UNWAITED = {CHECK_JOB, JOIN_JOB, PROVISIONAL_JOB}
+IMPORTS = {IMPORT_JOB}
 # A day's pages add up to the property's own total or a little more. This much less, and by at
 # least so many, means Google left some out.
 SHORT = 0.9
@@ -111,11 +115,13 @@ REMOVE_AGAIN = timedelta(hours=1)
 
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NOT_CONNECTED = "Google is not connected any more. Connect it again, then import."
-WITHDRAWN = "Google no longer accepts the connection. Reconnect it, then import again."
+WITHDRAWN = (
+    "Google no longer accepts the account this property is read with. Reconnect it, then import again."
+)
 KEYS = "Google refused this install's keys. Check them against the guide."
 API_OFF = "The Search Console API is not turned on in the install's Google project. The guide says how."
 NO_ACCESS = (
-    "The connected Google account can't read this property. Give it access in Search Console, or "
+    "No connected Google account can read this property. Give one access in Search Console, or "
     "connect an account that has it."
 )
 REFUSED = "Google didn't accept the request for this property's figures."
@@ -164,13 +170,13 @@ def _by_itself(job: Job) -> bool:
     return "requested_by" not in job.payload
 
 
-def _someone_waits() -> bool:
+def someone_waits() -> bool:
     """Whether the thread for long jobs has any that somebody asked for. The queue is every
     workspace's. Joining figures to pages is quick, and follows an automatic import too."""
     ready = Job.objects.filter(
         kind__in=jobs.LONG_KINDS, status=Job.Status.QUEUED, run_after__lte=timezone.now()
-    ).exclude(kind__in=(CHECK_JOB, JOIN_JOB, PROVISIONAL_JOB))
-    return ready.filter(~Q(kind=IMPORT_JOB) | Q(payload__requested_by__isnull=False)).exists()
+    ).exclude(kind__in=UNWAITED)
+    return ready.filter(~Q(kind__in=IMPORTS) | Q(payload__requested_by__isnull=False)).exists()
 
 
 def _check_person(job: Job) -> None:
@@ -206,36 +212,66 @@ def run(job: Job) -> None:
         job.payload.pop("days_later", None)
         _pause(job)
     except google.Withdrawn:
-        raise jobs.JobFailed(WITHDRAWN) from None
+        if not _pass_on(job):
+            # An account that works but lost the property says more than a dead one tried after it.
+            raise jobs.JobFailed(NO_ACCESS if job.payload.get("shut_out") else WITHDRAWN) from None
     except google.KeysRefused:
         raise jobs.JobFailed(KEYS) from None
     except console.ApiOff:
         raise jobs.JobFailed(API_OFF) from None
     except console.NoAccess:
-        raise jobs.JobFailed(NO_ACCESS) from None
+        job.payload["shut_out"] = True
+        if not _pass_on(job):
+            raise jobs.JobFailed(NO_ACCESS) from None
     except console.BadRequest:
         raise jobs.JobFailed(REFUSED) from None
     except google.Unreachable:
         _pause(job, missed=True)
 
 
+def _pass_on(job: Job) -> bool:
+    """Go on with another account that may read the property, as this one can't any more. False
+    when every account has been tried (docs/decisions/0140)."""
+    found = _mine(job).first()
+    tried = [*job.payload.get("tried", []), job.payload.get("account", "")]
+    if found is None or _reader(found, tried) is None:
+        return False
+    job.payload["tried"] = tried
+    with contextlib.suppress(_Stopped):
+        _again(job, timezone.now(), status=Status.QUEUED)
+    return True
+
+
+def _reader(
+    found: Property, tried: Collection[str] = (), workspace: Workspace | None = None
+) -> connections.Connection | None:
+    workspace = workspace or Workspace.objects.select_related("organisation").get(id=found.workspace_id)
+    # Looked up around every question to Google, so the usual one is asked for by itself first.
+    if found.account is not None and str(found.account) not in tried:
+        usual = connections.get(workspace, found.account, found.level)
+        if usual is not None and usual.problem != connections.Problem.RECONNECT:
+            return usual
+    rows = connections.accounts(google.SEARCH_CONSOLE, workspace)
+    return connections.pick(rows, found.level, found.account, tried)
+
+
 class _Google:
     """The property's connection. A token lasts an hour, so it is asked for once a job, and
     once more if Google stops taking it."""
 
-    def __init__(self, workspace: Workspace, property_id) -> None:
-        self.workspace, self.property_id = workspace, property_id
+    def __init__(self, workspace: Workspace, property_id, tried: Collection[str] = ()) -> None:
+        self.workspace, self.property_id, self.tried = workspace, property_id, tried
         self.token = ""
-        row = self.connection()
-        self.sealed, self.grant = row.token_sealed, connections.revision(row)
+        self.remembered = False
+        self.row = self.connection()
+        self.sealed, self.grant = self.row.token_sealed, connections.revision(self.row)
 
     def connection(self) -> connections.Connection:
         """The one the property is read through now, as that can be changed part way."""
-        rows = Property.objects.in_workspace(self.workspace).filter(id=self.property_id)
-        level = rows.values_list("level", flat=True).first()
-        if level is None:
+        found = Property.objects.in_workspace(self.workspace).filter(id=self.property_id).first()
+        if found is None:
             raise _Stopped
-        return _check_connected(self.workspace, level)
+        return _check_connected(found, self.tried, self.workspace)
 
     def same(self) -> None:
         """One job reads through one connection, so no day or refusal mixes two accounts."""
@@ -263,16 +299,24 @@ class _Google:
         for _ in range(2):
             self.check()
             try:
-                return self._of_this(lambda: call(self.token))
+                answer = self._of_this(lambda: call(self.token))
             except console.TokenRefused:
                 self.token = ""
+                continue
+            if not self.remembered:
+                connections.remember(self.workspace, self.property_id, self.row)
+                self.remembered = True
+            return answer
         raise google.Withdrawn
 
 
-def _check_connected(workspace: Workspace, level: str) -> connections.Connection:
-    row = connections.reader(level, workspace)
+def _check_connected(
+    found: Property, tried: Collection[str] = (), workspace: Workspace | None = None
+) -> connections.Connection:
+    row = _reader(found, tried, workspace)
     if row is None:
-        raise jobs.JobFailed(NOT_CONNECTED)
+        # One that was tried and may still be connected can't read it, which is what to say.
+        raise jobs.JobFailed(NO_ACCESS if tried and _reader(found) else NOT_CONNECTED)
     return row
 
 
@@ -287,7 +331,8 @@ class _Run:
     def __init__(self, job: Job, found: Property, workspace: Workspace) -> None:
         self.job, self.found, self.workspace = job, found, workspace
         self.started = time.monotonic()
-        self.source = _Google(workspace, found.id)
+        self.source = _Google(workspace, found.id, job.payload.get("tried", []))
+        job.payload["account"] = str(self.source.row.id)
         if job.payload.get("grant") != self.source.grant:
             # What the last account couldn't be given says nothing about this one.
             _forget(job)
@@ -377,7 +422,7 @@ class _Run:
         """Hand over once this job has had its time. Never before it has got somewhere, or slow
         answers about which days there are could use up every job's time."""
         # An automatic import gives way at once to what somebody is waiting for.
-        if _by_itself(self.job) and _someone_waits():
+        if _by_itself(self.job) and someone_waits():
             self.hand_over(ASIDE)
         if self.moved and time.monotonic() - self.started > SLICE_SECONDS:
             self.hand_over()
@@ -702,8 +747,7 @@ def _empty(share: _Run, listed: dict[Source, dict[date, console.Row]]) -> set[tu
 
 def _connection(found: Property) -> connections.Connection:
     """When the connection the property is read through now was made."""
-    now = Property.objects.in_workspace(found.workspace_id).select_related("workspace").get(id=found.id)
-    return _check_connected(now.workspace, now.level)
+    return _check_connected(Property.objects.in_workspace(found.workspace_id).get(id=found.id))
 
 
 def _resting(found: Property) -> set[tuple[str, str]]:
@@ -987,7 +1031,10 @@ def _holding(job: Job) -> Iterator[Property]:
             raise _Stopped
         # Once the property is held: they may have been demoted while this waited for it.
         _check_person(job)
-        if connections.revision(_check_connected(job.workspace, found.level)) != job.payload["grant"]:
+        if (
+            connections.revision(_check_connected(found, job.payload.get("tried", [])))
+            != job.payload["grant"]
+        ):
             raise _Reconnected
         yield found
 
