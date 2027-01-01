@@ -37,3 +37,6 @@ about which pages the writing points to, and a deleted page is usually in no sit
 - A short list of links under an article, such as "Read next", is usually `other`, as the main text leaves it out.
 - On a page that marks no menu, a menu entry that is also a heading or paragraph of the page would be read as in the text.
 - Links added by scripts after the page loads are not seen, as pages are read without running them.
+
+A later check that is refused, gets a server error or gets no answer keeps the earlier answer, so a
+passing fault doesn't close a broken link or undo a redirect.

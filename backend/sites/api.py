@@ -36,7 +36,10 @@ from briefs.models import Brief
 from changes import notes as change_notes
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
+from googleindex import checking as google_index
 from publishing import holds as publish_holds
+from reports.models import SavedReport
+from webvitals import reading as web_vitals
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding, icons, indexing, limits
@@ -564,6 +567,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             PageScore,
             DismissedPage,
             DismissedIdea,
+            SavedReport,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
@@ -571,6 +575,8 @@ def delete_site(request: HttpRequest, site_id: UUID):
             gone._raw_delete(gone.db)
         change_notes.remove_for_site(workspace, site.id)
         publish_holds.remove_for_site(workspace, site.id)
+        google_index.leave(workspace, site.id)
+        web_vitals.leave(workspace, site.id)
         search_console.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))

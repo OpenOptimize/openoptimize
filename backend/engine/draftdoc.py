@@ -176,3 +176,13 @@ def from_html(html: str) -> dict:
         _read(body, out)
         out.end()
     return out.doc
+
+
+def title_of(doc: dict) -> str:
+    """The words of the document's first level 1 heading, or nothing."""
+    for node in doc.get("content") or []:
+        if node.get("type") == "heading" and (node.get("attrs") or {}).get("level") == 1:
+            words = "".join(child.get("text", "") for child in node.get("content") or [])
+            if words.strip():
+                return " ".join(words.split())
+    return ""

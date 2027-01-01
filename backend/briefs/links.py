@@ -160,6 +160,11 @@ def _titled(site: Site, title: str, h1: str) -> str:
     return said.removesuffix(site.title_suffix) if site.title_suffix else said
 
 
+def pages_of(workspace: Workspace, site: Site) -> list[dict]:
+    """The site's pages that can be suggested, as the scorer reads them."""
+    return _Pages(workspace, site).gathered()
+
+
 def of(brief: Brief) -> Links:
     """The brief's links, made again first if they are out of date."""
     workspace = brief.workspace

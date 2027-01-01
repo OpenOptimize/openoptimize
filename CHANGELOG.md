@@ -20,9 +20,23 @@ A brief keeps the builder version it was built with until you rebuild it.
   reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
   the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
+- **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
+- **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
+- **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,
+  with the sentence and the words to link. No content score changes. Scorer 0.12.0 (decision 0208).
+- **A page's panel shows its internal links:** the pages that link to it, what it links to, the words used, and which of those links are broken
+  or go through a redirect (decision 0207).
+- **Reports now has Internal links:** pages nothing links to in its text, pages with few links that Google shows, broken links and links through a
+  redirect, pages far from the home page, and the words used to link to each page (decision 0206).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
-  site reads every page in full once. Reports built on this come next (decision 0205).
+  site reads every page in full once. See decision 0205.
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
+- **Groundwork for alerts.** Checks look at a site's figures, links and pages for problems and good news, and keep an alert for as long as each
+  lasts. A worker thread is kept for them, which `WORKER_ALERT_THREADS` changes (decision 0210).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
@@ -32,9 +46,6 @@ A brief keeps the builder version it was built with until you rebuild it.
   query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
   One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
   now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
-- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
-  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
@@ -44,6 +55,22 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
+- **Google can be asked whether each page of a site is in its index**, in turn, within what Google allows each Search Console property. Pages with clicks and new pages
+  go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
+- **Alerts for indexing and Core Web Vitals:** pages that dropped out of Google, new pages it hasn't indexed, too few pages in its index, and a site or pages that no
+  longer pass Core Web Vitals. Each has limits of its own for each site (decision 0201).
+- **Indexing, sitemaps and Core Web Vitals can be read through the API and by AI agents**, with what each answer leaves out in words. Only an owner's or admin's
+  token can, and nothing is asked of Google (decision 0200).
+- **Core Web Vitals**, a new screen under a site: how fast people using Chrome found the site and each page, on phones and on computers, over time, and the share of
+  clicks that go to pages that pass. A page Google has no figures for says so. It is off until someone starts it, and needs a free Google key,
+  `GOOGLE_CRUX_API_KEY`. New worker thread: `WORKER_VITALS_THREADS` (decision 0199).
+- **Indexing lists the sitemaps Search Console knows of**, with Google's errors and warnings, and how many of the pages in each are indexed. Each file is read once
+  a day while checking is on (decision 0198).
+- **Indexing shows what needs attention**: pages that dropped out of Google's index, new ones not in it after 14 days, pages in the sitemap that aren't indexed or
+  with clicks but not in it, pages Google picked another address for, and pages not crawled for 90 days. A site's sitemap is noted the next time its pages are found.
+- **Indexing**, a new screen under a site: how many pages Google has indexed over time, its reasons for the rest with what each means, and every page with its last crawl,
+  the address Google shows and its rich results. Open a page for its history. **Check now** asks about the pages you choose, and shows what is left of today's allowance. For
+  owners and admins (decision 0196).
 
 ## 1.9.0
 

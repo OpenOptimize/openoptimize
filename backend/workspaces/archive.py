@@ -81,8 +81,18 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from reports.models import SavedReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -100,6 +110,7 @@ from sites.models import (
     SiteSource,
 )
 from usage.models import Budget, CostRecord
+from webvitals.models import PageVitals, SiteVitals, VitalsCheck
 
 from .markdown import to_markdown
 from .models import ExportPart, WorkspaceExport
@@ -155,6 +166,13 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     BrandQueryDay: "search-brand-query-days.json",
     HourTotal: "search-hour-totals.json",
     HourPage: "search-hour-page-days.json",
+    PageIndex: "index-pages.json",
+    IndexChange: "index-changes.json",
+    IndexDay: "index-days.json",
+    Sitemap: "index-sitemaps.json",
+    SitemapPage: "index-sitemap-pages.json",
+    SiteVitals: "web-vitals-sites.json",
+    PageVitals: "web-vitals-pages.json",
     Schedule: "schedules.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
@@ -162,6 +180,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageKeyword: "page-keywords.json",
     DismissedPage: "dismissed-pages.json",
     DismissedIdea: "dismissed-ideas.json",
+    SavedReport: "saved-reports.json",
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
@@ -188,10 +207,16 @@ LEFT_OUT: dict[type[models.Model], str] = {
     WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
     ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
+    SiteShare: "How the day's checks of a property are shared out. It is worked out again each time.",
+    SitemapCheck: "When Search Console was last asked for a site's sitemaps. It is asked again each day.",
+    VitalsCheck: "How the last round of Core Web Vitals went. It goes round again each day.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",
 }
+
+# Google's own names for how a page stands in its index.
+INDEX_WORDS = ("verdict", "robots", "indexing", "fetch", "rich", "crawled_as")
 
 # Never written, whatever model they turn up on.
 SECRET_FIELDS = {
@@ -582,6 +607,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
 
+        reports = _JsonList(archive, path("saved-reports.json"), redactor)
+        for row in (
+            SavedReport.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("site_id", "name")
+            .iterator(chunk_size=500)
+        ):
+            reports.add(_row(row), _named(SavedReport, "report"))
+        reports.close()
+
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)
         for row in (
@@ -660,6 +695,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (BrandQueryDay, ("property", "query"), ("brand",)),
             (HourTotal, ("property",), ()),
             (HourPage, ("property", "address"), ()),
+            (PageIndex, ("page",), INDEX_WORDS),
+            (IndexChange, ("page",), INDEX_WORDS),
+            (IndexDay, ("site",), ()),
+            (Sitemap, ("site",), ("key", "within", "kind")),
+            (SitemapPage, ("sitemap", "page"), ()),
+            (SiteVitals, ("site",), ("form",)),
+            (PageVitals, ("page",), ("form",)),
             (Schedule, (), ("kind",)),
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
@@ -763,6 +805,12 @@ page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
 link-checks.json   What each address those links name answered.
+page-keywords.json     The target keyword chosen for each page.
+page-scores.json       Each page's content scores.
+keyword-briefs.json    What those scores were worked out against.
+dismissed-pages.json   Pages taken off Opportunities.
+dismissed-ideas.json   Ideas taken off Opportunities.
+saved-reports.json     Reports saved under a name, with their settings.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
 search-*.json      What was imported from Search Console. Figures name their address and
@@ -770,6 +818,13 @@ search-*.json      What was imported from Search Console. Figures name their add
                    what each is. search-days.json lists the days of web search held whole,
                    and search-parts.json those of every other kind. Never add two files or
                    two sources together: they split the same clicks in different ways.
+index-pages.json   What Google last answered about each page in its index, in full.
+index-changes.json Every change in how a page stood in Google's index, and when it was seen.
+index-days.json    How many of each site's pages were indexed, by day, and Google's reasons.
+index-sitemaps.json       Each site's sitemaps, as Google and the last read had them.
+index-sitemap-pages.json  Which pages each of those sitemaps held.
+web-vitals-sites.json     Each site's Core Web Vitals, as Google last gave them.
+web-vitals-pages.json     The same for each page.
 schedules.json     What is done again and again by itself, such as looking for new
                    days of one of the search-properties.json, and when it is next due.
 publish-connections.json  The websites drafts are sent to, without their passwords.
