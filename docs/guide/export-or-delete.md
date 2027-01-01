@@ -46,6 +46,9 @@ The download is a zip file. It holds:
   (`web-vitals-sites.json`, `web-vitals-pages.json`);
 - the notes people put on its sites' charts and the pages each is about (`notes.json`,
   `note-pages.json`);
+- SEO tests, with the pages each is of (`seo-tests.json`, `seo-test-pages.json`);
+- how its sites' pages changed, with what each said (`page-versions.json`);
+- which of its pages moved, and from where (`page-moves.json`);
 - the alerts of its sites (`alerts.json`), and which checks are on for each and with what limits
   (`alert-checks.json`);
 - what every paid call cost (`usage.json`) and the monthly budget

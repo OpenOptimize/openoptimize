@@ -62,6 +62,7 @@ HOOK_KINDS = ("deliver_webhook",)
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (
     "index_site",
+    "reread_site",
     "check_links",
     "import_search_console",
     "check_search_console",

@@ -63,7 +63,7 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
-from changes.models import Note, NotePage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     AppearanceDay,
@@ -239,6 +239,10 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     LinkCheck: "link-checks.json",
     Note: "notes.json",
     NotePage: "note-pages.json",
+    SeoTest: "seo-tests.json",
+    SeoTestPage: "seo-test-pages.json",
+    PageVersion: "page-versions.json",
+    Move: "page-moves.json",
     SiteCheck: "alert-checks.json",
     OwnAlert: "own-alerts.json",
     Alert: "alerts.json",
@@ -749,7 +753,14 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             built.add(_row(row), _named(KeywordBrief))
         built.close()
         # What people wrote on the site's charts.
-        for model, order in ((Note, ("site_id", "start", "id")), (NotePage, ("note_id", "key"))):
+        for model, order in (
+            (Note, ("site_id", "start", "id")),
+            (NotePage, ("note_id", "key")),
+            (SeoTest, ("site_id", "changed", "id")),
+            (SeoTestPage, ("test_id", "key")),
+            (PageVersion, ("page_id", "found")),
+            (Move, ("old_key", "new_key", "id")),
+        ):
             said = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             rows = model.objects.in_workspace(workspace).order_by(*order)
             for row in rows.iterator(chunk_size=500):
@@ -966,6 +977,10 @@ dismissed-ideas.json   Ideas taken off Opportunities.
 saved-reports.json     Reports saved under a name, with their settings.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
+page-versions.json What each page said from one read to the next, kept when it changed.
+page-moves.json     Which addresses moved to another page, when, and whether that was undone.
+seo-tests.json     Changes whose effect on clicks is measured. seo-test-pages.json has the
+                   addresses each is of.
 search-*.json      What was imported from Search Console. Figures name their address and
                    search by number: search-addresses.json and search-queries.json say
                    what each is. search-days.json lists the days of web search held whole,

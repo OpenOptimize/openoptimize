@@ -77,6 +77,7 @@ from . import webhooks
 from .alertsdata import router as alerts_router
 from .allsites import router as all_sites_router
 from .bingdata import router as bing_router
+from .changes import router as changes_router
 from .indexing import router as indexing_router
 from .links import router as links_router
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
@@ -112,8 +113,8 @@ v1 = NinjaAPI(
     version="1",
     description=(
         "Create briefs, read them, score drafts against them, send drafts to WordPress, query the "
-        "Search Console figures of your sites, and see which of their pages are indexed and how fast "
-        "people find them. Every request carries an access token made by a "
+        "Search Console figures of your sites, read what changed on them, and see which of their pages "
+        "are indexed and how fast people find them. Every request carries an access token made by a "
         "workspace owner or admin. A token acts inside its workspace only, and can do only what the "
         "person who made it can do there now."
     ),
@@ -130,6 +131,7 @@ v1.add_router("", groups_router)
 v1.add_router("", bing_router)
 v1.add_router("", alerts_router)
 v1.add_router("", all_sites_router)
+v1.add_router("", changes_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { TestOffer } from '@/components/site/TestOffer'
 import type { JSONContent } from '@tiptap/react'
 import type { PageMeta } from '@openoptimize/scorer'
 import { Check, Copy, ExternalLink, Send as SendIcon, TriangleAlert } from 'lucide-react'
@@ -285,6 +286,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               <p><span className="font-medium text-good">Sent</span>{sentAs(post, to.time_zone)}. <OpenPost href={post.edit_link}>Open in WordPress</OpenPost></p>
               {leftOut(row!.left_out).map((text) => <p key={text} className="text-muted-foreground">{text}</p>)}
               <SeoByHand page={page} fields={row!.left_out.seo ?? []} />
+              {post.status === 'publish' && state.briefId && <TestOffer briefId={state.briefId} />}
               <button type="button" className={`ml-auto ${primary}`} onClick={close}>Done</button>
             </div>
           )

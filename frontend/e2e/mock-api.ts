@@ -11,6 +11,7 @@ import type { ChartPoint, Linkers, PageLinks, ReportAnswer, ReportDays, ReportLi
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { AcrossSites, AllSites, Attention, GroupOfSites, MoveReport, OverviewLayout, SiteChoice, SiteMove } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
+import type { Joined, Move, MoveList, PageChangeDetail, PageChangeList, Rereading, SearchUpdates, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -462,6 +463,19 @@ export class MockApi {
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
   marksFail = false
+  seoTests: SeoTest[] = []
+  testResults: Record<string, SeoTestResult> = {}
+  testsStarted: Record<string, unknown>[] = []
+  moves: Move[] = []
+  movesAsked: Record<string, unknown>[] = []
+  /** Old addresses the server won't join, and why. */
+  movesRefused: Record<string, string> = {}
+  /** The update that could be tested, or null when there is none. */
+  testOffer: SeoTestOffer | null = null
+  pageChanges: PageChangeDetail[] = []
+  pagesRecorded = 0
+  rereading: Rereading = { on: false, pages: 0, paid: 0, ready: false, reading: false, last: null, next: null }
+  searchUpdates: SearchUpdates = { updates: [], read: null, failed: false, on: true }
   marksAsked: Record<string, string>[] = []
   /** What the pages found by title or address are. */
   pageNames: (NamedPage & { id: string })[] = []
@@ -1179,12 +1193,64 @@ export class MockApi {
       const kind = url.searchParams.get('kind')
       const rows = this.marks.filter((m) => !kind || m.kind === kind)
       const of = (k: MarkKind) => this.marks.filter((m) => m.kind === k).length
-      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send') }, page: 1, page_size: 50 } satisfies ChangeList)
+      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update'), page: of('page'), test: of('test'), move: of('move') }, page: 1, page_size: 50 } satisfies ChangeList)
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/page-changes$/.test(path)) {
+      const [what, of] = [url.searchParams.get('what'), url.searchParams.get('page_id')]
+      const rows = this.pageChanges.filter((c) => (!what || (c.changed as string[]).includes(what)) && (!of || c.page.id === of)).map(({ was: _was, now: _now, ...row }) => row)
+      return json({ rows, total: rows.length, page: 1, page_size: 50, recorded: this.pagesRecorded } satisfies PageChangeList)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/page-changes\/[^/]+$/.test(path)) {
+      const found = this.pageChanges.find((c) => path.endsWith(`/${c.id}`))
+      return found ? json(found) : json({ detail: 'That change is no longer there.' }, 404)
+    }
+    if (/^\/sites\/[^/]+\/rereading$/.test(path)) {
+      if (method === 'PUT') this.rereading = { ...this.rereading, on: (request.postDataJSON() as { on: boolean }).on }
+      return json(this.rereading)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/search-updates$/.test(path)) return json(this.searchUpdates)
     if (method === 'GET' && /^\/sites\/[^/]+\/page-names$/.test(path)) {
       const q = (url.searchParams.get('q') ?? '').toLowerCase()
       return json(this.pageNames.filter((p) => `${p.title} ${p.address}`.toLowerCase().includes(q)))
     }
+    if (/^\/sites\/[^/]+\/moves$/.test(path)) {
+      if (method === 'GET') {
+        const of = url.searchParams.get('page_id')
+        const rows = this.moves.filter((m) => !of || (m.page.id === of && !m.apart))
+        return json({ rows, total: rows.length, page: 1, page_size: 50 } satisfies MoveList)
+      }
+      const body = request.postDataJSON() as { moves: { old: string; new: string }[]; day?: string }
+      this.movesAsked.push(body)
+      const problems = body.moves.filter((m) => this.movesRefused[m.old]).map((m) => ({ ...m, why: this.movesRefused[m.old]! }))
+      const joined = body.moves.filter((m) => !this.movesRefused[m.old])
+      this.moves = [...joined.map((m, i): Move => ({ id: `n${this.moves.length + i}`, old: new URL(m.old, 'https://example.com').href, page: this.pageNames[0]!, how: 'person', day: body.day ?? null, by: 'Sam', apart: false })), ...this.moves]
+      return json({ joined: joined.length, problems, outside: joined.filter((m) => m.old.startsWith('https://old.')).length } satisfies Joined)
+    }
+    const parted = /^\/sites\/[^/]+\/moves\/([^/]+)\/(apart|together)$/.exec(path)
+    if (parted) {
+      this.moves = this.moves.map((m) => (m.id === parted[1] ? { ...m, apart: parted[2] === 'apart' } : m))
+      return json(this.moves.find((m) => m.id === parted[1]))
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) {
+      const size = 20
+      const at = this.seoTests.findIndex((t) => t.id === url.searchParams.get('at'))
+      const page = at < 0 ? Number(url.searchParams.get('page') ?? 1) : Math.floor(at / size) + 1
+      return json({ rows: this.seoTests.slice((page - 1) * size, page * size), total: this.seoTests.length, page, page_size: size } satisfies SeoTestList)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) {
+      const body = request.postDataJSON() as { name: string; weeks: number; changed?: string; pages?: string[]; send?: string }
+      this.testsStarted.push(body)
+      const test: SeoTest = { id: `t${this.seoTests.length + 1}`, name: body.name, changed: body.changed ?? this.testOffer!.day, weeks: body.weeks, ready: '2027-01-05', over: false, pages: body.send ? [this.testOffer!.page] : this.pageNames.filter((p) => body.pages?.includes(p.id)), by: 'Sam', brief: null, revision: null, score: null, score_before: null }
+      this.seoTests = [test, ...this.seoTests]
+      return json(test, 201)
+    }
+    const tested = /^\/sites\/[^/]+\/seo-tests\/([^/]+)$/.exec(path)?.[1]
+    if (tested && method === 'DELETE') {
+      this.seoTests = this.seoTests.filter((t) => t.id !== tested)
+      return route.fulfill({ status: 204 })
+    }
+    if (tested) return this.testResults[tested] ? json(this.testResults[tested]) : json({ detail: 'That test is no longer there. Someone may have deleted it.' }, 404)
+    if (method === 'GET' && /^\/briefs\/[^/]+\/seo-test-offer$/.test(path)) return json(this.testOffer)
     const noted = /^\/sites\/[^/]+\/notes(?:\/([^/]+))?$/.exec(path)
     if (noted) {
       const rest = this.marks.filter((m) => m.id !== noted[1])

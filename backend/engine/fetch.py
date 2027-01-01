@@ -330,12 +330,19 @@ async def _site_file(url: str, accept: str, limit: int) -> tuple[bytes, str, str
 
 
 def read_site_file(
-    url: str, *, accept: str = "*/*", limit: int = SITE_FILE_MAX_BYTES
+    url: str, *, accept: str = "*/*", limit: int = SITE_FILE_MAX_BYTES, seconds: float | None = None
 ) -> tuple[bytes, str, str]:
     """The bytes of a file such as a sitemap or `robots.txt`, the address it was finally
     read from and its content type. Raises `Blocked` for an address that is not public,
-    and `httpx.HTTPError` for one that could not be read."""
-    return asyncio.run(_site_file(url, accept, limit))
+    and `httpx.HTTPError` for one that could not be read, or not within `seconds` in all."""
+
+    async def whole() -> tuple[bytes, str, str]:
+        try:
+            return await asyncio.wait_for(_site_file(url, accept, limit), seconds)
+        except TimeoutError as e:
+            raise httpx.ReadTimeout("It took too long") from e
+
+    return asyncio.run(whole())
 
 
 @dataclass

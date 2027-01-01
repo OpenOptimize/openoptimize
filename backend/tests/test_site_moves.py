@@ -474,7 +474,7 @@ def test_a_page_named_after_the_question_mark_is_not_the_home_page(owner):
 def test_homepage_redirect_keeps_the_destination_page_query(owner, shown):
     old, new = two(owner)
     target = f"{OTHER}?p=14"
-    feed(old, WWW, span(10, MOVED - DAY, {WWW: 9}))
+    feed(old, WWW, {**span(10, MOVED - DAY, {WWW: 9}), **span(3, D3, {f"{WWW}left": 1})})
     visits = {OTHER: 8}
     if shown:
         visits[target] = 2
@@ -486,7 +486,7 @@ def test_homepage_redirect_keeps_the_destination_page_query(owner, shown):
     said = look(owner, move(owner, old, new), show="all")
     assert states(said) == {WWW: (target, "redirect", "across" if shown else "unseen")}
     [matched] = said["pages"]
-    assert matched["now_new"] == (2 if shown else 0)
+    assert matched["now_new"] == (6 if shown else 0)
 
 
 @pytest.mark.parametrize("covers", ["/", "/en/"])

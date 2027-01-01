@@ -1287,7 +1287,7 @@ export type AlertLimit = { name: string; title: string; value: number; usual: nu
 export type AlertCheck = { name: string; title: string; about: string; source: string; on: boolean; limits: AlertLimit[]; unsure: string; day: string | null }
 
 /** What kind of change is marked on a chart (decision 0170). */
-export type MarkKind = 'note' | 'send'
+export type MarkKind = 'note' | 'send' | 'update' | 'page' | 'test' | 'move'
 export type NamedPage = { id: string | null; title: string; address: string }
 export type Mark = {
   kind: MarkKind
@@ -1305,6 +1305,105 @@ export type Mark = {
   score: number | null
 }
 export type MarkList = { marks: Mark[] }
+/** A change to some pages whose effect on clicks is measured (decision 0173). */
+export type SeoTest = {
+  id: string
+  name: string
+  changed: string
+  weeks: number
+  /** The last day of figures it waits for, and whether there are any for it. */
+  ready: string
+  over: boolean
+  pages: NamedPage[]
+  by: string
+  brief: string | null
+  revision: number | null
+  score: number | null
+  score_before: number | null
+}
+/** An old address that is one page with a new one, or that someone took apart from it. */
+export type Move = { id: string; old: string; page: NamedPage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
+export type MoveList = { rows: Move[]; total: number; page: number; page_size: number }
+export type Joined = { joined: number; problems: { old: string; new: string; why: string }[]; /** Joined, but the site doesn't cover the old address, so it adds no figures. */ outside: number }
+export type SeoTestList = { rows: SeoTest[]; total: number; page: number; page_size: number }
+export type SeoTestPages = { page: NamedPage; now: Numbers; before: Numbers }[]
+export type SeoTestResult = {
+  state: 'early' | 'missing' | 'gone' | 'few' | 'short' | 'alone' | 'up' | 'down' | 'none'
+  before: DayRange
+  after: DayRange
+  /** Parts of what clicks would have been: 0.1 is a tenth more. */
+  low: number | null
+  high: number | null
+  similar_change: number | null
+  weeks: number
+  now: Numbers | null
+  was: Numbers | null
+  pages: SeoTestPages
+  similar: SeoTestPages
+  /** Tested pages left out, with too few weeks of figures before the change. */
+  young: { id: string; title: string; address: string }[]
+  /** Days Google gave no more rows, so its smallest pages may be missing. */
+  cut_short: number
+  unread: number
+  updates: string[]
+  changes: { day: string; page: NamedPage }[]
+}
+export type SeoTestOffer = { site: string; send: string; day: string; page: NamedPage }
+export type PageChangePart = 'blocked' | 'status' | 'redirect' | 'address' | 'title' | 'description' | 'headings' | 'text' | 'links' | 'canonical' | 'robots'
+/** One time a page was different from the read before (decision 0172). */
+export type PageChange = {
+  id: string
+  page: NamedPage
+  /** When it was first read like this, and when it was last read as before. */
+  found: string
+  since: string | null
+  changed: PageChangePart[]
+  status: number | null
+  redirect: string
+  blocked: boolean
+  words: number | null
+  words_before: number | null
+}
+export type PageChangeList = { rows: PageChange[]; total: number; page: number; page_size: number; recorded: number }
+/** What a page said. Null is what isn't known. */
+export type PageSaid = {
+  address: string
+  blocked: boolean
+  status: number | null
+  redirect: string
+  title: string | null
+  description: string | null
+  headings: [number, string][] | null
+  words: number | null
+  text: string | null
+  links: [string, string][] | null
+  canonical: string | null
+  robots: string | null
+}
+export type PageChangeDetail = PageChange & { was: PageSaid; now: PageSaid }
+export type Rereading = { on: boolean; pages: number; paid: number; ready: boolean; reading: boolean; last: string | null; next: string | null }
+/** One of Google's search updates, and what the site's clicks did around it (decision 0171). */
+export type SearchUpdate = {
+  id: string
+  name: string
+  link: string
+  announced: string | null
+  start: string | null
+  end: string | null
+  source: 'web' | 'discover'
+  state: 'announced' | 'running' | 'early' | 'missing' | 'few' | 'short' | 'none' | 'up' | 'down'
+  ready: string | null
+  before: DayRange | null
+  after: DayRange | null
+  clicks_before: number | null
+  clicks_after: number | null
+  /** As a part of the clicks before: -0.1 is a tenth fewer. */
+  change: number | null
+  ordinary: { low: number; high: number; count: number } | null
+  also: string[]
+}
+/** `on` is false when the install doesn't read Google's list. */
+export type SearchUpdates = { updates: SearchUpdate[]; read: string | null; failed: boolean; on: boolean }
 export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }
 
 /** A box of a site's Overview, as one person arranged it (decision 0226). No boxes: they haven't. */

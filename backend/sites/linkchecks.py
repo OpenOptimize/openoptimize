@@ -84,7 +84,7 @@ def run(job: Job) -> None:
     if site is None:
         return
     scopes = list(SiteScope.objects.in_workspace(workspace_id).filter(site=site).order_by("position", "id"))
-    rules, delay = indexing._rules(job, site, scopes)
+    rules, delay, _ = indexing._rules(job, site, scopes)
     pace = indexing._paced(workspace_id, site.id, site.rate, delay, lambda: jobs.heartbeat(job))
     pending = wanted(workspace_id, site, rules)
     # An older answer for an address a page was just read at is out of date, and must not come back.

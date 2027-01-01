@@ -53,6 +53,7 @@ from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import api as briefs_api
 from briefs import jobs, uploads
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
+from changes.models import Move
 from engine import build as build_mod
 from engine import sitemaps
 from engine.fetch import Fetched
@@ -1462,6 +1463,13 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
             while jobs.run_next(("discover_site_pages",)):
                 pass
     assert Page.objects.exclude(id__in=SitePage.objects.values("page_id")).count() == 1
+
+    # Two pages said to be one, taken apart, and joined again, with both sites listing one of them.
+    pair = {"moves": [{"old": "https://acme.example/au/b", "new": "https://acme.example/au/a"}]}
+    assert send(owner, "post", f"/api/sites/{site['id']}/moves", pair).json()["joined"] == 1
+    move = f"/api/sites/{site['id']}/moves/{Move.objects.get().id}"
+    for to in ("apart", "together", "apart"):
+        assert send(owner, "post", f"{move}/{to}", {}).status_code == 200
 
     # A page search through the public API, its choice there, and the build.
     found = [

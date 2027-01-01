@@ -44,7 +44,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from changes.models import Note, NotePage
+from changes.models import Move, Note, NotePage, PageVersion, SeoTest, SeoTestPage
 from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     SOURCE_FIGURES,
@@ -135,6 +135,10 @@ LOCK_ORDER = (
     LinkCheck,
     Note,
     NotePage,
+    Move,
+    PageVersion,
+    SeoTest,
+    SeoTestPage,
     PublishConnection,
     # Only a job that holds the workspace writes the rest of what Google said of its pages.
     SiteShare,
@@ -235,6 +239,10 @@ ORDER = (
     BingKey,
     NotePage,
     Note,
+    Move,
+    PageVersion,
+    SeoTestPage,
+    SeoTest,
     Alert,
     SiteCheck,
     OwnAlert,

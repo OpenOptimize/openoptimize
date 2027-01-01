@@ -274,6 +274,8 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
+/** Filters for a list. One with several values is sent once for each. */
+type Asked = Record<string, string | number | string[] | undefined>
 export type BingQuestion = { what?: 'totals' | 'queries' | 'pages' | 'crawl' | 'issues' | 'links'; start?: string; end?: string; limit?: number; offset?: number }
 export type BingRow = { name: string; clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null; crawled?: number | null; errors?: number | null; in_index?: number | null; links?: number | null; http_code?: number | null; issues?: string[] }
 export type BingAnswer = { url: string; imported_at: string | null; start: string | null; end: string | null; total_rows: number; notes: string[]; rows: BingRow[] }
@@ -361,7 +363,6 @@ export type SiteMoveReport = SiteMove & {
   page_size: number
   notes: string[]
 }
-type Asked = Record<string, string | number | undefined>
 
 type ReportSetting = {
   name: string
@@ -423,6 +424,72 @@ export type ReportAnswer = {
   notes: string[]
   chart: ReportChart | null
 }
+
+export type SitePage = { address: string; title: string }
+/** A page of a list, with what to know before using it. */
+export type Listed<T> = { items: T[]; total: number; page: number; page_size: number; notes: string[] }
+export type SiteChange = {
+  kind: 'note' | 'send' | 'update' | 'page' | 'test' | 'move'
+  id: string
+  start: string
+  end: string | null
+  title: string
+  whole_site: boolean
+  pages: SitePage[]
+  by: string
+  brief: string | null
+  score: number | null
+}
+/** What a page said. Null is what wasn't learned. */
+export type PageSaid = {
+  address: string
+  blocked: boolean
+  status: number | null
+  redirect: string
+  title: string | null
+  description: string | null
+  headings: [number, string][] | null
+  words: number | null
+  text: string | null
+  links: [string, string][] | null
+  canonical: string | null
+  robots: string | null
+}
+export type PageChange = { id: string; page: SitePage; found: string; since: string | null; changed: Exclude<keyof PageSaid, 'words'>[]; words: number | null; words_before: number | null }
+export type SiteUpdate = {
+  id: string
+  name: string
+  link: string
+  announced: string | null
+  start: string | null
+  end: string | null
+  source: string
+  state: 'announced' | 'running' | 'early' | 'missing' | 'few' | 'short' | 'up' | 'down' | 'none'
+  ready: string | null
+  clicks_before: number | null
+  clicks_after: number | null
+  change: number | null
+  ordinary: { low: number; high: number; count: number } | null
+  also: string[]
+}
+export type SeoTest = { id: string; name: string; changed: string; weeks: number; ready: string; over: boolean; pages: SitePage[]; by: string; brief: string | null; score: number | null; score_before: number | null }
+type Weeks = { start: string; end: string }
+type Numbers = { clicks: number; impressions: number; ctr: number | null; position: number | null }
+type Beside = { page: SitePage; now: Numbers; before: Numbers }
+export type SeoTestResult = {
+  state: 'early' | 'missing' | 'few' | 'short' | 'alone' | 'gone' | 'up' | 'down' | 'none'
+  before: Weeks
+  after: Weeks
+  low: number | null
+  high: number | null
+  similar_change: number | null
+  pages: Beside[]
+  similar: Beside[]
+  updates: string[]
+  changes: { day: string; page: SitePage }[]
+  notes: string[]
+}
+export type MovedPage = { id: string; old: string; page: SitePage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
 
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
 export type SearchSources = {
@@ -803,6 +870,40 @@ export class OpenOptimizeApi {
 
   runReport(siteId: string, report: string, question: ReportQuestion): Promise<ReportAnswer> {
     return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/reports/${encodeURIComponent(report)}`, question)
+  }
+
+  siteChanges(siteId: string, asked: Asked): Promise<Listed<SiteChange>> {
+    return this.#ofSite(siteId, 'changes', asked)
+  }
+
+  pageChanges(siteId: string, asked: Asked): Promise<Listed<PageChange>> {
+    return this.#ofSite(siteId, 'page-changes', asked)
+  }
+
+  pageChange(siteId: string, id: string): Promise<PageChange & { was: PageSaid; now: PageSaid }> {
+    return this.#ofSite(siteId, `page-changes/${encodeURIComponent(id)}`)
+  }
+
+  searchUpdates(siteId: string): Promise<{ items: SiteUpdate[]; read: string | null; notes: string[] }> {
+    return this.#ofSite(siteId, 'search-updates')
+  }
+
+  seoTests(siteId: string, asked: Asked): Promise<Listed<SeoTest>> {
+    return this.#ofSite(siteId, 'seo-tests', asked)
+  }
+
+  seoTest(siteId: string, id: string): Promise<SeoTestResult> {
+    return this.#ofSite(siteId, `seo-tests/${encodeURIComponent(id)}`)
+  }
+
+  moves(siteId: string, asked: Asked): Promise<Listed<MovedPage>> {
+    return this.#ofSite(siteId, 'moves', asked)
+  }
+
+  #ofSite<T>(siteId: string, what: string, asked: Asked = {}): Promise<T> {
+    const query = new URLSearchParams()
+    for (const [name, value] of Object.entries(asked)) for (const one of Array.isArray(value) ? value : [value]) if (one !== undefined) query.append(name, String(one))
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/${what}${query.size ? `?${query}` : ''}`)
   }
 
   linksReport(siteId: string, show?: string, page?: number): Promise<LinksReport> {

@@ -34,6 +34,17 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
   the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
   how it was worked out. For owners and admins (decision 0150).
+- **The API and AI agents can read what changed on a site.** Notes, sent pages, Google's updates, page changes, SEO tests and moved pages, each with what to know before using it. There are seven new
+  endpoints under `/api/v1/sites/{id}/` and seven new tools for agents. See [the guide](docs/guide/api.md#read-what-changed) and decision 0175.
+- **A page that moves keeps its history.** When a page redirects to a new address, or you say it moved, the old and new addresses are one page everywhere figures are shown. **Changes → Moved pages** lists them, joins one or
+  a pasted list, and undoes any of them, redirects from before this too. Two you separate stay apart, whatever the redirect says (decision 0174).
+- **Test what a change does.** Pick the pages you changed and the day, and **Changes → SEO tests** compares their clicks before and after with similar pages on your site that didn't change. It gives a range, not one
+  figure, and says when it is too early or there is too little data. After updating a live page from OpenOptimize you can start one in a click, with its content score before and after (decision 0173).
+- **See how your pages change.** Each read of a site is compared with the last: titles, descriptions, headings, text, links, canonicals, robots rules, status and redirects. **Changes → Page changes** shows what was
+  there and what is there now. Sites are read again every week from the next time you read their pages, for free and at their own reading speed, until you turn it off (decision 0172).
+- **See what Google's search updates did to your site.** Each is marked on every chart, and **Changes → Google updates** says whether clicks changed by more than they ordinarily do, with the pages and
+  searches that moved most. It says so when it is too early or there is too little data to tell. Your server reads Google's public list every six hours; `OPENOPTIMIZE_SEARCH_UPDATES=0` turns that
+  off (decision 0171).
 - **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
 - **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
 - **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,

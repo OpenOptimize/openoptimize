@@ -177,6 +177,8 @@ def someone_waits() -> bool:
     ready = Job.objects.filter(
         kind__in=jobs.LONG_KINDS, status=Job.Status.QUEUED, run_after__lte=timezone.now()
     ).exclude(kind__in=UNWAITED)
+    # A site's weekly read is queued by itself, for nobody (decision 0172).
+    ready = ready.exclude(payload__contains={"free": True})
     return ready.filter(~Q(kind__in=IMPORTS) | Q(payload__requested_by__isnull=False)).exists()
 
 

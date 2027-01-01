@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
-from django.db import close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection
 from django.utils import timezone
 
 from briefs import jobs
@@ -29,7 +29,13 @@ def work(kinds: tuple[str, ...] | None, once: bool, skip: tuple[str, ...] = ()) 
         # Housekeeping, such as deleting expired exports, is the main thread's alone.
         if kinds is None and (tidied is None or timezone.now() - tidied > jobs.HOUSEKEEPING_EVERY):
             for task in jobs.HOUSEKEEPING:
-                task()
+                try:
+                    task()
+                except OperationalError:
+                    raise  # Most likely no database, so nothing else would work either.
+                except Exception:
+                    # A chore that fails can't be let stop the work people are waiting for.
+                    log.exception("Housekeeping failed at %s", getattr(task, "__qualname__", task))
             tidied = timezone.now()
         if jobs.run_next(kinds, skip):
             continue

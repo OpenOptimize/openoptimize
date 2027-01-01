@@ -14,6 +14,8 @@ import { Legend, LineChart } from './LineChart'
 import { Linkers } from './Linkers'
 import { PageLinks } from './PageLinks'
 import { Marked, MarksBar } from './Marks'
+import { OldAddresses } from './MovedPages'
+import { OwnChanges } from './PageChanges'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
@@ -92,6 +94,8 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          <OwnChanges site={site} pageId={row.id} />
+          <OldAddresses site={site} page={row} />
           <PageLinks site={site} page={row.id} />
           <Linkers key={row.id} load={() => api.get<PageLinkers>(`/sites/${site.id}/pages/${row.id}/linkers`)} home={site.home} />
           {search && <BingOnPage site={site.id} page={row.id} period={search.period} />}

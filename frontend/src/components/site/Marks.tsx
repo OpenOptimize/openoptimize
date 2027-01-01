@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { Plus } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api } from '@/lib/api'
-import { glyphs, googleToday, MARK_KINDS, marksAt, placeMarks, type Placed } from '@/lib/marks'
+import { glyphs, googleToday, MARK_KINDS, QUIET, marksAt, placeMarks, type Placed } from '@/lib/marks'
 import { useCan } from '@/lib/session'
 import { count, daysName, shortAddress } from '@/lib/sites'
 import type { DayRange, Mark, MarkKind, MarkList, NamedPage, Site } from '@/lib/types'
@@ -22,10 +22,10 @@ const watch = (tell: () => void) => { watching.add(tell); return () => void watc
 function kindsOff() {
   if (off) return off
   try {
-    const kept = (localStorage.getItem(KEPT) ?? '').split(',')
+    const kept = (localStorage.getItem(KEPT) ?? QUIET.join()).split(',')
     off = MARK_KINDS.map(({ kind }) => kind).filter((kind) => kept.includes(kind))
   } catch {
-    off = []
+    off = [...QUIET]
   }
   return off
 }
@@ -99,7 +99,7 @@ export function useMarks(points: DayRange[], step: number) {
 }
 
 const days = (m: Mark) => ` ${m.end === null ? `since ${daysName(m.start, m.start)}` : daysName(m.start, m.end)}`
-const named = (m: Mark) => ({ note: 'Note', send: 'Sent' })[m.kind]
+const named = (m: Mark) => ({ note: 'Note', send: 'Sent', update: 'Google', page: 'Pages', test: 'SEO test', move: 'Moved' })[m.kind]
 
 /** Which pages it is about. Nothing for one about the whole site. */
 const about = (m: Mark) => (m.pages.length > 1 ? `, on ${count(m.pages.length)} pages` : m.pages[0] ? `, on ${m.pages[0].title || m.pages[0].address}` : '')
@@ -108,6 +108,10 @@ const about = (m: Mark) => (m.pages.length > 1 ? `, on ${count(m.pages.length)} 
 export function Shape({ kind, x = 5, y = 5 }: { kind: MarkKind; x?: number; y?: number }) {
   const paint = { fill: 'var(--foreground)', stroke: 'var(--panel)', strokeWidth: 1.5 }
   if (kind === 'send') return <path d={`M${x} ${y - 5}L${x + 5} ${y + 4}H${x - 5}Z`} {...paint} />
+  if (kind === 'update') return <path d={`M${x} ${y - 5}L${x + 5} ${y}L${x} ${y + 5}L${x - 5} ${y}Z`} {...paint} />
+  if (kind === 'page') return <rect x={x - 4} y={y - 4} width="8" height="8" {...paint} />
+  if (kind === 'test') return <path d={`M${x - 5} ${y - 4}H${x + 5}L${x} ${y + 5}Z`} {...paint} />
+  if (kind === 'move') return <path d={`M${x - 5} ${y - 5}L${x + 5} ${y}L${x - 5} ${y + 5}Z`} {...paint} />
   return <circle cx={x} cy={y} r="4" {...paint} />
 }
 const Icon = ({ kind }: { kind: MarkKind }) => <svg aria-hidden width="10" height="10" className="flex-none overflow-visible"><Shape kind={kind} /></svg>
@@ -118,6 +122,7 @@ export function MarkLayer({ placed, x, step, foot }: { placed: Placed[]; x: (n: 
   const y = (row: number) => foot - 1 - row * 11
   return (
     <g aria-hidden pointerEvents="none">
+      {placed.filter((p) => p.mark.kind === 'update').map(({ mark, from, to }) => <rect key={mark.id} data-band x={x(from) - 1} width={x(to) - x(from) + 2} y={0} height={foot} fill="var(--foreground)" opacity="0.05" />)}
       {placed.filter((p) => p.to > p.from).map(({ mark, from, to }) => {
         const row = drawn.find((g) => g.kind === mark.kind)?.row ?? 0
         return <line key={`${mark.kind}${mark.id}`} data-span={mark.kind} x1={x(from)} x2={x(to)} y1={y(row)} y2={y(row)} stroke="var(--foreground)" strokeWidth="2" opacity="0.45" />
@@ -176,3 +181,11 @@ export function MarksBar({ className = '' }: { className?: string }) {
 
 /** A page by its title, or by its address without the site's own part. */
 export const pageName = (page: NamedPage, site: Site) => page.title || shortAddress(page.address, site.home)
+
+/** A page's name, leading to it in Pages. One nobody has read leads to the page itself. */
+export function PageLink({ site, page }: { site: Site; page: NamedPage }) {
+  const name = pageName(page, site)
+  const look = 'max-w-full truncate hover:text-foreground hover:underline'
+  if (page.id === null) return <a href={page.address} target="_blank" rel="noreferrer" title={page.address} className={look}>{name}</a>
+  return <Link to={`/sites/${site.id}/pages?${new URLSearchParams({ q: new URL(page.address).pathname, open: page.id })}`} title={page.address} className={look}>{name}</Link>
+}
