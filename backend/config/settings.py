@@ -143,6 +143,7 @@ INSTALLED_APPS = [
     "reports",
     "googleindex",
     "webvitals",
+    "analytics",
     "changes",
     "filters",
     "alerts",

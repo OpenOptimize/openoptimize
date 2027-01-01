@@ -36,7 +36,7 @@ def test_one_a_site_uses_stays_listed_when_google_cannot_be_asked(owner, fake): 
     use(owner, site_for(owner), DOMAIN)
     fake.live.clear()
     found = owner.get(PATH).json()
-    assert found["problems"] == {"workspace": "reconnect"}
+    assert found["problems"] == [{"email": "sam@agency.example", "problem": "reconnect"}]
     assert [(p["site_url"], p["readable"]) for p in found["properties"]] == [(DOMAIN, False)]
 
 

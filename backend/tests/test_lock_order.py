@@ -91,6 +91,8 @@ ORDER = [
     "publishing_publishconnection",
     "googledata_siteproperty",
     "googledata_property",
+    "analytics_siteanalytics",
+    "analytics_analyticsproperty",
     "briefs_schedule",
     "briefs_brief",
     "briefs_sharelink",

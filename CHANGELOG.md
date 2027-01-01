@@ -22,6 +22,19 @@ A brief keeps the builder version it was built with until you rebuild it.
   or go through a redirect (decision 0207).
 - **Reports now has Internal links:** pages nothing links to in its text, pages with few links that Google shows, broken links and links through a
   redirect, pages far from the home page, and the words used to link to each page (decision 0206).
+- **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
+  property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
+  name in Settings → Sites (decision 0142).
+- **Import Google Analytics.** Connect it in Settings → Integrations, then press **Analytics** on a site's row in Settings → Sites and choose its
+  properties. Visits, engagement, key events and revenue come in for every day Google has, by landing page, channel, source, country and device. If you
+  made your own Google keys, turn on the Google Analytics Data API and Admin API and add the `analytics.readonly` scope first. A busy site with 5,000
+  pages can need about 8.5 GB for three years (decision 0141).
+- **Connect several Google accounts for Search Console.** If one stops working, or can't see a property any more, another that can
+  takes over by itself, so imports carry on when someone leaves. Settings → Integrations shows each account's address, and
+  says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you
+  reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
+  the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
   site reads every page in full once. See decision 0205.

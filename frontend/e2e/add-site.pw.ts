@@ -11,10 +11,10 @@ const FOLDERS = [
 
 function connect(api: MockApi) {
   api.google.configured = true
-  api.google.workspace = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam', problem: '', checked: null, revision: 'r1' }
+  api.google.accounts = [{ id: 'g1', product: 'search_console', level: 'workspace', email: 'sam@agency.example', connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '', checked: null, revision: 'r1' }]
   api.workspaceProperties.properties = [
-    { level: 'workspace', site_url: DOMAIN, readable: true, sites: [{ id: 'x', name: 'Example' }] },
-    { level: 'workspace', site_url: 'https://shop.example.com/', readable: true, sites: [] },
+    { site_url: DOMAIN, readable: true, sites: [{ id: 'x', name: 'Example' }] },
+    { site_url: 'https://shop.example.com/', readable: true, sites: [] },
   ]
 }
 
@@ -36,7 +36,7 @@ for (const width of [390, 1440]) {
       await dialog.getByRole('button', { name: 'Add site' }).click()
       await expect(dialog).toHaveCount(0)
       await expect(page.getByRole('region', { name: 'Sites' }).getByText('Example shop')).toBeVisible()
-      expect(api.siteCreates).toEqual([{ sites: [{ name: 'Example shop', home: 'https://www.example.com/', country: 'AU' }], property: { level: 'workspace', site_url: DOMAIN } }])
+      expect(api.siteCreates).toEqual([{ sites: [{ name: 'Example shop', home: 'https://www.example.com/', country: 'AU' }], property: { site_url: DOMAIN } }])
     })
 
     test('country folders become a site each, and all or none are added', async ({ page, api }) => {
@@ -46,7 +46,7 @@ for (const width of [390, 1440]) {
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('button', { name: 'Add 2 sites' }).click()
       await expect(page.getByRole('button', { name: 'Edit Example NZ' })).toBeVisible()
-      expect(api.siteCreates).toEqual([{ sites: FOLDERS, property: { level: 'workspace', site_url: DOMAIN } }])
+      expect(api.siteCreates).toEqual([{ sites: FOLDERS, property: { site_url: DOMAIN } }])
 
       await page.goto(`/settings/sites?add=${encodeURIComponent(DOMAIN)}`)
       await dialog.getByRole('checkbox', { name: /Example NZ/ }).uncheck()

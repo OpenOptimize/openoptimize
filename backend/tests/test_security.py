@@ -9,6 +9,7 @@ import logging
 import re
 import sys
 import types
+import uuid
 from pathlib import Path
 
 import httpx
@@ -190,8 +191,8 @@ BODIES = {
     ("POST", "/api/v1/sites/{site_id}/search-console/query"): {},
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
-    ("POST", "/api/google/connect"): {"level": "workspace"},
-    ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
+    ("POST", "/api/google/connect"): {"product": "search_console", "level": "workspace"},
+    ("POST", "/api/google/disconnect"): {"account": str(uuid.uuid4()), "revision": "x"},
     ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
     ("POST", "/api/sites/{site_id}/scores/cost"): {},
     ("POST", "/api/sites/{site_id}/opportunities/dismiss"): {"pages": ["0" * 32]},
@@ -201,6 +202,15 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/optimise/cost"): {"pages": ["0" * 32]},
     ("POST", "/api/sites/{site_id}/optimise"): {"pages": ["0" * 32], "agreed": 1},
     ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
+    ("POST", "/api/sites/{site_id}/analytics/automatic"): {"property_id": "0" * 32, "on": True},
+    ("POST", "/api/analytics/kept/{kept_id}/delete"): {
+        "name": "a",
+        "days": 1,
+        "first": "2026-01-01",
+        "last": "2026-01-01",
+        "parts": 1,
+    },
+    ("PUT", "/api/sites/{site_id}/analytics"): {"properties": [], "seen": []},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
@@ -214,7 +224,7 @@ BODIES = {
         "last": "2026-01-01",
         "parts": 1,
     },
-    ("POST", "/api/search-console/about"): {"level": "workspace", "site_url": "sc-domain:a.example"},
+    ("POST", "/api/search-console/about"): {"site_url": "sc-domain:a.example"},
     ("POST", "/api/new-sites"): {"sites": [{"name": "A site", "home": "a.example", "country": "AU"}]},
     ("POST", "/api/sites"): {
         "name": "A site",

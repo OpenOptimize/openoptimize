@@ -60,8 +60,14 @@ export type SiteLimits = {
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type GoogleLevel = 'organisation' | 'workspace'
-/** A connected Google account, without anything secret (decision 0070). */
-export type GoogleConnection = {
+export type GoogleProduct = 'search_console' | 'analytics'
+/** A connected Google account, without anything secret (decisions 0070 and 0140). */
+export type GoogleAccount = {
+  id: string
+  product: GoogleProduct
+  level: GoogleLevel
+  /** Empty for one connected before OpenOptimize asked for it. */
+  email: string
   connected: string
   connected_by: string
   problem: '' | 'reconnect' | 'keys'
@@ -73,9 +79,16 @@ export type GoogleStatus = {
   configured: boolean
   redirect_uri: string
   organisation_name: string
-  organisation: GoogleConnection | null
-  workspace: GoogleConnection | null
+  accounts: GoogleAccount[]
 }
+/** What disconnecting an account would do. `stays`: something else here may use it, so Google isn't told. */
+export type GoogleAfter = {
+  stays: boolean
+  /** `taken_by`: null when no account is left, empty when its address isn't known. `sure`: Google said just now that it can. */
+  properties: { name: string; taken_by: string | null; sure: boolean }[]
+}
+/** An account Google couldn't be asked through. */
+export type GoogleProblem = { email: string; problem: 'reconnect' | 'keys' | 'api-off' | 'unreachable' }
 /** A Search Console property a site takes figures from, and how its import stands (decision 0071). */
 /** One kind of the figures besides web pages and searches (decision 0081). */
 export type SearchPart = {
@@ -96,7 +109,6 @@ export type SearchPart = {
 }
 export type SearchProperty = {
   id: string
-  level: GoogleLevel
   site_url: string
   status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
   error: string
@@ -145,14 +157,67 @@ export type UnmatchedAddresses = {
   rows: { address: string; clicks: number; impressions: number; position: number; why: 'not-a-page' | 'left-out' | 'leads-elsewhere' | 'not-yet' | 'no-clicks' }[]
 }
 export type SearchProperties = {
-  properties: { level: GoogleLevel; site_url: string; covers: boolean; history: SearchHistory | null }[]
-  problems: Partial<Record<GoogleLevel, 'reconnect' | 'keys' | 'api-off' | 'unreachable'>>
+  properties: { site_url: string; covers: boolean; history: SearchHistory | null }[]
+  problems: GoogleProblem[]
 }
 /** Every property the workspace can read or uses, and the sites that use each. */
 export type WorkspaceProperties = {
-  properties: { level: GoogleLevel; site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
-  problems: SearchProperties['problems']
+  properties: { site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
+  problems: GoogleProblem[]
 }
+/** One way Google Analytics figures are split, and on how many of its days Google gave less than all of
+ * it (decision 0141). `revenue_hidden`: days whose revenue the account wasn't allowed to see. */
+export type AnalyticsPart = {
+  kind: 'total' | 'host' | 'landing' | 'landing-channel' | 'landing-source' | 'landing-country' | 'landing-device' | 'page' | 'event'
+  days: number
+  first: string | null
+  last: string | null
+  sampled: number
+  held_back: number
+  rolled_up: number
+  revenue_hidden: number
+  why: '' | 'refused' | 'no-answer'
+}
+/** A Google Analytics property a site takes figures from, and how its import stands. */
+export type AnalyticsProperty = {
+  id: string
+  number: string
+  name: string
+  /** Its days are days in this time zone. Empty until it is first read. */
+  zone: string
+  currency: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'failed' | 'stopped'
+  error: string
+  days_total: number
+  days_done: number
+  waiting_until: string | null
+  imported_at: string | null
+  by_itself: boolean
+  /** Whether it is read again by itself, and when that is next. */
+  automatic: boolean
+  next_due: string | null
+  shared: number
+  /** The first day Google has anything for. */
+  since: string | null
+  history: SearchHistory | null
+  parts: AnalyticsPart[]
+}
+/** `kept`: there is history no site uses, which can be chosen without asking Google. */
+export type SiteAnalytics = { connected: boolean; kept: boolean; properties: AnalyticsProperty[] }
+/** What is held for a Google Analytics property no site uses. `name` is what to type to delete it. */
+export type KeptAnalytics = SearchHistory & { id: string; number: string; name: string; deleting: boolean }
+/** What is wrong with the figures of one of a site's properties. `stops`: no new ones come in. */
+export type AnalyticsWarning = { site_id: string; number: string; name: string; message: string; stops: boolean; imported_at: string | null; under_way: boolean; next_due: string | null }
+export type AnalyticsAvailable = {
+  properties: { number: string; name: string; in_account: string; history: SearchHistory | null }[]
+  problems: GoogleProblem[]
+}
+export type WorkspaceAnalytics = {
+  properties: { number: string; name: string; in_account: string; readable: boolean; sites: { id: string; name: string }[] }[]
+  problems: GoogleProblem[]
+}
+/** Visits over the newest 28 days held. `nowhere`: visits Google names no page for, in no other figure. */
+export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number }
 /** What a property says about a site made from it, and a site for each country folder it has. */
 export type AboutProperty = {
   home: string
