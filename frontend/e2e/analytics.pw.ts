@@ -39,11 +39,42 @@ for (const width of [390, 1440]) {
     await expect(list.getByRole('listitem')).toHaveText([/Google Analytics Admin API: off\. Lists your properties\..*Turn on/, /Google Analytics Data API: on\. Gives their figures\./])
     await expect(list.getByRole('link')).toHaveCount(1)
     await expectNoPageOverflow(page)
+
+    // It says it is asking, and says when it couldn't.
+    let answer = () => {}
+    const held = new Promise<void>((done) => { answer = done })
+    await page.route('**/api/analytics/properties', async (route) => { await held; await route.fulfill({ status: 500, json: { detail: 'It broke.' } }) })
+    await page.getByRole('button', { name: 'Check again' }).click()
+    await expect(page.getByRole('button', { name: 'Checking…' })).toHaveAttribute('aria-disabled', 'true')
+    answer()
+    await expect(page.getByRole('region', { name: 'Google Analytics' }).getByText('It broke.')).toBeVisible()
+    await expect(list).toBeVisible()
+    await page.unroute('**/api/analytics/properties')
+
     api.workspaceAnalytics = { properties: [], problems: [] }
     await page.getByRole('button', { name: 'Check again' }).click()
     await expect(list).toHaveCount(0)
+    await expect(page.getByText('It broke.')).toHaveCount(0)
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('DIV')
   })
 }
+
+test('choosing a site’s properties names the API that is off too', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account()]
+  api.analyticsAvailable = { properties: [], problems: [{ email: 'sam@example.com', problem: 'api-off', apis: [
+    { name: 'Google Analytics Admin API', about: 'Lists your properties', on: false, link: 'https://console.cloud.google.com/a' },
+    { name: 'Google Analytics Data API', about: 'Gives their figures', on: null, link: 'https://console.cloud.google.com/b' },
+  ] }] }
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: /^Google Analytics for/ }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Data API: couldn’t be checked' }).getByRole('link', { name: /Check it/ })).toBeVisible()
+  api.analyticsAvailable = { properties: [], problems: [] }
+  await dialog.getByRole('button', { name: 'Check again' }).click()
+  await expect(dialog.getByRole('list', { name: 'Google APIs needed' })).toHaveCount(0)
+})
 
 test('Analytics accounts connect on their own, apart from Search Console', async ({ page, api }) => {
   api.google.configured = true

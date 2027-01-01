@@ -1,6 +1,6 @@
 // Which Google Analytics properties a site takes its figures from, and importing them (decision
 // 0141). For owners and admins, from the site's row in Settings → Sites.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChartColumn, Download, ListChecks, Square } from 'lucide-react'
 import { ANALYTICS_GUIDE } from '@/components/GoogleConnection'
 import { ApisOff } from '@/components/ApisOff'
@@ -165,6 +165,7 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
   const [find, setFind] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  const home = useRef<HTMLParagraphElement>(null)
   const offered = data?.properties ?? []
   // One chosen earlier stays on the list when Google can't be asked, so saving never drops it unseen.
   const kept = chosen.filter((p) => !offered.some((o) => o.number === p.number)).map((p) => ({ number: p.number, name: p.name, in_account: '', history: null }))
@@ -195,13 +196,13 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
 
   return (
     <>
-      <p className="text-muted-foreground">
+      <p ref={home} tabIndex={-1} className="text-muted-foreground outline-none">
         Select every property that counts visits to this site. Only visits that begin on the site’s own pages are used, and a new property starts importing when you save.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
       {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => (
         <Notice key={p} tone="over">
-          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PROBLEMS[p]} loading={loading} again={() => void reload()} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
+          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PROBLEMS[p]} again={reload} home={home} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
         </Notice>
       ))}
       {loading && !data && <p className="py-3 text-muted-foreground">Asking Google…</p>}

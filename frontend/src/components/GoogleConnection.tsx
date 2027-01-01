@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Link2, Plus, Unlink } from 'lucide-react'
-import { ApisOff } from '@/components/ApisOff'
+import { ApisOff, CheckAgain } from '@/components/ApisOff'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GUIDE } from '@/components/Shell'
@@ -251,6 +251,7 @@ const PROBLEMS: Record<string, string> = {
 
 /** Each property the connected accounts can read, and the sites that take their figures from it. */
 function Properties({ product, accounts, data, error, loading, reload }: { product: GoogleProduct; accounts: GoogleAccount[] } & Pick<ReturnType<typeof useLoad<Listing | null>>, 'data' | 'error' | 'loading' | 'reload'>) {
+  const home = useRef<HTMLDivElement>(null)
   // Never a list from before the accounts changed.
   if (!data) {
     if (loading) return <p className="mt-4 text-muted-foreground">Asking Google for its properties…</p>
@@ -260,11 +261,12 @@ function Properties({ product, accounts, data, error, loading, reload }: { produ
   const problems = [...new Set(data.problems.map((p) => p.problem))].filter((p) => p !== 'reconnect' && !accounts.some((a) => a.problem === p))
   const creates = data.properties.some((p) => p.create)
   return (
-    <div className="mt-4 grid gap-3">
+    <div ref={home} tabIndex={-1} className="mt-4 grid gap-3 outline-none">
+      {error && <Notice tone="over">{error.message}</Notice>}
       {problems.map((p) => (
         <Notice key={p} tone="over">
-          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PRODUCTS[product].off} loading={loading} again={() => void reload()} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
-          {p === 'unreachable' && <> <button type="button" className={link} disabled={loading} onClick={() => void reload()}>Try again</button></>}
+          {p === 'api-off' ? <ApisOff apis={data.problems.find((one) => one.apis?.length)?.apis} fallback={PRODUCTS[product].off} again={reload} home={home} /> : PROBLEMS[p] ?? PROBLEMS.unreachable}
+          {p === 'unreachable' && <> <CheckAgain label="Try again" again={reload} home={home} /></>}
         </Notice>
       ))}
       {data.properties.length === 0 && data.problems.length === 0 && (

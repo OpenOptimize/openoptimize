@@ -83,8 +83,9 @@ def _ask(
     body: dict | None = None,
     alive: Callable[[], None] | None = None,
     timeout: int = TIMEOUT,
+    again: bool = True,
 ) -> dict:
-    for wait in (*RETRIES, None):
+    for wait in (*(RETRIES if again else ()), None):
         try:
             with httpx.Client(timeout=timeout, follow_redirects=False) as client:
                 response = client.request(
