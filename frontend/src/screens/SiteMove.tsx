@@ -15,6 +15,8 @@ import { count, dayName, daysName, plural, shortAddress, useSites } from '@/lib/
 import type { MovedPage, MoveReport, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
+const FOUND_BY = { redirect: 'its redirect', person: 'being joined to it under Changes, so check that it redirects there too', address: 'having the same address' }
+
 export function SiteMoveScreen() {
   const { id = '' } = useParams()
   const can = useCan()
@@ -119,7 +121,7 @@ function Pages({ rows, old, next, has }: { rows: MovedPage[]; old: Site; next: S
             <>
               <span className={row.state === 'across' || row.state === 'waiting' ? '' : 'font-medium text-over'}>{stateOf(row)}</span>
               {row.to && row.state === 'elsewhere' && <span title={row.to} className="block wrap-anywhere text-muted-foreground">{row.to.replace(/^https?:\/\//, '')}</span>}
-              {row.to && row.state !== 'home' && row.state !== 'elsewhere' && <Link to={open(next, row.to)} title={`${row.to}, found by ${row.by === 'redirect' ? 'its redirect' : 'having the same address'}`} className="block wrap-anywhere text-muted-foreground hover:underline">{shortAddress(row.to, next.home)}</Link>}
+              {row.to && row.state !== 'home' && row.state !== 'elsewhere' && <Link to={open(next, row.to)} title={`${row.to}, found by ${FOUND_BY[row.by || 'address']}`} className="block wrap-anywhere text-muted-foreground hover:underline">{shortAddress(row.to, next.home)}</Link>}
             </>
           )
           const now = pageNow(row)

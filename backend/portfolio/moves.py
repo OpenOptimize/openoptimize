@@ -17,6 +17,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import hold_workspace
+from changes.models import Move
 from googledata import figures, query
 from googledata.figures import SETTLED
 from googledata.models import Kind, Source
@@ -35,7 +36,9 @@ LEAD = timedelta(weeks=12)
 ENOUGH = attention.SEASON_CLICKS
 
 State = Literal["missing", "home", "elsewhere", "broken", "unseen", "across", "waiting"]
-By = Literal["redirect", "address", ""]
+By = Literal["redirect", "person", "address", ""]
+# Which is said when several old pages went to one.
+RANK: dict[By, int] = {"redirect": 3, "person": 2, "address": 1, "": 0}
 # Reads that say nothing of the page, so what the one before them said still stands.
 UNSAID = (Page.Mark.FAILED, Page.Mark.REFUSED)
 
@@ -377,6 +380,9 @@ class _Matcher:
             to = next((to for to in (final, address) if to and self._leaves(to)), None)
             if to:
                 self.redirect[key] = to
+        # Joined by someone under Changes, where the site may send nobody there yet.
+        by_hand = Move.objects.in_workspace(workspace).filter(how=Move.How.PERSON, apart=False)
+        self.by_hand = set(by_hand.filter(old_key__in=list(self.redirect)).values_list("old_key", flat=True))
 
     def _place(self, address: str) -> tuple[str, str, str] | None:
         try:
@@ -443,15 +449,15 @@ class _Matcher:
     def of(self, key: str) -> tuple[str | None, str, By, Literal["", "elsewhere", "broken"]]:
         """The new key, its address, how it was found, and what is wrong with it."""
         if to := self.redirect.get(key):
-            there = self._there(to)
+            there, by = self._there(to), "person" if key in self.by_hand else "redirect"
             if there is None:
-                return to, to, "redirect", "elsewhere"
+                return to, to, by, "elsewhere"
             if self.front(key) and _bare(there[0]) in self.fronts and _only_says_from(there[0]):
                 there = self._front(there[0])
             if there[0] in self.broken:
-                return *there, "redirect", "broken"
+                return *there, by, "broken"
             known = self._known(there[0])
-            return (*(self._at(known) if known else there), "redirect", "")
+            return (*(self._at(known) if known else there), by, "")
         if same := self._same(key):
             if self.front(key) and _bare(same) == self.new_home:
                 return (*self._front(same), "address", "")
@@ -511,7 +517,7 @@ def _pages(workspace, found: Found) -> list[Moved]:
             add([key], address, by, wrong)
         else:
             together[to].append(key)
-            if by == "redirect" or to not in how:
+            if to not in how or RANK[by] > RANK[how[to][1]]:
                 how[to] = (address, by)
     for to, keys in together.items():
         at = new.get(to)

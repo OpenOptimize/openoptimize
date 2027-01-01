@@ -489,6 +489,21 @@ def test_homepage_redirect_keeps_the_destination_page_query(owner, shown):
     assert matched["now_new"] == (6 if shown else 0)
 
 
+def test_a_page_someone_joined_by_hand_is_not_said_to_redirect(owner):
+    old, new = two(owner)
+    feed(old, WWW, {**span(10, MOVED - DAY, {f"{WWW}a": 9}), **span(3, D3, {f"{WWW}left": 1})})
+    feed(new, OTHER, span(3, D3, {f"{OTHER}b": 2}))
+    page(old, f"{WWW}a")
+    page(new, f"{OTHER}b")
+    asked = {"moves": [{"old": f"{WWW}a", "new": f"{OTHER}b"}]}
+    said = send(owner, "post", f"/api/sites/{new}/moves", asked)
+    assert said.json()["joined"] == 1, said.content
+    tally()
+    assert states(look(owner, move(owner, old, new), show="all")) == {
+        f"{WWW}a": (f"{OTHER}b", "person", "across")
+    }
+
+
 @pytest.mark.parametrize("covers", ["/", "/en/"])
 def test_the_old_home_page_sent_to_the_root_above_the_new_one(owner, covers):
     old = site_for(owner, name="Old")

@@ -16,6 +16,7 @@ from changes import rereading
 from changes.models import PageVersion
 from engine import fetch, pagefacts, pagerecord
 from googledata import importing
+from sites import indexing
 from sites.models import Page, Site
 
 from .helpers import send
@@ -380,8 +381,17 @@ def test_the_weekly_read_is_nobody_waiting_and_one_asked_for_is(fixture_site):  
     assert jobs.run_next(("reread_site",))
     job = Job.objects.get(kind="index_site", status="queued")
     assert not importing.someone_waits()
-    del job.payload["free"]
+    job.payload.pop("free")
     job.save()
+    assert importing.someone_waits()
+    job.payload["free"] = True
+    job.save()
+    # Nor for the links it found, until someone asks for a read too.
+    assert jobs.run_next(("index_site",))
+    assert Job.objects.filter(kind="check_links", status="queued").exists()
+    assert not importing.someone_waits()
+    indexing._queue_link_check(Site.objects.get(id=site["id"]), False)
+    assert Job.objects.filter(kind="check_links", status="queued").count() == 1
     assert importing.someone_waits()
 
 

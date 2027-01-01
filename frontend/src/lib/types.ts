@@ -666,7 +666,7 @@ export type MovedPage = {
   old: string[]
   more: number
   to: string | null
-  by: 'redirect' | 'address' | ''
+  by: 'redirect' | 'person' | 'address' | ''
   state: MovedState
   before: number
   now_old: number | null

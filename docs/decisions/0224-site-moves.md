@@ -17,6 +17,7 @@ After a move to a new address one site falls and another rises, and neither says
 - **An old page is matched by its redirect first,** as last read: it was taken over by a page of the new site, or is marked with an address there. A redirect out of the
   site is kept when a page is read, though it is never followed, and a read that failed keeps the one before it. Then by the same path under the new site's home
   address or on its host, with or without a slash at the end. Titles and text are never compared: a guess would hide a page that was lost.
+- **A page someone joined under Changes (decision 0174) is matched to the page they chose,** and is said to be joined by hand: the site may not redirect it yet.
 - **What is wrong with a redirect is said:** it leads to a third site, or to a page that didn't open when last read. The new
   domain with or without `www.` is the same place, as many redirects go to one and then the other. A file such as a PDF opens.
 - **Only old pages Google showed just before the move are listed.** The rest had nothing to lose.

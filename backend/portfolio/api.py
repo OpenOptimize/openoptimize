@@ -464,7 +464,7 @@ class MovedOut(Schema):
     old: list[str]
     more: int
     to: str | None
-    by: Literal["redirect", "address", ""]
+    by: Literal["redirect", "person", "address", ""]
     # No new page found, sent to the new home page or to a third site, a new page that doesn't open, one
     # not shown by Google yet, or shown. `waiting` until the new site has figures from after the move.
     state: moves.State

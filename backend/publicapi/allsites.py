@@ -163,7 +163,9 @@ class MoveRow(Schema):
 class MovePageRow(Schema):
     old: list[str] = Field(description="Its old addresses, most clicks first.")
     new: str | None
-    matched_by: Literal["redirect", "address", ""]
+    matched_by: Literal["redirect", "person", "address", ""] = Field(
+        description="`person`: someone joined the two under Changes, and the site may not redirect it yet."
+    )
     state: moves.State = Field(
         description="`missing`: no new page found. `home`: sent to the new home page. `elsewhere`: sent to "
         "another site. `broken`: the new page doesn't open. `unseen`: Google hasn't shown it yet. `across`: "

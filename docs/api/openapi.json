@@ -7259,8 +7259,10 @@
             "title": "Clicks Old Now"
           },
           "matched_by": {
+            "description": "`person`: someone joined the two under Changes, and the site may not redirect it yet.",
             "enum": [
               "redirect",
+              "person",
               "address",
               ""
             ],

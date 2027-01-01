@@ -1154,19 +1154,23 @@ def run(job: Job) -> None:
             if not free:
                 for told in READ:
                     told(found)
-            _queue_link_check(found)
+            _queue_link_check(found, free)
             jobs.finish(job)
             return
     raise jobs.JobFailed(SUFFIX_MOVED)
 
 
-def _queue_link_check(site: Site) -> None:
-    """Have the addresses the site's pages link to checked (decision 0205), once at a time."""
+def _queue_link_check(site: Site, free: bool) -> None:
+    """Have the addresses the site's pages link to checked (decision 0205), once at a time. After a weekly
+    read nobody waits for it, and its job says so as that read's does."""
     waiting = Job.objects.in_workspace(site.workspace_id).filter(
         kind=LINKS_JOB, status=Job.Status.QUEUED, payload__site_id=str(site.id)
     )
+    about = {"site_id": str(site.id)}
     if not waiting.exists():
-        jobs.enqueue(site.workspace, LINKS_JOB, {"site_id": str(site.id)})
+        jobs.enqueue(site.workspace, LINKS_JOB, about | ({"free": True} if free else {}))
+    elif not free:
+        waiting.update(payload=about)
 
 
 def failed(job: Job) -> None:
