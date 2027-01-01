@@ -186,6 +186,7 @@ def export_opportunities_to_excel(request: HttpRequest, site_id: UUID, given: Qu
 
 def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Format) -> HttpResponse:
     said = _listed(request, site_id, given)
+    filters = chosen(said.asked, site_id, given.filters)
     periods = said.asked.periods
     compared = periods is not None and len(periods) > 1
 
