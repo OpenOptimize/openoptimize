@@ -29,7 +29,7 @@ STALE = "This page is out of date. Reload it and check which workspace you are d
 STALE_EXPORT = "This page is out of date. Reload it and check which workspace you are exporting."
 MIXED = (
     "Some of this workspace's data is tied to another workspace, so nothing was deleted. "
-    "Contact whoever runs this install."
+    "Contact the person who runs this server."
 )
 
 

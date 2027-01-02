@@ -425,7 +425,7 @@ def one(workspace, site_id, asked: Asked, text: str) -> dict:
     only = [query.Filter("query", "equals", [text])]
     said = query.ask(workspace, site_id, asked.question(filters=only))
     if absent(said):
-        raise query.Refused("The figures for these dates aren’t in yet.")
+        raise query.Refused("The data for these dates hasn’t been imported yet.")
     rows = query.rows_of(workspace, site_id, asked.question(filters=only))
     now = replace(asked, periods=asked.periods[:1])
     by_page = now.question(by=["page"], filters=only, sort="impressions", limit=PAGES_SHOWN)

@@ -43,15 +43,15 @@ def address_of(site: Site, text: str) -> tuple[str, str, str, str]:
     """What someone typed as (address, key, host, path). A path alone is on the site's own host."""
     text = text.strip()
     if len(text) > ADDRESS_MAX:
-        raise Refused(f"Not an address: it is longer than {ADDRESS_MAX:,} characters")
+        raise Refused(f"Not a URL: it is longer than {ADDRESS_MAX:,} characters")
     if FILE.fullmatch(text.partition("?")[0]):
-        raise Refused("Not an address: start it with / or https://")
+        raise Refused("Not a URL: start it with / or https://")
     if text.startswith("/") and not text.startswith("//"):
         text = urljoin(site.home, text)
     try:
         address = addresses.page_address(text)
     except addresses.Refused as e:
-        raise Refused(f"Not an address: {e}") from None
+        raise Refused(f"Not a URL: {e}") from None
     return address, *addresses.page_key(address)
 
 
@@ -298,11 +298,11 @@ def join(
     old, old_key, host, path = address_of(site, old)
     new, new_key, *_ = address_of(site, new)
     if old_key == new_key:
-        raise Refused("The two addresses are the same")
+        raise Refused("The two URLs are the same")
     to = holder(workspace, new_key)
     listed = SitePage.objects.in_workspace(workspace).filter(site=site, page_id=to, page__excluded=False)
     if to is None or not listed.exists():
-        raise Refused("The new address isn’t one of this site’s pages")
+        raise Refused("The new URL isn’t one of this site’s pages")
     was = holder(workspace, old_key)
     if was == to:
         raise Refused("They are one page already")
@@ -358,7 +358,7 @@ def part(workspace: Workspace, move: Move) -> None:
     held."""
     now = holder(workspace, move.new_key)
     if move.apart or now is None or holder(workspace, move.old_key) != now:
-        raise Refused("They aren’t one page any more")
+        raise Refused("These pages are no longer merged")
     page = Page.objects.in_workspace(workspace).get(id=now)
     here = dict(_urls(workspace, now))
     stood = dict(move.keys)

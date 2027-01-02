@@ -83,7 +83,7 @@ def page_address(raw: str) -> str:
     # Spaces and control characters are never part of an address, and Postgres can't store a
     # NUL: refuse them here rather than fail on the insert.
     if any(c.isspace() for c in text) or has_control(text):
-        raise Refused("an address can't contain spaces or control characters")
+        raise Refused("a URL can't contain spaces or control characters")
     if "://" not in text:
         text = "https://" + text
     try:
@@ -92,9 +92,9 @@ def page_address(raw: str) -> str:
     except ValueError:
         raise Refused("that is not a web address") from None
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise Refused("enter an http or https address")
+        raise Refused("enter an http or https URL")
     if parts.username or parts.password:
-        raise Refused("an address can't carry a user name or password")
+        raise Refused("a URL can't carry a user name or password")
     if port not in (None, 80, 443):
         raise Refused("only the standard web ports are allowed")
     host = public_host(parts.hostname)
@@ -104,7 +104,7 @@ def page_address(raw: str) -> str:
     # Counted in bytes: an index entry has a byte limit, and a character outside ASCII takes
     # up to four.
     if len(address.encode()) > ADDRESS_MAX:
-        raise Refused("that address is too long")
+        raise Refused("that URL is too long")
     return address
 
 

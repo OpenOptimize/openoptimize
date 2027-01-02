@@ -162,7 +162,7 @@ def _row(found: Found, page: History, held: list[int], measure: str) -> Row:
 
 def _why(found: Found, values: dict[str, Any], measure: str) -> str:
     if values[ALL if measure != POSITION else IMPRESSIONS] is None:
-        return "Too many of its days haven't come in yet to tell."
+        return "Not enough of its days have been imported yet."
     # As the headline has it: by what came in.
     over = [m for m in found.months if m.whole and values[m.key] is not None]
     if not any(values[m.key] for m in over):
@@ -181,17 +181,17 @@ def _why(found: Found, values: dict[str, Any], measure: str) -> str:
 def _card(ask: Ask, found: Found) -> Card:
     measure = ask.settings["measure"] if ask.settings["measure"] != POSITION else CLICKS
     if not found.months:
-        return Card(None, "", "This needs most of a calendar month of figures.")
+        return Card(None, "", "This needs most of a calendar month of data.")
     over = [(m, got) for m, got in zip(found.months, found.site, strict=True) if m.whole]
     if not over:
-        return Card(None, "", "This needs a whole calendar month of figures.")
+        return Card(None, "", "This needs a whole calendar month of data.")
     last, got = over[-1]
     if got is None:
-        return Card(None, "", f"Too many days of {last.name} haven't come in yet to tell.")
+        return Card(None, "", f"Not enough days of {last.name} imported yet.")
     label = f"{measure if got != 1 else measure[:-1]} in {last.name}"
     known = [(m, n) for m, n in over if n is not None]
     if len(known) == 1:
-        return Card(got, label, "There is no other whole month to set it beside yet.")
+        return Card(got, label, "No other full month to compare to yet.")
     best, most = max(known, key=lambda one: (one[1], one[0].start))
     if best == last:
         return Card(got, label, f"The most in any of the last {len(known)} whole months.")
@@ -225,9 +225,7 @@ def work(ask: Ask) -> Answer:
             for m in found.months
         ),
     ]
-    by_day = (
-        "A month under way, or with days missing, is taken to go on at the same pace, for its shade only."
-    )
+    by_day = "Shading for a month under way, or with days missing, assumes the same pace continues."
     left_out = []
     if found.blank:
         left_out.append("A month with more than a quarter of its days missing for a page has a dash.")
@@ -243,16 +241,14 @@ def work(ask: Ask) -> Answer:
         over=f"{len(found.months)} months" if len(found.months) > 1 else "",
         on="page",
         how=[
-            "These are calendar months. The newest is under way until its last day has come in.",
+            "These are calendar months. The newest is under way until its last day has been imported.",
             "Each row is shaded against its own best month. "
             + ("The best position has the strongest shade." if at_position else by_day),
-            "The oldest month is left out when figures began too far into it.",
-            "A page with several addresses has only the days that came in for all of them.",
+            "The oldest month is left out when data began too far into it.",
+            "A page with several URLs has only the days imported for all of them.",
         ],
         left_out=left_out,
-        empty="No page was shown in these months"
-        if found.months
-        else "This needs most of a month of figures",
+        empty="No page was shown in these months" if found.months else "This needs most of a month of data",
     )
 
 

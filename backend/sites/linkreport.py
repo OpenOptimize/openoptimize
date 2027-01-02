@@ -272,13 +272,13 @@ def _faults(built: Built, which: str, worth, said, first) -> tuple:
     """One row for each page and bad address, as the page is where it is fixed."""
     broken = which == "broken"
     last = (
-        Column("status", "Answer", "count", "The code the address answered with")
+        Column("status", "Answer", "count", "The code the URL answered with")
         if broken
-        else Column("final", "Ends at", "text", "Where the address sends the reader: link there instead")
+        else Column("final", "Ends at", "text", "Where the URL sends the reader: link there instead")
     )
     columns = worth(
         [
-            Column("link", "Links to", "text", "The address as the page links it"),
+            Column("link", "Links to", "text", "The URL as the page links it"),
             last,
             Column("place", "Where", "text", "In the text, or only in a menu, footer or sidebar"),
         ]
@@ -298,7 +298,7 @@ def _faults(built: Built, which: str, worth, said, first) -> tuple:
         why = f"Links to {fault.address}, which " + (
             f"answers {fault.status}."
             if broken
-            else f"sends the reader on to {fault.final or 'another address'}."
+            else f"sends the reader on to {fault.final or 'another URL'}."
         )
         rows.append(Row(node.id, node.address, node.title, said(node, **values), why))
     return columns, rows
@@ -325,10 +325,10 @@ def left_out(built: Built) -> list[str]:
         )
     if built.unchecked:
         out.append(
-            f"{built.unchecked} linked {'address was' if built.unchecked == 1 else 'addresses were'} "
+            f"{built.unchecked} linked {'URL was' if built.unchecked == 1 else 'URLs were'} "
             "not checked, so may or may not work."
         )
     if built.home is None:
-        out.append("The home page wasn't read, so clicks from it aren't known.")
+        out.append("The home page hasn’t been read, so click depth is unknown.")
     out.append("Links added by scripts, and pictures used as links, aren’t counted as links in the text.")
     return out

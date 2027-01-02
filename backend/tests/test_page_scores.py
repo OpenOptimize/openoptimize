@@ -244,7 +244,7 @@ def test_a_changed_keyword_keeps_the_score_and_says_it_is_old(place, site):  # n
     assert len(paths(pages(owner, site, filters=[("score", "at_most", "100")]))) == 2
     assert paths(pages(owner, site, sort="score"))[-1] == "/au/cars"
     file = owner.get(f"/api/sites/{site['id']}/pages.csv").content.decode("utf-8-sig")
-    assert file.startswith("Title,Address,Target keyword,Content score,Scored for,Scored on")
+    assert file.startswith("Title,URL,Target keyword,Content score,Scored for,Scored on")
     start(owner, site, only=[page])
     run()
     assert scored(owner, site)["flights"]["score_old"] is False

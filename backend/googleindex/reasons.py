@@ -17,7 +17,7 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (
         ("Indexed, not submitted in sitemap",),
-        "In Google's index. Google found it by itself, as it is in no sitemap it has read. "
+        "In Google's index. Google found it on its own, as it is in no sitemap it has read. "
         "Add it to your sitemap if it matters.",
     ),
     (
@@ -37,13 +37,12 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (
         ("Discovered - currently not indexed",),
-        "Google knows the address but hasn't read the page yet. Link to it from pages Google "
+        "Google knows the URL but hasn't read the page yet. Link to it from pages Google "
         "visits often. On a big or slow site, check the server keeps up.",
     ),
     (
         ("URL is unknown to Google",),
-        "Google has never come across this address. Link to it from your other pages and add it "
-        "to your sitemap.",
+        "Google hasn't found this URL yet. Link to it from your other pages and add it to your sitemap.",
     ),
     (
         ("Alternate page with proper canonical tag",),
@@ -57,7 +56,7 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     (
         ("Duplicate, Google chose different canonical than user",),
         "You name this page as the main one, but Google thinks another suits better and shows that. "
-        "Make the two different, or join them.",
+        "Make them different, or merge them with a redirect.",
     ),
     (
         ("Duplicate, submitted URL not selected as canonical",),
@@ -66,8 +65,8 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (
         ("Page with redirect",),
-        "The address leads to another one, so Google indexes that one. Point your links and sitemap "
-        "at the new address.",
+        "The URL leads to another one, so Google indexes that one. Point your links and sitemap "
+        "at the new URL.",
     ),
     (
         ("Excluded by 'noindex' tag", "URL marked 'noindex'"),
@@ -79,7 +78,7 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (
         ("Not found (404)",),
-        "The page wasn't there when Google asked. If it moved, redirect it to the new address. If it "
+        "The page wasn't there when Google asked. If it moved, redirect it to the new URL. If it "
         "is gone for good, nothing to do.",
     ),
     (
@@ -95,7 +94,7 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     (
         ("Redirect error",),
         "The redirect didn't lead anywhere: it goes round in a loop, is too long or ends at a bad "
-        "address. Send it straight to the right page.",
+        "URL. Send it straight to the right page.",
     ),
     (
         ("Blocked due to unauthorized request (401)",),
@@ -103,7 +102,7 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (
         ("Blocked due to access forbidden (403)",),
-        "The server turned Google away. Check that a firewall or security plugin isn't blocking it.",
+        "The server blocked Google. Check that a firewall or security plugin isn't blocking it.",
     ),
     (
         ("Blocked due to other 4xx issue", "URL blocked due to other 4xx issue"),

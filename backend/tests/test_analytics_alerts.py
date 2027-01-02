@@ -308,7 +308,7 @@ def test_a_sign_in_that_ended_is_said_at_once_and_a_failure_later(owner, site, m
     imports = "analytics.imports"
     said = {held.p.id: (checks.upkeep.RECONNECT, True)}
     monkeypatch.setattr(checks.upkeep, "warnings", lambda *_: said)
-    assert found(site, imports).title == "Google sign-in ended"
+    assert found(site, imports).title == "Reconnect your Google account"
     said[held.p.id] = ("It failed.", True)
     assert found(site, imports) is None
     AnalyticsProperty.objects.update(imported_at=timezone.now() - timedelta(hours=49))

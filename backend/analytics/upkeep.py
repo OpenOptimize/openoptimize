@@ -38,29 +38,29 @@ EVERY = timedelta(hours=6)
 QUIET = timedelta(days=3)
 
 NOT_CONNECTED = (
-    "Google Analytics isn't connected, so no new figures come in. "
+    "Google Analytics isn't connected, so no new data is imported. "
     "Connect it again in Settings → Integrations."
 )
 NO_KEYS = (
-    "This install has no Google keys, so no new figures come in. "
-    "Whoever runs it has to put them back, as the guide says."
+    "This server has no Google keys, so no new data is imported. "
+    "Ask the person who runs this server to add them again. See the guide."
 )
 KEYS = (
-    "Google refused this install's keys, so no new figures come in. "
+    "Google refused this server's keys, so no new data is imported. "
     "Whoever runs it has to check them against the guide."
 )
 RECONNECT = (
-    "Google no longer accepts the account this is read with, so no new figures come in. "
+    "Google no longer accepts the account this is read with, so no new data is imported. "
     "Press Reconnect in Settings → Integrations."
 )
 STUCK = "No import has finished for {days} days. Open Analytics on this site and press Import."
 STILL_GOING = (
     "No import has finished for {days} days, and the one under way has brought nothing in lately. "
     "Open Analytics on this site, press Stop, then Import. "
-    "If that changes nothing, check the install's worker is running."
+    "If that changes nothing, check the server's worker is running."
 )
 HIDDEN = (
-    "Revenue isn't known: no connected account is allowed to see it. Everything else comes in. "
+    "Revenue isn't known: no connected account is allowed to see it. Everything else is imported. "
     "To fill it in, connect an account that can see revenue."
 )
 

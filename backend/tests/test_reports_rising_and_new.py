@@ -128,7 +128,7 @@ def test_searches_that_are_new_and_lost(fixture_site):  # noqa: F811
         ("back", "New", 11),
     ]
     why = {r["name"]: r["why"] for r in said["rows"]}
-    assert "It isn't in any figures from before then" in why["new"]
+    assert "It isn't in any data from before then" in why["new"]
     seen = NEWEST - DAY * 60
     assert f"it was last shown on {seen.day} {seen:%B %Y}" in why["back"]
     last = NEWEST - DAY * 30

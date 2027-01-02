@@ -36,14 +36,14 @@ VERDICTS = {
 SETTINGS = (
     Number(
         "share",
-        "Smallest share for each page (%)",
+        "Minimum share per page (%)",
         20,
         5,
         50,
         help="Of the times the site's pages were shown for the search.",
     ),
-    Number("impressions", "Fewest impressions", lambda limits: limits.close_impressions, 1, 1_000_000_000),
-    Choice("harmless", "Harmless or can't tell", OUT, ((OUT, "Leave out"), (IN, "List"))),
+    Number("impressions", "Minimum impressions", lambda limits: limits.close_impressions, 1, 1_000_000_000),
+    Choice("harmless", "Show harmless and unclear", OUT, ((OUT, "Leave out"), (IN, "List"))),
 )
 
 
@@ -138,7 +138,9 @@ def _card(ask: Ask, found: Found) -> Card:
         searches = counted(few, "search has", "searches have")
         return Card(None, "", f"{searches} more than one page, with too few days to tell more.")
     least = counted(ask.settings["impressions"], "time")
-    return Card(0, "searches", f"None shown at least {least} has more than one page with a real share.")
+    return Card(
+        0, "searches", f"No searches shown at least {least} have more than one page with a real share."
+    )
 
 
 def _row(judged: Judged) -> Row:
@@ -168,7 +170,7 @@ def _why(judged: Judged) -> str:
             "top": f"All of them average position {TOP} or higher, so the site has more than one of the "
             "best places. That is harmless.",
             "country": "Each is shown mostly in its own countries, as it should be. That is harmless.",
-            "few": f"{_days_gone(one)} come in for one of them, so who leads can't be told."
+            "few": f"{_days_gone(one)} been imported for one of them, so who leads can't be told."
             if _too_many_gone(one)
             else f"{lead}. That is too few days to tell whether they take turns.",
             "settled": f"{lead}, so Google has settled on it. That is harmless, unless it is the wrong page."
@@ -235,14 +237,14 @@ def _how(ask: Ask) -> list[str]:
     said = ask.settings
     return [
         f"A search is here when it was shown at least {counted(said['impressions'], 'time')}, and two or "
-        f"more pages each had {said['share']}% or more of that. Several addresses of one page count as one.",
+        f"more pages each had {said['share']}% or more of that. Several URLs of one page count as one.",
         "The page that leads a day is the one shown most that day. When they are level, it is the one "
         "placed higher.",
         f"Pages take turns when the leading one led fewer than {SETTLED}% of days, and the others led at "
         f"least {TURNS_LEAST}.",
         f"It is harmless when every page averages position {TOP} or higher, when each country has its own "
         "page, or when two of the pages are together in at least half of the results.",
-        "A day that hasn't come in for one of the pages isn't counted as led by another.",
+        "A day that hasn't been imported for one of the pages isn't counted as led by another.",
         "The clicks at stake are all those from these searches. It isn't an estimate of what settling on "
         "one page would add.",
     ]
@@ -266,7 +268,7 @@ REPORT = Report(
     key=KEY,
     filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="Pages competing for one search",
-    about="Searches where Google can't settle on one of your pages",
+    about="Searches where your pages keep swapping places in Google",
     order=400,
     work=work,
     card=card,

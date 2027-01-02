@@ -39,10 +39,10 @@ CALLBACK = "/api/google/callback"
 LANDING = "/settings/integrations"
 REPLACED = "Someone changed this connection since you opened the page. Reload it first."
 ALREADY_GONE = (
-    "This is already disconnected. If nobody saw that Google was told, remove OpenOptimize in the "
+    "This is already disconnected. To be sure access has ended, also remove OpenOptimize in your "
     "Google account too."
 )
-NO_KEYS = "This install has no Google keys yet. The guide says how to add them."
+NO_KEYS = "This server has no Google keys yet. The guide says how to add them."
 
 
 class SeenIn(Schema):

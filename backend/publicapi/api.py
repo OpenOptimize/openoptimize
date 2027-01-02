@@ -116,7 +116,7 @@ v1 = NinjaAPI(
     version="1",
     description=(
         "Create briefs, read them, score drafts against them, send drafts to WordPress, query the "
-        "Search Console figures of your sites, read the reports built on them and what changed, and see "
+        "Search Console data of your sites, read the reports built on them and what changed, and see "
         "which of their pages are indexed, how fast people find them and which crawlers read them. Every "
         "request carries an access token made by a "
         "workspace owner or admin. A token acts inside its workspace only, and can do only what the "
@@ -271,8 +271,7 @@ class BriefOut(BriefSummary):
         "choice has been kept with them; until then `suggested` is the default choice."
     )
     pages_added: list[str] = Field(
-        description="Addresses people added to the list themselves. "
-        "`pages` says which of them the brief reads."
+        description="URLs people added to the list themselves. `pages` says which of them the brief reads."
     )
     related: list[str] = Field(
         description="While the brief is `choosing`, the main keyword's related searches that it does "
@@ -298,7 +297,7 @@ class BriefOut(BriefSummary):
         )
     )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
-    slug: str = Field(description="The draft's page address. Empty until someone sets one. Never scored.")
+    slug: str = Field(description="The draft's page URL. Empty until someone sets one. Never scored.")
     properties: PropertiesOut | None = Field(
         description=(
             "The draft's excerpt, featured image and social sharing fields, "
@@ -349,10 +348,10 @@ class BriefIn(Schema):
 class PagesIn(Schema):
     urls: list[str]
     added: list[str] = Field(
-        default=[], description="Addresses of your own to read as well, for pages `found` does not list."
+        default=[], description="URLs of your own to read as well, for pages `found` does not list."
     )
     unticked: list[str] = Field(
-        default=[], description="Addresses of your own to list without reading them, to pick later."
+        default=[], description="URLs of your own to list without reading them, to pick later."
     )
 
 
@@ -874,12 +873,12 @@ class LinkPageOut(Schema):
     source: str | None = Field(
         description="Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, "
         "`h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` "
-        "(a search, when the person who made the token may not see Search Console figures). "
+        "(a search, when the person who made the token may not see Search Console data). "
         "Null for a term of the brief."
     )
     impressions: int | None = Field(
         description="How often the page was shown for the phrase, if it is a search and the person who "
-        "made the token may see Search Console figures."
+        "made the token may see Search Console data."
     )
 
 
@@ -1065,7 +1064,7 @@ class PublicationSettingsIn(Schema):
     status: Literal["draft", "pending", "future", "publish", "private"] | None = Field(
         default=None,
         description="As WordPress names them. `future` is scheduled, and needs a `date`. The last three "
-        "need a connection that lets API tokens publish live.",
+        "need a connection that lets access tokens publish live.",
     )
     date: str | None = Field(
         default=None,
@@ -1086,7 +1085,7 @@ class FoundPostOut(Schema):
     slug: str
     by: Literal["source", "near", "slug"] = Field(
         description="How it was found: `source` is the page the draft was brought in from, `near` is one "
-        "at that address but for what follows the `?`, which can be another page, `slug` is a "
+        "at that URL but for what follows the `?`, which can be another page, `slug` is a "
         "post or page with the slug the draft would ask for."
     )
 
@@ -1115,7 +1114,7 @@ class ConflictOut(Schema):
     )
     moves: WasNowOut | None = Field(
         default=None,
-        description="From where to where the address of a published or private post would change if you "
+        description="From where to where the URL of a published or private post would change if you "
         "update it. If the draft's slug has changed again by then, you are asked again.",
     )
     status_change: WasNowOut | None = Field(

@@ -35,11 +35,11 @@ class CrawlersConfig(AppConfig):
             alerting.errors,
             source=alerting.SOURCE,
             about="The share of requests for pages answered with an error, in the last 7 days and in the 7 "
-            "before it rose. Addresses that were never there don't count.",
+            "before it rose. URLs that were never there don't count.",
         )
         registry.register(
             "crawlers.ai-blocked",
-            "An AI crawler is turned away",
+            "An AI crawler is blocked",
             alerting.Blocked,
             alerting.blocked,
             source=alerting.SOURCE,
@@ -48,10 +48,10 @@ class CrawlersConfig(AppConfig):
         )
         registry.register(
             "crawlers.silent",
-            "Requests stopped coming in",
+            "Logs stopped arriving",
             alerting.Silent,
             alerting.silent,
             source=alerting.SOURCE,
-            about="A site whose log came in on most days, and then stopped.",
+            about="A site whose log arrived on most days, and then stopped.",
             every_look=True,
         )

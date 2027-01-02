@@ -31,13 +31,13 @@ router = Router(auth=django_auth)
 sending = Router()
 
 GONE = "That site no longer exists. Reload and try again."
-UNKNOWN = "This address and secret don't match a site here."
+UNKNOWN = "This URL and secret don't match a site here."
 BUSY = "Another file is being read for this site. Add this one when it is done."
 NOT_PUBLIC = (
-    "Cloudflare can only send to a public https address, and this OpenOptimize isn’t at one. Open it at its "
-    "public address, then try again."
+    "Cloudflare can only send to a public https URL, and this server isn’t at one. Open it at its "
+    "public URL, then try again."
 )
-NO_LENGTH = "Send a Content-Length with this, so none of it is missed. Nothing was taken."
+NO_LENGTH = "Add a Content-Length header. Nothing was imported."
 BEHIND = "Too much is waiting to be counted. Check the worker is running, then try again."
 
 
@@ -247,14 +247,14 @@ def sender(request: HttpRequest, site_id: UUID, what: Literal["worker", "script"
     _site(workspace, site_id)
     said = _out(request, workspace, site_id)
     if not said["on"]:
-        raise HttpError(409, "Create an address for this site first.")
+        raise HttpError(409, "Create an endpoint for this site first.")
     if not said["secret"]:
         raise HttpError(409, "The secret can't be read any more. Make a new one first.")
     form = senders.SENDERS[what]
     try:
         body = senders.made(what, said["address"], said["secret"])
     except ValueError:
-        raise HttpError(400, "This install's address can't be put into code.") from None
+        raise HttpError(400, "This server's URL can't be put into code.") from None
     response = HttpResponse(body, content_type=form.type)
     response["Content-Disposition"] = f'attachment; filename="{form.file}"'
     # It holds the secret.
@@ -384,4 +384,4 @@ def send(request: HttpRequest, log_id: str):
     except Unreadable:
         raise HttpError(400, "The gzip data is damaged or incomplete. Nothing was taken.") from None
     except OSError:
-        raise HttpError(400, "This stopped arriving part way. Nothing was taken.") from None
+        raise HttpError(400, "The upload was interrupted. Nothing was imported. Try again.") from None

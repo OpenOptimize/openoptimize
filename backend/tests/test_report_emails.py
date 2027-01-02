@@ -145,7 +145,7 @@ def test_the_header_to_stop_is_whole_as_it_is_sent(client, site, report):  # noq
     due()
     raw = mail.outbox[0].message(policy=SMTP).as_bytes().decode()
     [header] = [line for line in raw.split("\r\n") if line.startswith("List-Unsubscribe:")]
-    stop = mail.outbox[0].body.split("To stop getting these emails:\n")[1].strip()
+    stop = mail.outbox[0].body.split("Unsubscribe:\n")[1].strip()
     assert header == f"List-Unsubscribe: <{stop}>"
 
 

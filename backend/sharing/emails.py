@@ -33,12 +33,17 @@ EVERY = timedelta(days=1)
 SALT = "sharing.emails.stop"
 MOST = 10
 
-NOT_SET_UP = "Email isn’t set up on this install."
-NO_ADDRESS = "Email needs this install’s own address. Set DJANGO_CSRF_TRUSTED_ORIGINS."
-FIXED = "A report with fixed figures says the same each time, so it can’t be sent on a schedule."
+NOT_SET_UP = "Email isn’t set up on this server."
+NO_ADDRESS = "Email needs this server’s own URL. Set DJANGO_CSRF_TRUSTED_ORIGINS."
+FIXED = (
+    "Snapshot reports never change, so they can’t be emailed on a schedule. Switch the report to Live first."
+)
 NOT_A_REPORT = "Only a link to a report can be sent on a schedule."
-UNREADABLE = "Another version of OpenOptimize saved this report, so this one can’t open it."
-NO_TOKEN = "The link’s address can’t be read any more. Make a new link."
+UNREADABLE = (
+    "This report was saved in a different version of OpenOptimize, so it can’t be "
+    "opened here. Open it in the app to fix it."
+)
+NO_TOKEN = "This link can’t be shown any more. Create a new one."
 
 
 class EmailIn(Schema):
@@ -112,7 +117,7 @@ def put(link: SiteLink, given: EmailIn | None, *, new: bool = False) -> None:
     row = was or LinkEmail(workspace_id=link.workspace_id, link=link)
     # Someone who asked not to get them isn't put back by whoever sends them.
     if left := [address for address in to if address.casefold() in row.stopped]:
-        raise HttpError(400, f"{', '.join(left)} asked not to get these emails.")
+        raise HttpError(400, f"{', '.join(left)} unsubscribed from these emails.")
     if was is None or not was.to or (was.every, was.day) != (given.every, given.day):
         row.next_on = next_day(given.every, given.day, today())
     row.to, row.every, row.day, row.trouble = to, given.every, given.day, ""
@@ -205,7 +210,7 @@ def _message(row: LinkEmail, address: str) -> EmailMessage:
     # Before its password is given, a link says nothing of what it is to.
     what = "A report" if link.password else " ".join(f"{link.report.title}: {link.site.name}".split())
     stop = f"{install}/stop-emails#{signing.dumps([str(row.id), address], salt=SALT)}"
-    body = f"{what}\n\n{install}/view/{link.token}\n\nTo stop getting these emails:\n{stop}\n"
+    body = f"{what}\n\n{install}/view/{link.token}\n\nUnsubscribe:\n{stop}\n"
     if link.password:
         body = body.replace("\n\nTo stop", "\n\nIt opens with the password you were given.\n\nTo stop", 1)
     return Message(

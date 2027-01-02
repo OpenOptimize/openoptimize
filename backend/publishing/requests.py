@@ -95,7 +95,7 @@ BAD_CERTIFICATE = (
     "This site's https certificate isn't trusted or has expired, so OpenOptimize didn't connect. "
     "Ask your web host to fix it."
 )
-PRIVATE = "That address is inside a private network, so OpenOptimize can't connect to it."
+PRIVATE = "That URL is inside a private network, so OpenOptimize can't connect to it."
 
 
 def check_url(url: str) -> httpx.URL:
@@ -104,11 +104,11 @@ def check_url(url: str) -> httpx.URL:
         parsed = httpx.URL(url)
         port_ok = parsed.port is None or 1 <= parsed.port <= 65535
     except (httpx.InvalidURL, ValueError) as e:
-        raise Refused("Enter your site's web address, such as https://example.com") from e
+        raise Refused("Enter your site's URL, such as https://example.com") from e
     if parsed.scheme not in ("http", "https") or not parsed.host or not port_ok:
-        raise Refused("Enter your site's web address, such as https://example.com")
+        raise Refused("Enter your site's URL, such as https://example.com")
     if parsed.userinfo:
-        raise Refused("Leave the user name and password out of the address.")
+        raise Refused("Leave the user name and password out of the URL.")
     if parsed.scheme != "https" and not settings.PUBLISH_ALLOW_PRIVATE:
         raise Refused(HTTP_ONLY, "http_only")
     return parsed
@@ -128,7 +128,7 @@ def check_destination(url: str) -> list[str]:
     try:
         found = _resolve(host)
     except (OSError, UnicodeError) as e:
-        raise Unreachable("That address could not be found. Check the spelling.") from e
+        raise Unreachable("That URL could not be found. Check the spelling.") from e
     if not private_ok and not all(is_public(address) for address in found):
         raise Refused(PRIVATE, "private")
     return found

@@ -40,9 +40,9 @@ ITEMS_KEPT = 200
 POINTS_KEPT = 500
 MEMBERS_KEPT = 5000
 
-BROKE = "This check stopped with an error. It is tried again when new data comes in."
-SOME_UNSURE = "It can't say anything about some of them yet, as figures are missing."
-BAD_LIMITS = "The limits saved for this check can't be used. Set them again."
+BROKE = "This check failed. It will run again at the next import."
+SOME_UNSURE = "Some items can't be checked yet because data is missing."
+BAD_LIMITS = "This check’s limits aren’t valid. Open its settings and save them again."
 
 
 def queue(

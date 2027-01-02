@@ -106,7 +106,7 @@ def test_the_download_has_them(owner, came):
     said = owner.get(f"/api/sites/{at['id']}/crawlers/ai.csv").content.decode("utf-8-sig")
     rows = list(csv.DictReader(io.StringIO(said)))
     assert [row["Visits from AI tools"] for row in rows] == ["6", "0", "1", "0"]
-    assert {row["Google Analytics figures"] for row in rows} == {"Whole"}
+    assert {row["Google Analytics data"] for row in rows} == {"Whole"}
 
 
 def spoil(how: str) -> None:
@@ -132,7 +132,7 @@ def test_none_found_in_figures_that_arent_whole_is_not_none(owner, ask, came, ho
     text = owner.get(f"/api/sites/{at['id']}/crawlers/ai.csv").content.decode("utf-8-sig")
     rows = list(csv.DictReader(io.StringIO(text)))
     assert [row["Visits from AI tools"] for row in rows] == ["6", "", "1", ""]
-    assert {row["Google Analytics figures"] for row in rows} == {"Incomplete"}
+    assert {row["Google Analytics data"] for row in rows} == {"Incomplete"}
     public = ask(f"/sites/{at['id']}/crawlers/ai")
     assert public["visits_state"] == "partial" and [r["visits"] for r in public["rows"]] == [6, None, 1, None]
     assert any("aren't whole: 1 day" in note for note in public["notes"])
@@ -185,6 +185,6 @@ def test_the_public_api_has_them_and_says_when_it_cant_know(ask, came):  # noqa:
     AnalyticsPart.objects.all().delete()
     said = ask(path)
     assert {r["visits"] for r in said["rows"]} == {None}
-    assert any("no figures for them on these dates" in note for note in said["notes"])
+    assert any("no data for them on these dates" in note for note in said["notes"])
     held.p.delete()
     assert any("no Google Analytics property" in note for note in ask(path)["notes"])

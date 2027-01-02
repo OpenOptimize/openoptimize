@@ -39,9 +39,9 @@ router = Router(auth=django_auth)
 
 NO_REPORT = "There is no such report."
 NOT_SAVED = "That saved report is no longer there. Reload and try again."
-UNREADABLE = "Those settings can't be read. Clear them and try again."
-NO_FIGURES = "There are no Search Console figures for this site yet."
-COMING_IN = Card(None, "", "Its figures are still coming in.")
+UNREADABLE = "These settings aren't valid. Reset them and try again."
+NO_FIGURES = "There is no Search Console data for this site yet."
+COMING_IN = Card(None, "", "Search Console data is still importing.")
 
 
 class SettingOut(Schema):
@@ -382,7 +382,7 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
             if asked.periods or not report.needs_search:
                 answer, page = _answer(report, asked, site, settings, given, page)
                 if report.needs_search and _coming_in(asked, site_id):
-                    answer = replace(answer, card=COMING_IN, empty="Its figures are still coming in")
+                    answer = replace(answer, card=COMING_IN, empty="Search Console data is still importing")
                 rows = _rows(asked, site_id, answer)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None

@@ -381,7 +381,7 @@ def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
         briefs.update(
             status=Brief.Status.CHOOSING,
             also=job.payload["previous"]["also"],
-            error=f"The extra search did not work, so no pages were added. {error}"[:500],
+            error=f"The extra search failed, so no pages were added. {error}"[:500],
             progress="",
         )
         return

@@ -79,7 +79,7 @@ def test_a_reset_email_goes_to_the_person_it_is_for(owner_client, mail_on):
     assert message.to == ["alex@example.com"]
     assert message.subject == "Set a new OpenOptimize password"
     assert message.body == (
-        "Sam made you a link to set a new OpenOptimize password at https://briefs.example.com:\n"
+        "Sam sent you a link to reset your OpenOptimize password at https://briefs.example.com:\n"
         f"\nhttps://briefs.example.com/reset/{token}\n"
     )
 

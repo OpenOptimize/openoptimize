@@ -119,13 +119,13 @@ NOT_CONNECTED = "Google is not connected any more. Connect it again, then import
 WITHDRAWN = (
     "Google no longer accepts the account this property is read with. Reconnect it, then import again."
 )
-KEYS = "Google refused this install's keys. Check them against the guide."
-API_OFF = "The Search Console API is not turned on in the install's Google project. The guide says how."
+KEYS = "Google refused this server's keys. Check them against the guide."
+API_OFF = "The Search Console API is not turned on in the server's Google project. The guide says how."
 NO_ACCESS = (
     "No connected Google account can read this property. Give one access in Search Console, or "
     "connect an account that has it."
 )
-REFUSED = "Google didn't accept the request for this property's figures."
+REFUSED = "Google didn't accept the request for this property's data."
 UNREACHABLE = "Google didn't answer. Import again later: it continues from where it stopped."
 FAILED = "The import stopped before it finished. Import again: it continues from where it stopped."
 

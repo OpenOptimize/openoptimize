@@ -829,7 +829,7 @@ def what_was_sent(request: HttpRequest, brief_id: UUID, attempt_id: UUID):
     rows = PublishAttempt.objects.in_workspace(workspace).filter(publication__brief_id=brief_id)
     row = rows.filter(id=attempt_id).first()
     if row is None:
-        raise HttpError(404, "That send is no longer here.")
+        raise HttpError(404, "That publishing attempt no longer exists. Reload the page.")
     if not row.sent:
         raise HttpError(409, "Nothing was sent: it stopped before then.")
     sent = row.sent

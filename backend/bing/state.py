@@ -16,7 +16,7 @@ from .models import Answer, BingSite, CrawlDay, LinkedPage, PageStat, QueryStat,
 
 # How long without a finished import before it is said.
 QUIET = timedelta(days=3)
-NO_KEY = "No Bing API key works, so no new figures come in. Add one in Settings → Integrations, then import."
+NO_KEY = "No Bing API key works, so no new data is imported. Add one in Settings → Integrations, then import."
 STUCK = "No import has finished for {days} days. Press Import."
 
 

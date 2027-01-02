@@ -97,7 +97,7 @@ def test_a_published_range_proves_it_and_not_being_in_it_disproves_it(web):
         ("claudebot", OUT),  # its maker says the list isn't all of them
         ("gptbot", ""),  # the log had no address
         ("gptbot", "10.0.0.1"),  # a proxy of the site's own
-        ("gptbot", "not an address"),
+        ("gptbot", "not a URL"),
         (known.OTHER, OUT),
     ],
 )

@@ -176,7 +176,7 @@ def test_core_web_vitals_keep_no_data_apart(ask, site, clicks, monkeypatch):
     assert said["phone"]["pages"] == {"passes": 1, "fails": 1, "unsure": 0, "none": 1, "unknown": 1}
     assert said["phone"]["clicks"] == {"passes": 60, "fails": 30, "unsure": 0, "none": 10, "unknown": 0}
     assert said["desktop"]["state"] == "unknown" and said["desktop"]["pages"]["unknown"] == 4
-    assert "no figures on phones for 1 of 4 pages" in said["notes"][0]
+    assert "no data on phones for 1 of 4 pages" in said["notes"][0]
     listed = ask(site, "web-vitals/pages", sort="lcp")
     assert [(r["lcp"], r["ratings"]["lcp"]) for r in listed["rows"][:3]] == [
         (4100, "poor"),

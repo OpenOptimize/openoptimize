@@ -131,7 +131,7 @@ def test_a_page_with_a_brief_has_its_keyword_and_two_the_same_are_flagged(fixtur
     # Those without one come last either way.
     assert paths(pages(client, site, sort="keyword", direction="desc"))[-1] == "/au/flights"
     csv = client.get(f"/api/sites/{site['id']}/pages.csv").content.decode("utf-8-sig").splitlines()
-    assert csv[0].startswith("Title,Address,Target keyword") and ",Car hire" in csv[1]
+    assert csv[0].startswith("Title,URL,Target keyword") and ",Car hire" in csv[1]
 
 
 @pytest.mark.django_db(transaction=True)

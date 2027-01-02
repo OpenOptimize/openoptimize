@@ -26,7 +26,7 @@ from .models import SEARCH_MAX
 
 router = Router(auth=django_auth)
 
-NOT_A_PAGE = "That isn’t one of this site’s pages. Paste its full address."
+NOT_A_PAGE = "That isn’t one of this site’s pages. Paste its full URL."
 
 
 class FollowIn(Schema):

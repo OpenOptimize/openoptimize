@@ -26,9 +26,7 @@ router = Router()
 class SiteReportRow(Schema):
     id: UUID
     title: str
-    fixed: bool = Field(
-        description="True when its figures stay as at `kept_at`. If not, they follow the dates."
-    )
+    fixed: bool = Field(description="True when its data stay as at `kept_at`. If not, it stays live.")
     kept_at: datetime | None
     updated: datetime
 
@@ -38,8 +36,8 @@ class SiteReportSection(Schema):
     heading: str
     text: str = Field(description="What someone wrote, for a note.")
     answer: dict | None = Field(
-        description="Its figures, in a shape of its kind's own. Its `notes` say what they leave out. "
-        "A figure that is null isn't known: it is not 0."
+        description="Its data, in a shape of its kind's own. Its `notes` say what they leave out. "
+        "A value that is null isn't known: it is not 0."
     )
 
 
@@ -51,10 +49,10 @@ class SiteReportFigures(Schema):
     source: str = Field(description="The kind of search, as in a Search Console query.")
     country: str
     device: str
-    period: reports.SpanOut | None = Field(description="Null when there are no figures for its dates.")
+    period: reports.SpanOut | None = Field(description="Null when there is no data for its dates.")
     compared_with: reports.SpanOut | None
     fixed: bool
-    kept_at: datetime | None = Field(description="When its figures were worked out, if they are fixed.")
+    kept_at: datetime | None = Field(description="When its data was calculated, if it is a snapshot.")
     filtered: bool = Field(description="Whether it is about only some of the site's pages or searches.")
     sections: list[SiteReportSection]
 
@@ -64,7 +62,7 @@ class SharedLinkRow(Schema):
 
     id: UUID
     name: str = Field(description="Who it is for, as written in the app.")
-    report_id: UUID | None = Field(description="The report it opens. Null for a link to figures.")
+    report_id: UUID | None = Field(description="The report it opens. Null for a link to data.")
     has_password: bool
     open: bool = Field(description="False once it was turned off or its end date passed.")
     created: datetime

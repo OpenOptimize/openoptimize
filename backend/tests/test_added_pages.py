@@ -115,7 +115,7 @@ def test_a_typed_address_is_held_to_the_import_rules_at_each_redirect(monkeypatc
 def test_a_typed_name_that_leads_inside_is_never_asked(monkeypatch):
     sent = []
     _web(monkeypatch, lambda request: sent.append(1), private=("mine.example",))
-    assert fetch.fetch(OWN, strict=True).error == "Address is not public" and sent == []
+    assert fetch.fetch(OWN, strict=True).error == "URL is not public" and sent == []
 
 
 def test_a_failure_under_the_stricter_rules_does_not_answer_for_a_result(monkeypatch):
@@ -161,7 +161,7 @@ def test_a_copy_kept_under_the_looser_rules_is_checked_too(monkeypatch, landed):
     kept = {"html": "<p>hi</p>", "via": "direct", "error": None, "final_url": landed}
     cache.put("page", fetch.cache_key(OWN), kept)
     got = fetch.fetch(OWN, strict=True)
-    assert got.html is None and got.error in ("Address is not public", "Only standard web ports are allowed")
+    assert got.html is None and got.error in ("URL is not public", "Only standard web ports are allowed")
     assert sent == []
     # As a search result it is read as before, and the copy is still there.
     assert fetch.fetch(OWN).html == "<p>hi</p>"
@@ -171,7 +171,7 @@ def test_a_kept_copy_of_a_name_that_now_leads_inside_is_not_used(monkeypatch):
     _web(monkeypatch, lambda request: None, private=("mine.example",))
     kept = {"html": "<p>hi</p>", "via": "direct", "error": None, "final_url": "https://ok.example/"}
     cache.put("page", fetch.cache_key(OWN), kept)
-    assert fetch.fetch(OWN, strict=True).error == "Address is not public"
+    assert fetch.fetch(OWN, strict=True).error == "URL is not public"
 
 
 def test_a_kept_copy_is_used_while_its_name_does_not_resolve(monkeypatch):

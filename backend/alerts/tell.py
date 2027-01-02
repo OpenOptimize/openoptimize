@@ -53,14 +53,14 @@ LONGEST_WAIT = 24 * 3600
 # https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/
 SLACK_HOSTS = ("hooks.slack.com", "hooks.slack-gov.com")
 
-BAD_SLACK = "That isn't a Slack address. It starts with https://hooks.slack.com/"
+BAD_SLACK = "That isn't a Slack URL. It starts with https://hooks.slack.com/"
 MAKER_LEFT = "The person who set this up can no longer see alerts. Save it again to start it."
-PERSON_LEFT = "This person can no longer see alerts."
-HOOK_OFF = "This webhook is turned off."
+PERSON_LEFT = "This person no longer has access to alerts. Choose someone else."
+HOOK_OFF = "This webhook is off. Turn it on in Settings → API and webhooks."
 HOOK_LEFT = "The person who made this webhook can no longer see alerts. Make a new one."
-UNREADABLE = "The Slack address can't be read any more. Paste it again."
-NO_MAIL = "Email isn't set up on this server."
-MAIL_FAILED = "The mail server didn't take the message."
+UNREADABLE = "The Slack URL can't be read any more. Paste it again."
+NO_MAIL = "Email isn't set up on this server. Ask the person who runs it."
+MAIL_FAILED = "The mail server rejected the message. Check the email settings on your server."
 # What a mail server says, or doesn't, before it has the message.
 NOT_SENT = (
     smtplib.SMTPRecipientsRefused,
@@ -176,7 +176,7 @@ def _point(workspace: Workspace, to: Destination, given: dict, was_kind: str) ->
         except ValueError as e:
             raise changes.Refused(str(e)) from None
     elif not to.address_sealed:
-        raise changes.Refused("Paste the Slack address.")
+        raise changes.Refused("Paste the Slack URL.")
     to.person = None
     if to.kind == K.EMAIL:
         to.person = next((p for p in people(workspace) if p.id == given["person"]), None)
@@ -603,11 +603,13 @@ def _slack(to: Destination, message: wording.Message, test: bool) -> None:
         return
     if said.status_code == 429:
         wait = said.headers.get("Retry-After", "")
-        raise Failed("Slack asked to slow down.", again=True, wait=int(wait) if wait.isdecimal() else 0)
+        raise Failed(
+            "Slack is limiting messages right now.", again=True, wait=int(wait) if wait.isdecimal() else 0
+        )
     if said.status_code >= 500:
         raise Failed(f"Slack had a problem ({said.status_code}).", again=True)
     raise Failed(
-        f"Slack refused it ({said.status_code}). The address may have been removed there. Paste a new one.",
+        f"Slack refused it ({said.status_code}). The URL may have been removed there. Paste a new one.",
         again=False,
     )
 

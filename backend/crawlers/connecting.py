@@ -61,7 +61,7 @@ def _said(error: CloudflareError) -> Problem:
             return Problem(f"This token is missing a permission: {error.needs}. Add it, then try again.", 400)
         case cloudflare.Throttled():
             return Problem(
-                "Cloudflare took too long or wants a pause. Wait a few minutes, then try again.", 502
+                "Cloudflare took too long or is limiting requests. Wait a few minutes, then try again.", 502
             )
         case cloudflare.Cut():
             return Problem(
@@ -235,7 +235,7 @@ def _look(cf: Cloudflare, where: Place, name: str, log: CrawlerLog) -> Look:
         )
     if log.cloudflare_worker and log.cloudflare_worker != name:
         raise Problem(
-            "This site was connected while OpenOptimize was at another address. Nothing was "
+            "This site was connected while OpenOptimize was at another URL. Nothing was "
             "changed. If it has "
             "moved, press Remove from Cloudflare first, then connect. If this is a copy of it, "
             "leave that Worker "
@@ -276,7 +276,7 @@ def _taken(pattern: str, script: object) -> str:
         return (
             f"Another OpenOptimize already uses {route}, with the Worker {_short(script)}. Nothing "
             "was changed. If that was "
-            "this install at an earlier address, delete that Worker in Cloudflare, then try again."
+            "this server at an earlier URL, delete that Worker in Cloudflare, then try again."
         )
     return (
         f"The Worker {_short(script)} already uses {route}, and only one Worker can run for a "
@@ -488,8 +488,7 @@ def _connect(workspace: Workspace, user_id, log: CrawlerLog, origin: str, token:
             why = _said(e) if isinstance(e, CloudflareError) else e
             words = str(why) or "The site or your access to it changed."
             raise Problem(
-                f"{words} Undoing it didn’t finish. Still in Cloudflare, for you to delete there: "
-                f"{' and '.join(left)}.",
+                f"{words} We couldn’t undo everything. Delete these in Cloudflare: {' and '.join(left)}.",
                 getattr(why, "status", 409),
             ) from None
         raise e from None
@@ -566,8 +565,9 @@ def _remove(cf: Cloudflare, log: CrawlerLog) -> None:
         raise Problem(
             f"{log.cloudflare_zone} isn’t active in the account this token is for, and "
             "the Worker isn’t there. "
-            "Use a token for the account the domain is in now. If you deleted the Worker, press I’ve deleted "
-            "it myself."
+            "Use a token for the account the domain is in now. If you deleted "
+            "the Worker, press Forget without "
+            "removing."
         )
     left = [f"the route {_short(route['pattern'])}" for _, route in routes]
     left += [f"the Worker {name}" for _ in workers]

@@ -145,7 +145,7 @@ def test_what_cant_be_followed(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     assert "at least one" in follow(client, site, " ", status=400)["detail"]
     assert "300" in follow(client, site, "a" * 301, status=400)["detail"]
-    for address in ("not an address", "https://elsewhere.example/"):
+    for address in ("not a URL", "https://elsewhere.example/"):
         assert (
             "one of this site’s pages" in follow(client, site, "trips", address=address, status=400)["detail"]
         )
@@ -235,20 +235,20 @@ def test_not_in_yet_is_never_said_to_be_not_seen(fixture_site):  # noqa: F811
     page = Page._base_manager.get(address=FLIGHTS)
     follow(client, site, "trips", page=str(page.id))
     said = get(client, site, RANKS)
-    assert "There are no figures for the page on these dates" in said["rows"][0]["why"]
+    assert "There is no data for the page on these dates" in said["rows"][0]["why"]
     assert (
-        "Too few days have come in for 1." in said["card"]["sentence"]
+        "Too few days have been imported for 1." in said["card"]["sentence"]
         and "seen." not in said["card"]["sentence"]
     )
     assert get(client, site, RANKS, settings={"moved": "unseen"})["rows"] == []
     assert all(p["now"] is None for p in days_of(client, site, search="trips", page=str(page.id)))
     # Google never showed this one, and its own property is the one that stopped.
     SearchAddress._base_manager.filter(address=FLIGHTS).delete()
-    assert "There are no figures for the page" in get(client, site, RANKS)["rows"][0]["why"]
+    assert "There is no data for the page" in get(client, site, RANKS)["rows"][0]["why"]
     # With some of the dates before it stopped, it is most of them that are missing.
     span = f"{NEWEST - DAY * 48}_{NEWEST - DAY * 21}"
     assert (
-        "Too few of these days have come in to say whether the page was seen"
+        "Too few of these days have been imported to say whether the page was seen"
         in (get(client, site, RANKS, range=span)["rows"][0]["why"])
     )
 
@@ -264,8 +264,8 @@ def test_a_page_no_property_covers_is_unknown(fixture_site):  # noqa: F811
     page = str(Page._base_manager.get(address=FLIGHTS).id)
     follow(client, site, "trips", page=page)
     said = get(client, site, RANKS)
-    assert "There are no figures for the page on these dates" in said["rows"][0]["why"]
-    assert "Too few days have come in for 1." in said["card"]["sentence"]
+    assert "There is no data for the page on these dates" in said["rows"][0]["why"]
+    assert "Too few days have been imported for 1." in said["card"]["sentence"]
     assert all(p["now"] is None for p in days_of(client, site, search="trips", page=page))
 
 
@@ -294,8 +294,8 @@ def test_not_seen_is_said_of_the_days_that_came_in(fixture_site):  # noqa: F811
     assert "1 wasn’t seen. " in said["card"]["sentence"]
     lose(site, {NEWEST - DAY * n for n in range(5, 12)})
     said = get(client, site, RANKS)
-    assert "wasn't seen for it on the days that have come in" in said["rows"][0]["why"]
-    assert "1 wasn’t seen on the days that have come in." in said["card"]["sentence"]
+    assert "wasn't seen for it on the imported days" in said["rows"][0]["why"]
+    assert "1 wasn’t seen on the imported days." in said["card"]["sentence"]
 
 
 @database

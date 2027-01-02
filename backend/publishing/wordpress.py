@@ -46,14 +46,14 @@ POST_TYPES = [
 ]
 
 NO_HTTPS = (
-    "Nothing answered at that address over https. Check the address and that the site is online. "
+    "Nothing answered at that URL over https. Check the URL and that the site is online. "
     "WordPress only accepts application passwords over https, so the site needs that too."
 )
 
 PROBLEMS = {
     "http_only": requests.HTTP_ONLY,
     "not_wordpress": (
-        "OpenOptimize couldn't find WordPress at that address. Enter the address of the site's home page. "
+        "OpenOptimize couldn't find WordPress at that URL. Enter the URL of the site's home page. "
         "Sites hosted on WordPress.com can't be connected yet."
     ),
     "rest_blocked": (
@@ -76,8 +76,8 @@ PROBLEMS = {
     ),
     "no_writing": "That WordPress user can't write posts. Connect one with the Editor role instead.",
     "moved": (
-        "The site sent OpenOptimize to another address when it signed in, so it stopped. Connect the site "
-        "again with its current address."
+        "The site sent OpenOptimize to another URL when it signed in, so it stopped. Connect the site "
+        "again with its current URL."
     ),
     "site_error": "WordPress had a problem of its own and didn't answer properly. Try again soon.",
 }
@@ -173,7 +173,7 @@ def _follow(url: str, clock: Clock, **options: Any) -> Answer:
         try:
             url = str(httpx.URL(url).join(answer.redirect).copy_with(fragment=None))
         except (httpx.InvalidURL, ValueError) as e:
-            raise requests.Refused("The site redirects to an address that doesn't work.") from e
+            raise requests.Refused("The site redirects to a URL that doesn't work.") from e
     raise requests.Refused("The site redirects too many times.")
 
 

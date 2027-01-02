@@ -85,7 +85,7 @@ def _secret_key() -> str:
 def _database(url: str) -> dict:
     parts = urlsplit(url)
     if parts.scheme not in {"postgres", "postgresql"}:
-        raise ValueError("DATABASE_URL must be a postgres:// address")
+        raise ValueError("DATABASE_URL must be a postgres:// URL")
     return {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": unquote(parts.path.lstrip("/")),

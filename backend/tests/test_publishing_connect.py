@@ -460,7 +460,7 @@ def test_an_http_only_site(owner, wp, site):
     assert "doesn't use https" in begin(owner, site).json()["detail"]
     for typed in ("wp.example.test", "http://wp.example.test"):
         wp.answers[f"{SITE}/"] = httpx.ConnectError("nothing on 443")
-        assert "Nothing answered at that address over https" in begin(owner, site, typed).json()["detail"]
+        assert "Nothing answered at that URL over https" in begin(owner, site, typed).json()["detail"]
     assert not any(url.startswith("http://") for url in wp.addresses(signed_in=False))
 
 
@@ -620,7 +620,7 @@ def test_a_redirect_is_followed_while_finding_and_never_with_the_password(owner,
 
     answer = paste(owner, state)
 
-    assert "sent OpenOptimize to another address" in answer.json()["detail"]
+    assert "sent OpenOptimize to another URL" in answer.json()["detail"]
     assert wp.addresses(signed_in=True) == [f"{ROOT}wp/v2/users/me?context=edit"]
     assert "https://thief.example/" not in wp.addresses(signed_in=False)
 

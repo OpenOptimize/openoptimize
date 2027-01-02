@@ -283,7 +283,7 @@ class _Run:
         for row in working:
             value = keys.value(row)
             if value is None:
-                log.warning("A Bing key can't be read. Has the link key changed?")
+                log.warning("This server's encryption key may have changed. Add the Bing API key again.")
                 self._refused(row)
                 continue
             self.key_id, self.key = row.id, value

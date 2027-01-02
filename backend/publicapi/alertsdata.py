@@ -114,9 +114,9 @@ class SeriesRow(Schema):
 
 class AlertFull(AlertRow):
     items: list[BehindRow] = Field(description="What is behind it. Up to 200 are kept.")
-    series: SeriesRow | None = Field(description="Its figure by day, where the check keeps one.")
+    series: SeriesRow | None = Field(description="Its value by day, where the check keeps one.")
     about: str = Field(description="How the check decides.")
-    notes: list[str] = Field(description="What to know before using these figures, in words.")
+    notes: list[str] = Field(description="What to know before using this data, in words.")
 
 
 def _row(alert: Alert, base: str) -> dict:

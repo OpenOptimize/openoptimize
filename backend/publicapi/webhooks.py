@@ -82,15 +82,15 @@ def check_url(url: str) -> None:
         port = parts.port
         httpx.URL(url)
     except (ValueError, httpx.InvalidURL) as e:
-        raise Refused("Enter a full web address, starting with https://") from e
+        raise Refused("Enter a full URL, starting with https://") from e
     if parts.scheme not in {"http", "https"} or not parts.hostname:
-        raise Refused("Enter a full web address, starting with https://")
+        raise Refused("Enter a full URL, starting with https://")
     if parts.username is not None or parts.password is not None:
-        raise Refused("Leave the sign-in out of the address. Each delivery is signed instead.")
+        raise Refused("Leave the sign-in out of the URL. Each delivery is signed instead.")
     if port == 0:
-        raise Refused("Enter a valid port in the address")
+        raise Refused("Enter a valid port in the URL")
     if parts.scheme != "https" and not _private_allowed():
-        raise Refused("Use an https:// address")
+        raise Refused("Use an https:// URL")
 
 
 def _resolve(host: str) -> list[str]:
@@ -109,12 +109,12 @@ def check_destination(url: str) -> list[str]:
         addresses = _resolve(host)
     except socket.gaierror as e:
         if e.errno == socket.EAI_NONAME:
-            raise NotFound("The address could not be found") from e
+            raise NotFound("The URL could not be found") from e
         raise
     if not _private_allowed():
         for address in addresses:
             if not is_public(address.split("%")[0]):
-                raise Refused("That address is inside a private network")
+                raise Refused("That URL is inside a private network")
     return addresses
 
 

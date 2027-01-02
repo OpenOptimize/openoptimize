@@ -23,7 +23,7 @@ class Command(BaseCommand):
         parser.add_argument("email")
         parser.add_argument(
             "--base",
-            help="The address people open OpenOptimize at, for example https://briefs.example.com",
+            help="The URL people open OpenOptimize at, for example https://briefs.example.com",
         )
 
     def handle(self, *args, email: str, base: str | None, **options) -> None:

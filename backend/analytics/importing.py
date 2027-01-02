@@ -88,19 +88,17 @@ BEHIND = timedelta(days=3)
 
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NOT_CONNECTED = "Google Analytics is not connected any more. Connect it again, then import."
-WITHDRAWN = (
-    "Google no longer accepts the account this property is read with. Reconnect it, then import again."
-)
-KEYS = "Google refused this install's keys. Check them against the guide."
+WITHDRAWN = "Google has disconnected the account used for this property. Reconnect it, then import again."
+KEYS = "Google refused this server's keys. Check them against the guide."
 API_OFF = (
-    "The Google Analytics Data API or Admin API is not turned on in the install's Google project. "
+    "The Google Analytics Data API or Admin API is not turned on in the server's Google project. "
     "The guide says how."
 )
 NO_ACCESS = (
     "No connected Google account can read this property. Give one access in Google Analytics, or "
     "connect an account that has it."
 )
-REFUSED = "Google didn't accept the request for this property's figures."
+REFUSED = "Google didn't accept the request for this property's data."
 UNREACHABLE = "Google didn't answer. Import again later: it continues from where it stopped."
 FAILED = "The import stopped before it finished. Import again: it continues from where it stopped."
 

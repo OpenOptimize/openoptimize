@@ -33,7 +33,7 @@ def of(site: Site) -> Limits:
 def changed(limits: Limits) -> dict:
     """What to store for them."""
     if limits.losing_least > limits.losing_most:
-        raise Refused("The fewest clicks lost can't be more than the most")
+        raise Refused("“Always require at least” can’t be higher than “Never require more than”")
     if limits.close_from > limits.close_to:
         raise Refused("The first position can't be below the last")
     usual = Limits().dict()

@@ -29,7 +29,7 @@ CLS_LEAST = 0.02
 NAMES, UNITS = {"lcp": "LCP", "inp": "INP", "cls": "CLS"}, {"lcp": " (ms)", "inp": " (ms)", "cls": ""}
 ON = {Form.PHONE: "phones", Form.DESKTOP: "computers"}
 PASSING = "LCP passes up to 2,500 ms, INP up to 200 ms and CLS up to 0.1."
-LATE = "Each week's figures are for the 28 days up to it, so a change shows slowly, and so does a fix."
+LATE = "Each week's data is for the 28 days up to it, so a change shows slowly, and so does a fix."
 
 
 @dataclass(frozen=True)
@@ -140,7 +140,7 @@ def site_worse(look: Look) -> list[Found]:
                 subject=row.form,
                 title=f"Core Web Vitals no longer pass on {ON[row.form]}",
                 severity=LOOK,
-                what=f"All of {origin} together passed before. {_change(fell)}",
+                what=f"All of {origin} passed before. {_change(fell)}",
                 figures=_figures(fell),
                 series=[Point(date.fromisoformat(w["day"]), w[fell.metric]) for w in row.history],
                 series_name=NAMES[fell.metric] + UNITS[fell.metric],
@@ -155,7 +155,7 @@ def site_worse(look: Look) -> list[Found]:
 
 
 class PagesWorse(Worse):
-    clicks: int = Field(default=10, ge=0, title="Fewest clicks in 28 days")
+    clicks: int = Field(default=10, ge=0, title="Minimum clicks in 28 days")
 
 
 def pages_worse(look: Look) -> list[Found]:
@@ -193,7 +193,7 @@ def pages_worse(look: Look) -> list[Found]:
                 title=f"{'1 page' if n == 1 else f'{n:,} pages'} no longer {'passes' if n == 1 else 'pass'} "
                 "Core Web Vitals",
                 severity=WATCH,
-                what="Each passed before, and got slower or less steady for the people who visit.",
+                what="These pages passed before. They’re now slower or less stable for visitors.",
                 figures=figures,
                 items=list(items.values()),
                 members=keys,
@@ -212,7 +212,8 @@ def add() -> None:
         Worse,
         site_worse,
         source=reading.ALERTS,
-        about="The whole site passed on phones or computers, and no longer does. It is over when it "
+        about="The whole site passed on mobile or desktop, and no longer does. "
+        "The alert clears when the site "
         "passes again, or after eight weeks.",
     )
     registry.register(

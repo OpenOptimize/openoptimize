@@ -21,13 +21,13 @@ DEEPEST = 20
 SETTINGS = (
     Number(
         "share",
-        "At most this % of the usual CTR",
+        "Maximum % of your usual CTR",
         50,
         1,
         90,
         help="The usual CTR is what most of your site's searches get at the same position.",
     ),
-    Number("impressions", "Fewest impressions", lambda limits: limits.close_impressions, 10, 1_000_000_000),
+    Number("impressions", "Minimum impressions", lambda limits: limits.close_impressions, 10, 1_000_000_000),
     Number("last", "Down to position", 10, 1, DEEPEST, whole=False),
 )
 
@@ -74,9 +74,9 @@ def _found(ask: Ask) -> tuple[list[Row], dict[int, float], bool]:
 
 def _card(ask: Ask, found: list[Row], judged: bool) -> Card:
     if not judged:
-        return Card(None, "", "Too few searches were shown often enough to tell a low CTR from chance.")
+        return Card(None, "", "Not enough impressions yet to find low-CTR searches reliably.")
     if not found:
-        return Card(0, "searches", "None is clicked far less than your others at its position.")
+        return Card(0, "searches", "No searches have an unusually low CTR for their position.")
     missed = sum(r.values["missed"] for r in found)
     which = (
         "1 search is" if len(found) == 1 else f"{len(found):,} searches are"
@@ -148,9 +148,9 @@ def _how(ask: Ask, curve: dict[int, float]) -> list[str]:
         f"{at} ({percent(rate)})" for at, rate in sorted(curve.items()) if at <= said["last"] + 0.5
     )
     return [
-        "The usual CTR at a position comes from your site's own searches there. The quarter with the highest "
-        "CTR and the quarter with the lowest are set aside, and the rest are added up, so a few searches for "
-        f"your own name don't raise it. It needs {needs}.",
+        "The usual CTR at a position comes from your site's own searches there. It uses the middle 50% of "
+        "them by CTR, so searches for your own name don't skew it. "
+        f"It needs {needs}.",
         f"It is known at these positions: {known}." if known else "It isn't known at any of these positions.",
         f"A search is listed when it gets {said['share']}% of the usual clicks or fewer, and at least "
         f"{EXPECTED_LEAST} would be usual. With fewer, it can be chance.",
@@ -161,7 +161,7 @@ REPORT = Report(
     key=KEY,
     filters=(*SEARCHES, "clicks", "impressions", "ctr", "position"),
     title="Low CTR for its position",
-    about="Searches clicked far less than your others at the same position",
+    about="Searches with a lower CTR than your usual for that position",
     order=200,
     work=work,
     card=card,

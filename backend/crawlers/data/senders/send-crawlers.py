@@ -332,7 +332,7 @@ def main():
         with alone(state):
             follow(path, state, given)
     except TurnedAway as error:
-        sys.exit(f"Turned away: {error}\nGet the script again from OpenOptimize if the secret was replaced.")
+        sys.exit(f"Blocked: {error}\nGet the script again from OpenOptimize if the secret was replaced.")
     except PermissionError as error:
         sys.exit(f"No permission: {error}")
 

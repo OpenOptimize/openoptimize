@@ -22,7 +22,7 @@ class BingConfig(AppConfig):
         )
         registry.register(
             "bing.import-stopped",
-            "Bing figures stopped",
+            "Bing data stopped",
             checks.Stopped,
             checks.import_stopped,
             source=checks.SOURCE,

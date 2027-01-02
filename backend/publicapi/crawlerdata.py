@@ -65,9 +65,7 @@ class AskedIn(KindIn):
 
 
 class PartIn(Schema):
-    q: str = Field(
-        default="", description="Words the address has to have, each of them. For `ai`, or the title."
-    )
+    q: str = Field(default="", description="Words the URL has to have, each of them. For `ai`, or the title.")
     limit: int = Field(default=100, ge=1, le=1000)
     offset: int = Field(default=0, ge=0, le=1_000_000_000)
     descending: bool | None = Field(default=None, description="True when left out, but for `address`.")
@@ -89,7 +87,7 @@ class CrawledPagesIn(SortedIn):
 
 
 class MissedIn(KindIn):
-    q: str = Field(default="", description="Words the address or title has to have, each of them.")
+    q: str = Field(default="", description="Words the URL or title has to have, each of them.")
     limit: int = Field(default=100, ge=1, le=1000)
     offset: int = Field(default=0, ge=0, le=1_000_000_000)
 
@@ -106,21 +104,21 @@ class AiIn(PartIn, CheckedIn):
     visited: Literal["yes", "no", "unsure"] | None = Field(
         default=None,
         description="`yes` for pages with visits from AI tools, `no` for those known to have had none, "
-        "`unsure` for those none were found for while Google Analytics' figures aren't whole.",
+        "`unsure` for those none were found for while Google Analytics' data isn't whole.",
     )
     sort: Literal["reads", "visits", "last", "address"] = "reads"
 
 
 class CrawledPageIn(DatesIn):
     address: str = Field(
-        default="", max_length=4000, description="The page's address, with or without https://. Needed."
+        default="", max_length=4000, description="The page's URL, with or without https://. Needed."
     )
 
 
 def _narrowed(given: DatesIn) -> figures.Asked:
     crawler = getattr(given, "crawler", None) or ""
     if crawler and crawler not in everyone():
-        raise HttpError(400, "That crawler isn't one this install knows. `known` lists those that came.")
+        raise HttpError(400, "That crawler isn't in our list. `known` lists those that came.")
     kind = getattr(given, "kind", None) or ""
     if crawler and kind and crawler not in (figures.Asked(kind).crawlers or []):
         raise HttpError(
@@ -146,16 +144,16 @@ class CrawlerDatesOut(Schema):
     end: date
     compared_with: PeriodOut | None = Field(description="Null when nothing is compared. `notes` says why.")
     missing: list[date] = Field(
-        description="Days of these that nothing at all came in for. What crawlers did then isn't known, "
+        description="Days of these with no log data at all. What crawlers did then isn't known, "
         "which is not the same as none coming."
     )
-    notes: list[str] = Field(description="What to know before using these figures, in words.")
+    notes: list[str] = Field(description="What to know before using this data, in words.")
 
 
 class CrawlerPointOut(Schema):
     start: date
     end: date
-    requests: dict[str, int] | None = Field(description="By kind. Null when nothing came in.")
+    requests: dict[str, int] | None = Field(description="By kind. Null when there is no log data.")
     part: bool = Field(description="Whether some of its days have nothing.")
 
 
@@ -196,7 +194,9 @@ class CrawlersOut(Schema):
 
 
 class CrawlerSummaryOut(CrawlerDatesOut):
-    requests: dict[str, int] | None = Field(description="By kind. Null when nothing came in on these dates.")
+    requests: dict[str, int] | None = Field(
+        description="By kind. Null when there is no log data for these dates."
+    )
     previous: dict[str, int] | None
     over_time: list[CrawlerPointOut] = Field(
         description="Each day, or each week when there are over 92 days."
@@ -237,7 +237,7 @@ class NotFoundAddressRow(Schema):
     last: datetime = Field(description="The last one answered with 404 or 410.")
     status: int
     closest: ClosestPageOut | None = Field(
-        description="The site's page whose address shares the most words. Null when none is close."
+        description="The site's page whose URL shares the most words. Null when none is close."
     )
 
 
@@ -262,7 +262,7 @@ class PageReadByAiRow(Schema):
     address: str
     title: str
     step: Literal["read", "asked", "never", "unknown"] = Field(
-        description="`unknown` when no log came in on these dates."
+        description="`unknown` when there is no log data for these dates."
     )
     reads: int | None = Field(description="Times an AI crawler was given it. Null without a log.")
     asks: int | None = Field(description="Times one asked. Null without a log.")
@@ -284,11 +284,13 @@ class PagesReadByAiSteps(Schema):
 
 class PagesReadByAiOut(CrawlerDatesOut):
     steps: PagesReadByAiSteps | None = Field(
-        description="Every page of the site by step, whatever is searched for. Null when nothing came in."
+        description=(
+            "Every page of the site by step, whatever is searched for. Null when there is no log data."
+        )
     )
     visits_state: Literal["none", "absent", "partial", "whole"] = Field(
         description="`none` without Google Analytics, `absent` when it has nothing for these dates, "
-        "`partial` when some of its figures are missing, not fully counted yet or "
+        "`partial` when some of its data is missing, not fully counted yet or "
         "left out by Google, or `whole`."
     )
     total_rows: int
@@ -310,7 +312,7 @@ class CrawlerRequestRow(Schema):
 
 class CrawledPageOut(CrawlerDatesOut):
     address: str
-    requests: int | None = Field(description="Null when nothing came in on these dates.")
+    requests: int | None = Field(description="Null when there is no log data for these dates.")
     failed: int | None = Field(description="Requests by someone else using a crawler's name, counted apart.")
     last_ever: datetime | None = Field(
         description="The last request, in these dates or not. Null when this log has none, or only by "
@@ -418,15 +420,17 @@ def _notes(stand: Standing, start: date, end: date, own: str, compared: bool, sw
         )
     missing = len(sitepages.days_in(stand.periods[:1]) - set(stand.held))
     if not stand.anything:
-        said.append("Nothing came in on any of these days, so what crawlers did then isn't known.")
+        said.append("There is no log data for any of these days, so what crawlers did then isn't known.")
     elif missing:
-        said.append(f"Nothing came in on {missing} of these days. What crawlers did then isn't known.")
+        said.append(f"There is no log data for {missing} of these days. What crawlers did then isn't known.")
     if len(stand.periods) > 1:
         if own and own != "_".join(day.isoformat() for day in stand.periods[1]):
             said.append("The days compared with are cut to those the log has.")
         gone = len(sitepages.days_in(stand.periods[1:]) - set(stand.held))
         if gone:
-            said.append(f"Nothing came in on {gone} of the days compared with, so a rise can be only that.")
+            said.append(
+                f"There is no log data for {gone} of the days compared with, so a rise can be only that."
+            )
     elif swapped:
         said.append(
             "The log has none of the days to compare with, so nothing is compared."
@@ -434,16 +438,16 @@ def _notes(stand: Standing, start: date, end: date, own: str, compared: bool, sw
             else "The log doesn't go back far enough to compare."
         )
     elif compared and stand.anything:
-        said.append("Nothing came in on the days to compare with, so nothing is compared.")
+        said.append("There is no log data for the days to compare with, so nothing is compared.")
     if not stand.asked.check:
         said.append("Requests shown to be from someone else using a crawler's name are left out.")
     if figures.suspect(stand.log, stand.periods[0]):
         said.append(
-            "Nearly every check failed. The log probably has the address of something in front of the "
+            "Nearly every check failed. The log probably has the IP address of something in front of the "
             "site and not the crawler's own, so these can't be told apart from fakes."
         )
     if stand.log.lost:
-        said.append(f"{stand.log.lost} requests came in and could never be counted.")
+        said.append(f"{stand.log.lost} requests arrived and could never be counted.")
     if logs.is_reading(stand.log):
         said.append("A log file is still being counted, so these can go up.")
     return said
@@ -461,7 +465,7 @@ def _points(points: list[figures.Point]) -> list[dict[str, Any]]:
 
 def _elsewhere(stand: Standing, so: str = "so they aren't in the rows", **asked) -> list[str]:
     n = figures.elsewhere(stand.log, replace(stand.asked, **asked), stand.periods[0])
-    return [f"{n} requests were for more addresses than are kept apart, {so}."] if n else []
+    return [f"{n} requests were for more URLs than are kept apart, {so}."] if n else []
 
 
 MAYBE = "so a page here may have been asked for"
@@ -537,7 +541,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[CrawledPagesIn]
         notes = _elsewhere(stand)
         if given.status:
             notes.append(
-                "`last` and `status` are of the last request answered so. The address may have been answered "
+                "`last` and `status` are of the last request answered so. The URL may have been answered "
                 "otherwise since."
             )
         return {
@@ -562,7 +566,7 @@ def _row(row: figures.Row) -> dict[str, Any]:
 @router.get(
     "/sites/{site_id}/crawlers/not-found",
     response=NotFoundAddressesOut,
-    summary="List the addresses crawlers asked for that were never there",
+    summary="List the URLs crawlers asked for that were never there",
 )
 def list_not_found(request: HttpRequest, site_id: UUID, given: Query[SortedIn]):
     """Only ever answered with 404 or 410, and not pages in the site's sitemaps. Each has the closest page
@@ -659,22 +663,20 @@ def _of_visits(visits: aipath.Visits) -> list[str]:
     if visits.state == "none":
         return ["Visits from AI tools aren't known, as this site has no Google Analytics property."]
     if visits.state == "absent":
-        return [
-            "Visits from AI tools aren't known, as Google Analytics has no figures for them on these dates."
-        ]
+        return ["Visits from AI tools aren't known, as Google Analytics has no data for them on these dates."]
     lacks = [
         f"{'1 day' if n == 1 else f'{n} days'} {why}"
         for n, why in (
             (visits.missing, "missing, in whole or in part"),
             (visits.unfinished, "not fully counted by Google when last asked for"),
-            (visits.sampled, "worked out by Google from a sample"),
-            (visits.held_back, "with small figures held back by Google"),
+            (visits.sampled, "estimated by Google from a sample"),
+            (visits.held_back, "with small data held back by Google"),
             (visits.rolled_up, "with the smallest rows put together by Google"),
         )
         if n
     ]
     return [
-        "Visits from AI tools are at least this many: those that came with no source aren't in them. They "
+        "Visits from AI tools are at least this many: those with no source aren't included. They "
         "are from any AI tool, whichever crawlers are asked for.",
         *(
             [
@@ -702,7 +704,7 @@ def get_page(request: HttpRequest, site_id: UUID, given: Query[CrawledPageIn]):
         place = figures.place_at(log, given.address)
         if place is None:
             raise HttpError(
-                404, "This log has no request for that address, and the site's sitemaps don't either."
+                404, "This log has no request for that URL, and the site's sitemaps don't either."
             )
         ids = figures.of_page(log, place.page) if place.page is not None else []
         if place.address is not None and place.address.id not in ids:

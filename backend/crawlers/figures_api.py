@@ -35,7 +35,7 @@ from .models import CrawlerLog, CrawlerRequest
 
 router = Router(auth=django_auth)
 
-NONE_YET = "Nothing from a crawler has come in for this site yet."
+NONE_YET = "No crawler data has arrived for this site yet."
 # The single requests shown for one address.
 REQUESTS = 20
 
@@ -55,7 +55,7 @@ class AskedIn(Schema):
 
     def asked(self) -> figures.Asked:
         if self.crawler and self.crawler not in everyone():
-            raise HttpError(400, "That crawler isn't one this install knows.")
+            raise HttpError(400, "That crawler isn't in our list.")
         return figures.Asked(self.kind, self.crawler, self.check, self.files)
 
 
@@ -397,7 +397,7 @@ def get_address(
         with query.answering():
             workspace, log = _place(request, site_id)
             if page is None and not figures.bare(at):
-                raise HttpError(400, "Give an address or a page.")
+                raise HttpError(400, "Give a URL or a page.")
             address = figures.address_at(log, figures.bare(at)) if log is not None and page is None else None
             if page is None and log is not None:
                 page = figures.page_at(log, figures.bare(at))
@@ -405,7 +405,7 @@ def get_address(
             if page is not None and not only_history:
                 row, search = _page_row(request, workspace, site_id, page, given)
             if row is None and address is None and not only_history:
-                raise HttpError(404, "No crawler has asked for that address.")
+                raise HttpError(404, "No crawler has asked for that URL.")
             history = None
             if log is not None and (held := figures.days_held(log)):
                 chosen, dates = _dates(held, given)
@@ -555,7 +555,7 @@ def export_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
             *head,
             "Last request",
             "Last status code",
-            *(["Visits from AI tools", "Google Analytics figures"] if more else []),
+            *(["Visits from AI tools", "Google Analytics data"] if more else []),
         ],
         (
             [r.title, r.address, r.step]
@@ -644,7 +644,7 @@ def _closest(page: notfound.Page | None) -> dict[str, Any] | None:
     return {"page": page.id, "address": page.address, "title": page.title} if page else None
 
 
-TOO_MANY = "There are too many to export at once. Choose fewer dates, or search for part of an address."
+TOO_MANY = "There are too many to export at once. Choose fewer dates, or search for part of a URL."
 
 
 @router.get("/sites/{site_id}/crawlers/unknown.csv", response={200: None})

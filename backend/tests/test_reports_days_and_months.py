@@ -93,7 +93,7 @@ def test_too_few_weeks_say_so(fixture_site):  # noqa: F811
     said = get(client, site, DAYS)
     assert (
         said["card"]["value"] is None
-        and said["card"]["sentence"] == "This needs at least 28 days of figures."
+        and said["card"]["sentence"] == "This needs at least 28 days of data."
     )
     assert said["rows"] == [] and said["over"] == "" and "28 days" in said["empty"]
 
@@ -205,4 +205,4 @@ def test_a_page_with_every_month_missing_is_not_called_empty(fixture_site):  # n
         rows = get(client, site, MONTHS, settings={"measure": measure})["rows"]
         (row,) = [r for r in rows if r["name"] == plain]
         assert set(row["values"].values()) == {None}
-        assert row["why"] == "Too many of its days haven't come in yet to tell."
+        assert row["why"] == "Not enough of its days have been imported yet."

@@ -340,7 +340,7 @@ def test_a_new_brief_that_names_no_site_is_written_for_the_default(place, monkey
     left_out = send(client, "post", "/api/briefs", {"keyword": "gutter guards"})
     assert left_out.status_code == 201, left_out.content
     assert left_out.json()["site"]["id"] == default["id"]
-    # Null says none: the brief is written for no site.
+    # Null says none: the brief is with no site.
     none = send(client, "post", "/api/briefs", {"keyword": "roof racks", "site": None})
     assert none.status_code == 201 and none.json()["site"] is None
 

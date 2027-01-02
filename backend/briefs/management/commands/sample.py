@@ -36,7 +36,7 @@ class Command(BaseCommand):
         target = parser.add_mutually_exclusive_group()
         target.add_argument(
             "--workspace",
-            help="The id or name of an existing workspace. This works on a published install.",
+            help="The id or name of an existing workspace. This works on a published server.",
         )
         target.add_argument("--email", help="Whose workspace gets the sample. Development only.")
         target.add_argument(

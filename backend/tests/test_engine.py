@@ -418,7 +418,7 @@ def test_build_reads_exactly_the_chosen_pages(monkeypatch):
     assert sorted(read) == sorted(only)
     assert {c["excluded"] for c in brief["competitors"] if c["url"] not in only} == {
         "Not chosen",
-        "Address could not be worked out",
+        "URL could not be worked out",
     }
     # Four pages is fewer than a build normally settles for, but no deeper search is made.
     assert depths == [20]

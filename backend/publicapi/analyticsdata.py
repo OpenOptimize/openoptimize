@@ -33,7 +33,7 @@ MOST = 1000
 What = Literal["dates", "channels", "sources", "ai", "pages", "countries", "devices", "events"]
 Only = Literal["channel", "source", "ai", "country", "device", "event"]
 NONE_CHOSEN = "This site has no Google Analytics property. One is chosen in the app, under Settings, Sites."
-NONE_YET = "No Google Analytics figures have been imported for this site yet."
+NONE_YET = "No Google Analytics data has been imported for this site yet."
 TOO_LONG = "That took too long. Try fewer days, or try again in a few minutes."
 
 
@@ -58,7 +58,7 @@ class AnalyticsIn(MissingIn):
         max_length=500,
         description="Its name, as the list gives it. For `ai`, leave it out for every AI tool together.",
     )
-    page: str = Field("", max_length=2048, description="Count only visits that began on this page's address.")
+    page: str = Field("", max_length=2048, description="Count only visits that began on this page's URL.")
     sort: Literal["", "name", "sessions", "new_people", "engagement", "key_events", "revenue"] = ""
     descending: bool | None = None
 
@@ -73,7 +73,7 @@ class VisitFigures(Schema):
 
 
 class VisitRow(Schema):
-    name: str = Field(description="A day, a country in two letters, a page's address, or as Google names it.")
+    name: str = Field(description="A day, a country in two letters, a page's URL, or as Google names it.")
     now: VisitFigures
     before: VisitFigures | None
 
@@ -86,7 +86,7 @@ class AnalyticsOut(Schema):
     total: VisitFigures = Field(description="All visits that match `only` and `page`, not the sum of `rows`.")
     total_before: VisitFigures | None
     total_rows: int
-    notes: list[str] = Field(description="What the figures leave out. Read them before using the figures.")
+    notes: list[str] = Field(description="What the data leaves out. Read this before using it.")
     rows: list[VisitRow]
 
 
@@ -103,8 +103,8 @@ class MissingRow(Schema):
     came_from: list[CameFrom] = Field(description="The five that led most people there.")
     ai_tools: list[CameFrom]
     likely_made_up: bool = Field(description="An AI tool led here, and the site never had such a page.")
-    was_a_page: bool = Field(description="This site has had a page at this address, and may still.")
-    closest_page: str | None = Field(description="The site's page with the most similar address, to check.")
+    was_a_page: bool = Field(description="This site has had a page at this URL, and may still.")
+    closest_page: str | None = Field(description="The site's page with the most similar URL, to check.")
 
 
 class MissingOut(Schema):
@@ -154,29 +154,27 @@ def _dates(
         back = YEAR if given.compare == "last_year" else timedelta(days=(end - start).days + 1)
         before = start - back, end - back
         if before[0] < stand.first:
-            notes.append(
-                f"Not compared: figures begin on {stand.first}, so the earlier dates aren't all held."
-            )
+            notes.append(f"Not compared: data begins on {stand.first}, so the earlier dates aren't all held.")
         else:
             periods.append(before)
     if stand.problem:
         notes.append(stand.problem)
     if stand.importing:
-        notes.append("The first import is still going, so older days are still coming in.")
+        notes.append("The first import is still going, so older days are still importing.")
     if end > stand.last:
         notes.append(
             f"Google can still change the days after {stand.last}, and may not have counted them yet."
         )
     for name, period in zip(("these dates", "the dates compared with"), periods, strict=False):
         if gone := len(visits.coverage(workspace, site.id, kind, [period])["gaps"]):
-            notes.append(f"{_days(gone)} of {name} have no figures. They are unknown, not 0.")
+            notes.append(f"{_days(gone)} of {name} have no data. They are unknown, not 0.")
     return periods, stand, notes
 
 
 def _left_out(cover: dict) -> list[str]:
     said = {
-        "short": "only some of the site's properties are in",
-        "sampled": "Google estimated the figures from a sample",
+        "short": "only some of the site's properties have been imported",
+        "sampled": "Google estimated the data from a sample",
         "held_back": "Google held back small numbers so nobody can be recognized",
         "rolled_up": 'Google put the smallest rows together as "(other)"',
     }
@@ -194,16 +192,16 @@ def _spans(periods: list[Period]) -> dict:
 
 def _key(address: str) -> str:
     if "?" in address:
-        raise HttpError(400, "Google leaves out what follows the ? in a page's address. Ask without it.")
+        raise HttpError(400, "Google leaves out what follows the ? in a page's URL. Ask without it.")
     try:
         said = address if "//" in address else f"https://{address}"
         return addresses.page_key(addresses.page_address(said))[0]
     except addresses.Refused as e:
-        raise HttpError(400, f"`page` isn't a page's address: {e}") from None
+        raise HttpError(400, f"`page` isn't a page's URL: {e}") from None
 
 
 @router.get(
-    "/sites/{site_id}/analytics", response=AnalyticsOut, summary="Read a site's Google Analytics figures"
+    "/sites/{site_id}/analytics", response=AnalyticsOut, summary="Read a site's Google Analytics data"
 )
 def analytics(request: HttpRequest, site_id: UUID, given: Query[AnalyticsIn]):
     """Visits that began on the site's pages, split one way at a time, and compared if you like. It only
@@ -233,9 +231,9 @@ def analytics(request: HttpRequest, site_id: UUID, given: Query[AnalyticsIn]):
         notes += _left_out(visits.coverage(workspace, site.id, kind, periods))
         if found["absent"]:
             notes.append(
-                "Google won't give this property's figures split this way."
+                "Google won't give this property's data split this way."
                 if found["refused"]
-                else "None of these dates have figures split this way, so an empty list doesn't mean 0."
+                else "None of these dates have data split this way, so an empty list doesn't mean 0."
             )
         elif found["missing"]:
             notes.append(f"{_days(found['missing'])} have a total and no such split, so rows can be too low.")
@@ -280,10 +278,11 @@ def not_found(request: HttpRequest, site_id: UUID, given: Query[MissingIn]):
             notes.append(
                 "Google won't give this list for this property."
                 if visits._refused(workspace, site.id, Kind.NOT_FOUND)
-                else "This list hasn't come in for these dates, so an empty one doesn't mean there are none."
+                else "This list hasn't been imported for these dates, so an empty "
+                "one doesn't mean there are none."
             )
         elif len(periods) > 1 and not found["compared"]:
-            notes.append("Views before aren't given, as some days of either period aren't in.")
+            notes.append("Views before aren't given, as some days of either period haven't been imported.")
         notes += _left_out(visits.coverage(workspace, site.id, Kind.NOT_FOUND, periods[:1]))
         notes.append("A missing page whose title says something else isn't here.")
     return {

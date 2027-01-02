@@ -171,7 +171,7 @@ def test_a_rule_in_words():
     )
     worse = Rule(metric="position", test="fell", unit="number", amount=3, against="last_year")
     assert (
-        sentence(worse) == "Average position got worse by at least 3 places in 7 days, against a year before"
+        sentence(worse) == "Average position got worse by at least 3 places in 7 days, compared to a year earlier"
     )
     assert sentence(Rule(metric="position", test="over", amount=10)) == (
         "Average position worse than 10 in 7 days"
@@ -300,7 +300,7 @@ def test_a_site_without_figures_says_so(site_of, owner):
     said = send(owner, "post", f"/api/sites/{site_of.id}/alerts/own/try", CLICKS)
     assert (said.status_code, said.json()["detail"]) == (
         400,
-        "There are no figures from Search Console yet.",
+        "There is no data from Search Console yet.",
     )
 
 

@@ -32,7 +32,7 @@ KEY_UNCHECKED = "Bing didn't answer, so the key couldn't be checked. Try again i
 ALREADY = "This workspace has that key already."
 TOO_MANY = "That is as many keys as a workspace can hold."
 HISTORY_GONE = "There is nothing kept for that site any more. Close this and look again."
-NOT_CONFIRMED = "Type the address exactly as it is shown. Nothing was deleted."
+NOT_CONFIRMED = "Type the URL exactly as it is shown. Nothing was deleted."
 IN_USE = "A site uses this again, so nothing was deleted."
 
 

@@ -154,7 +154,7 @@ def test_temporary_dns_failure_schedules_a_retry(delivery, monkeypatch):
         raise socket.gaierror(socket.EAI_AGAIN, "Temporary failure")
 
     monkeypatch.setattr(webhooks.socket, "getaddrinfo", temporary)
-    _transport(monkeypatch, lambda request: pytest.fail("No address was resolved"))
+    _transport(monkeypatch, lambda request: pytest.fail("No URL was resolved"))
     assert jobs.run_next()
     delivery.refresh_from_db()
     assert delivery.status == "pending"
@@ -465,7 +465,7 @@ def test_a_host_not_found_yet_is_retried_a_few_times(delivery, monkeypatch):
         raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
 
     monkeypatch.setattr(webhooks.socket, "getaddrinfo", missing)
-    _transport(monkeypatch, lambda request: pytest.fail("No address was resolved"))
+    _transport(monkeypatch, lambda request: pytest.fail("No URL was resolved"))
     for attempt in range(1, webhooks.NOT_FOUND_ATTEMPTS + 1):
         past = timezone.now() - timedelta(seconds=1)
         Job.objects.filter(status="queued").update(run_after=past)
@@ -473,7 +473,7 @@ def test_a_host_not_found_yet_is_retried_a_few_times(delivery, monkeypatch):
         assert jobs.run_next()
         delivery.refresh_from_db()
         assert delivery.attempts == attempt
-        assert delivery.error == "The address could not be found"
+        assert delivery.error == "The URL could not be found"
         expected = "failed" if attempt == webhooks.NOT_FOUND_ATTEMPTS else "pending"
         assert delivery.status == expected
     assert not Job.objects.filter(status="queued").exists()

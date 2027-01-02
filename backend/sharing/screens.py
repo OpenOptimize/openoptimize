@@ -129,7 +129,7 @@ def _notes(view: View, counted: str, missing: list[date], partial: bool) -> list
     if any(part.on == "query" for part in view.shows.only):
         said.append(QUERIES_GONE)
     elif partial and not missing:
-        said.append("Google left some figures out, so these can be too low.")
+        said.append("Google left out some data, so these numbers may be low.")
     if counted == Counted.PAGE and "impressions" in view.measures:
         said.append(exports.BY_PAGE)
     if view.shows.type.endswith("-ai"):
@@ -205,9 +205,9 @@ def _gaps(missing: list[date]) -> list[str]:
         return []
     first, last = missing[0], missing[-1]
     if first == last:
-        return [f"{exports.day(first)} is missing, so figures can be too low."]
+        return [f"{exports.day(first)} is missing, so totals may be low."]
     between = f"between {exports.day(first)} and {exports.day(last)}"
-    return [f"{len(missing)} days {between} are missing, so figures can be too low."]
+    return [f"{len(missing)} days {between} are missing, so totals may be low."]
 
 
 def _titles(view: View, addresses: list[str]) -> dict[str, str]:

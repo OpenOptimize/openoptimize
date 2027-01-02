@@ -301,7 +301,7 @@ def find_posts(workspace: Workspace, connection_id: UUID, text: str) -> list[Pos
         try:
             post = existing.by_address(client, saved, typed, LIST_SECONDS)
         except existing.NotHere as e:
-            raise Refused("That address isn't on this site.") from e
+            raise Refused("That URL isn't on this site.") from e
         return [post] if post is not None else []
 
 
@@ -340,6 +340,6 @@ def unlink(workspace: Workspace, brief_id: UUID, connection_id: UUID) -> Publica
     if not (found.sent and found.linked):
         raise Refused("This draft isn't linked to a post that was there before it.")
     if not send.only_linked(found):
-        raise Refused("This draft has been sent to that post, so it can't be unlinked.")
+        raise Refused("You can't unlink this post, because the draft was already sent to it.")
     send.unlink(found)
     return found

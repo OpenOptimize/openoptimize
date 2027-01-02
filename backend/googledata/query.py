@@ -308,7 +308,7 @@ def _checked(q: Question) -> set[str]:
     if any(m in CHANGES for m in _limited_by(q)) and not q.compare:
         raise Refused("Compare with another period to limit rows by a change.")
     if q.sort and q.sort not in (*METRICS, *CHANGES, *q.by):
-        raise Refused(f"Sort by a figure, or by something grouped by. {q.sort} is neither.")
+        raise Refused(f"Sort by a metric, or by something grouped by. {q.sort} is neither.")
     if q.compare and any(d in TIMES for d in q.by):
         raise Refused("Leave out day, week, month and hour to compare two periods, or ask for each apart.")
     return needed
@@ -420,7 +420,7 @@ def _known(workspace, site_id, q: Question) -> _Known:
     days = figures.days_of(workspace, properties, q.source)
     listed = set().union(*days.values())
     if not listed:
-        raise Refused(f"There are no figures for {q.source.label} yet.")
+        raise Refused(f"There is no data for {q.source.label} yet.")
     periods = _periods(q, listed)
     found, kind = _rows(workspace, site_id, q, needed, periods)
     used = [p for p in properties if found.property_id in (None, p.id)]
@@ -524,8 +524,12 @@ def _final(workspace, site_id, q: Question) -> dict:
         "whole": whole,
         **answer,
         "notes": [
-            *([] if come[0] else ["Nothing came in for these dates, so their figures are unknown, not 0."]),
-            *([] if reach.fair else ["Nothing came in for the dates compared with, so no change is given."]),
+            *([] if come[0] else ["Nothing was imported for these dates, so the data is unknown, not 0."]),
+            *(
+                []
+                if reach.fair
+                else ["Nothing was imported for the dates compared with, so no change is given."]
+            ),
             *_notes(q, found, kind, periods, listed),
             *_short(short, needed, periods, missing, cut, unknown, absent, unasked),
         ],
@@ -549,7 +553,7 @@ def figures_of(workspace, site_id, q: Question) -> SiteFigures:
     needed = _checked(q)
     listed = figures.listed_days(workspace, of_site(workspace, site_id), q.source)
     if not listed:
-        raise Refused(f"There are no figures for {q.source.label} yet.")
+        raise Refused(f"There is no data for {q.source.label} yet.")
     found, _kind = _rows(workspace, site_id, q, needed, _periods(q, listed))
     return replace(found, rows=found.rows.filter(_where(q)))
 
@@ -579,9 +583,7 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     if q.property_id is not None:
         if own is None:
             if "page" in needed:
-                raise Refused(
-                    "A property's own figures have no pages. Leave the property out to split by page."
-                )
+                raise Refused("A property's own data has no pages. Leave the property out to split by page.")
             raise _cant(q.source, needed, refused, _OWN)
         return figures.own_figures(workspace, q.property_id, q.source, own, periods), own
     paged = _pick(q.source, needed, _PAGED, refused)
@@ -591,7 +593,7 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     if found is None:
         raise NotWhole(
             "Google only gives that for a whole property, and none of the site's covers exactly what the "
-            "site does. Name one of its properties to ask for that property's own figures."
+            "site does. Name one of its properties to ask for that property's own data."
         )
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
 
@@ -814,7 +816,7 @@ def _newest(workspace, site_id, q: Question) -> dict:
         if q.property_id not in {p.id for p in properties}:
             raise Refused("The site doesn't use that property.")
         if needed:
-            raise Refused("A property's own figures have no pages. Leave the property out to split by page.")
+            raise Refused("A property's own data has no pages. Leave the property out to split by page.")
         found = figures.provisional_totals(workspace, q.property_id, q.source)
     else:
         found = figures.provisional_figures(workspace, site_id, q.source, pages=bool(needed))
@@ -870,7 +872,10 @@ def _notes(q: Question, found: SiteFigures, kind: Kind, periods, listed: set[dat
     if "appearance" in named:
         said.append("One result can have several appearances. Never add them up.")
     if q.source.value.endswith("-ai"):
-        said.append("These are part of the overall figures for that kind of search. Never add the two up.")
+        said.append(
+            "These numbers are already included in the total for that kind "
+            "of search. Don’t add them together."
+        )
     if "hour" in q.by:
         said.append("Hours are Google's, in Pacific time, and only kept from the first import on.")
     first, last = periods[0]
@@ -903,11 +908,11 @@ def _short(total_partial: bool, needed, periods, missing, cut, unknown, absent, 
         which = "" if len(periods) == 1 else f" of {a.period[0]} to {a.period[1]}"
         for some, so in (
             (a.gone, "so its pages are missing or too low there. A change there can be only that."),
-            (a.unsure, "which can be because it had none, or because they aren't in yet."),
+            (a.unsure, "which can be because it had none, or because they haven't been imported yet."),
         ):
             if some:
                 said.append(
-                    f"{a.property.site_url} has no figures for {_days(len(some))}{which}, from {some[0]} to "
+                    f"{a.property.site_url} has no data for {_days(len(some))}{which}, from {some[0]} to "
                     f"{some[-1]}, {so}"
                 )
     if unasked:

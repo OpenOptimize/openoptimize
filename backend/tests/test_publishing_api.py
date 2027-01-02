@@ -296,7 +296,7 @@ def test_a_script_is_asked_before_it_moves_a_live_page(api, wp, connected, brief
     conflict = go(api, brief, connected, live=True)["conflict"]
     assert (conflict["why"], page["slug"]) == ("live", was)
     assert conflict["moves"] == {"was": page["link"], "now": "https://wp.example.test/newest/"}
-    assert conflict["detail"].startswith("Updating the post would change its address.")
+    assert conflict["detail"].startswith("Updating the post would change its URL.")
     assert go(api, brief, connected, **conflict["choices"][0])["conflict"] is None
     assert page["slug"] == "newest"
     # Once is enough.

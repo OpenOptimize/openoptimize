@@ -45,7 +45,7 @@ S = Alert.Status
 
 class Limits(Schema):
     percent: float = Field(default=20, gt=0, le=100, title="Fell by at least (%)")
-    least: int = Field(default=10, ge=1, title="Fewest clicks lost")
+    least: int = Field(default=10, ge=1, title="Minimum clicks lost")
 
 
 @dataclass
@@ -203,7 +203,7 @@ def test_an_answer_from_before_the_source_changed_is_thrown_away(made, site):
         if len(made.looks) == 1:
             with held(site):
                 runs.again(site.workspace, site.id)
-            return [Found("By the old figures", LOOK)]
+            return [Found("By the old data", LOOK)]
         return []
 
     made.found = meanwhile

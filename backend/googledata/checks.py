@@ -48,7 +48,7 @@ EASIER = 0.5
 
 # A check adds up far more than a screen does. Well under what a job may take without a sign of life.
 SECONDS = 240
-TOO_MUCH = "There are too many figures to work this out in time."
+TOO_MUCH = "This site has too much data for this check to finish."
 
 
 def _check(run: Callable[[Look], list[Found]]) -> Callable[[Look], list[Found]]:
@@ -117,12 +117,12 @@ def _beyond_chance(change: float, usual: float) -> bool:
 
 class ClicksFell(Schema):
     percent: float = Field(default=25, ge=5, le=100, title="Fell by at least (%)")
-    least: int = Field(default=20, ge=1, title="Fewest clicks lost in a week")
+    least: int = Field(default=20, ge=1, title="Minimum clicks lost in a week")
 
 
 class ImpressionsFell(Schema):
     percent: float = Field(default=30, ge=5, le=100, title="Fell by at least (%)")
-    least: int = Field(default=500, ge=1, title="Fewest impressions lost in a week")
+    least: int = Field(default=500, ge=1, title="Minimum impressions lost in a week")
 
 
 def _fell(metric: str) -> Callable[[Look], list[Found]]:
@@ -150,7 +150,7 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
 
         now, before = week(day), usual(began)
         if now is None or before is None:
-            raise CannotSay("Some of the weeks it compares aren't in yet, or never came in.")
+            raise CannotSay("Not enough data: some of the weeks compared haven’t been imported.")
         expected, lowest = before
         last_year, then = week(day - YEAR), usual(began - YEAR)
         seasonal = False
@@ -178,9 +178,9 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
             return []
         name = metric.capitalize()
         lost_share = round(100 * (before[0] - now) / before[0])
-        notes = ["A usual week is the middle one of the four before the fall."]
+        notes = ["A usual week is the median of the four before the drop."]
         if then is None or last_year is None or then[0] < limits.least:
-            notes.append("There are too few figures for last year to tell whether it falls every year.")
+            notes.append("There is too little data for last year to tell whether it falls every year.")
         elif seasonal:
             notes.append("It fell last year at this time too, but by less.")
         week_now, week_before = _span(day, WEEK), _span(began - DAY, WEEK)
@@ -303,7 +303,7 @@ def _page_alerts(
 
 class PagesLosing(Schema):
     percent: float = Field(default=40, ge=5, le=100, title="Below its best by at least (%)")
-    least: int = Field(default=30, ge=1, title="Fewest clicks lost in 28 days")
+    least: int = Field(default=30, ge=1, title="Minimum clicks lost in 28 days")
 
 
 # How many times 28 days back a page's best can be. Twelve more is the same weeks a year before.
@@ -318,12 +318,12 @@ def pages_losing(look: Look) -> list[Found]:
     # One with more than a few days missing says too little.
     have = {n: span for n, span in spans.items() if len(days_in([span]) & unknown) <= 3}
     if 0 not in have or not {1, 2} & set(have):
-        raise CannotSay("It needs two months of figures without gaps.")
+        raise CannotSay("It needs two months of data without gaps.")
     # A day missing from one is left out of all of them, or it would look like a fall.
     out = {(day - d).days % MONTH for span in have.values() for d in days_in([span]) & unknown}
     without = {d for span in have.values() for d in days_in([span]) if (day - d).days % MONTH in out}
     if len(out) > WEEK:
-        raise CannotSay("Too many days are missing, here and there, to compare months.")
+        raise CannotSay("Too many days are missing to compare months.")
     order = sorted(have)
     earlier = [n for n in order if 0 < n <= BEST_OF]
     asked = [have[n] for n in order] + [_span(day, WEEK)]
@@ -366,15 +366,15 @@ def pages_losing(look: Look) -> list[Found]:
         weeks = 4 * len(earlier)
         notes = [f"Each page is compared with its own best 28 days of the {weeks} weeks before."]
         if out:
-            notes.append(f"{_count(len(out), 'day')} of each 28 left out, as some figures are missing.")
+            notes.append(f"{_count(len(out), 'day')} of each 28 left out, as some data is missing.")
         if not whole:
-            notes.append("There are no figures for last year, so this can be a dip that comes every year.")
+            notes.append("There is no data for last year, so this could be seasonal.")
         return {
             "title": f"{_count(count, 'page')} losing clicks",
             # A twentieth of the site's clicks is worth stopping for.
             "severity": LOOK if lost * 20 >= site else WATCH,
             "what": f"Fewer clicks in the 28 days to {_said(day)} than in the best 28 days of the "
-            f"{weeks} weeks before{', by more than the time of year explains' if whole else ''}.",
+            f"{weeks} weeks before{', even allowing for seasonality' if whole else ''}.",
             "notes": notes,
         }
 
@@ -423,7 +423,7 @@ def _site_clicks(look: Look, period: Period, without: Collection[date]) -> int:
 
 class PagesRising(Schema):
     percent: float = Field(default=50, ge=5, le=1000, title="Rose by at least (%)")
-    least: int = Field(default=20, ge=1, title="Fewest clicks gained in 14 days")
+    least: int = Field(default=20, ge=1, title="Minimum clicks gained in 14 days")
 
 
 @_check
@@ -432,7 +432,7 @@ def pages_rising(look: Look) -> list[Found]:
     spans = [_span(day, length, n * length) for n in range(3)]
     unknown = _unknown(look, (spans[-1][0], day), ["page"])
     if len(unknown) > 3 or any(d in unknown for d in days_in([_span(day, 3)])):
-        raise CannotSay("Some of the last six weeks aren't in yet, or never came in.")
+        raise CannotSay("Some of the last six weeks haven't been imported.")
     out = {(day - d).days % length for d in unknown}
     without = {d for d in days_in(spans) if (day - d).days % length in out}
     names = _pages(look)
@@ -467,7 +467,7 @@ GONE = "search.pages-gone"
 
 
 class PagesGone(Schema):
-    least: int = Field(default=50, ge=10, title="Fewest impressions in each of the four weeks before")
+    least: int = Field(default=50, ge=10, title="Minimum impressions in each of the four weeks before")
 
 
 @_check
@@ -476,7 +476,7 @@ def pages_gone(look: Look) -> list[Found]:
     spans = [_span(day, WEEK, n * WEEK) for n in range(5)]
     unknown = _unknown(look, (spans[-1][0], day), ["page"])
     if unknown & days_in([spans[0]]):
-        raise CannotSay("Some of the last 7 days aren't in yet, or never came in.")
+        raise CannotSay("Some of the last 7 days haven't been imported.")
     names = _pages(look)
     each_page = dict(sitepages.each_period(look.workspace, look.site.id, spans))
     # What one already found had is no longer in the weeks before, so it is read from before that.
@@ -503,7 +503,7 @@ def pages_gone(look: Look) -> list[Found]:
         return {
             "title": f"{_count(count, 'page')} stopped appearing in Google",
             "severity": LOOK,
-            "what": f"Not shown, or hardly, in the 7 days to {_said(day)}, after weeks of being shown often. "
+            "what": f"Almost no impressions in the 7 days to {_said(day)}, after weeks of being shown often. "
             "That happens when a page is moved, deleted or blocked, or when Google drops it.",
             "notes": ["Impressions are for 7 days, and for the last 7 days it was shown."],
         }
@@ -516,12 +516,12 @@ def pages_gone(look: Look) -> list[Found]:
 
 class LostTop(Schema):
     top: int = Field(default=10, ge=1, le=50, title="Was in the top")
-    least: int = Field(default=100, ge=10, title="Fewest impressions in the 28 days before")
+    least: int = Field(default=100, ge=10, title="Minimum impressions in the 28 days before")
 
 
 class NewTop(Schema):
     top: int = Field(default=10, ge=1, le=50, title="Reached the top")
-    least: int = Field(default=50, ge=10, title="Fewest impressions in the last 14 days")
+    least: int = Field(default=50, ge=10, title="Minimum impressions in the last 14 days")
 
 
 # How far past the limit a search has to be, so that one at its edge isn't lost one day and new the next.
@@ -536,7 +536,7 @@ def _searches(look: Look, wanted: Q) -> tuple[dict[str, dict], Period]:
     now, before = _span(look.day, 2 * WEEK), _span(look.day, MONTH, 2 * WEEK)
     unknown = _unknown(look, (before[0], now[1]), ["query"])
     if len(unknown & days_in([now])) > 2 or len(unknown & days_in([before])) > WEEK:
-        raise CannotSay("Some of the last six weeks aren't in yet, or never came in.")
+        raise CannotSay("Some of the last six weeks haven't been imported.")
 
     def read(before: Period, wanted: Q) -> dict[str, dict]:
         asked = Question(start=before[0], end=now[1], by=["query"])
@@ -642,7 +642,7 @@ def searches_lost(look: Look) -> list[Found]:
     def say(rows: list[dict]) -> dict[str, Any]:
         clicks = sum(row["previous"]["clicks"] for row in rows)
         return {
-            "title": f"{_count(len(rows), 'search', 'searches')} left the top {limits.top}",
+            "title": f"{_count(len(rows), 'search', 'searches')} dropped out of the top {limits.top}",
             "severity": LOOK if clicks >= PLACED_LEAST else WATCH,
             "what": f"Average position in the 14 days to {_said(look.day)}, against the 28 days "
             "before they left.",
@@ -656,7 +656,7 @@ def searches_new(look: Look) -> list[Found]:
     limits, going, aged = look.settings, _members(look), _aged(look, NEWS)
     rows, before = _searches(look, Q(impressions_0__gte=limits.least))
     if before[0] < _first(look):
-        raise CannotSay("It needs six weeks of figures.")
+        raise CannotSay("It needs six weeks of data.")
     found = {}
     for row in rows.values():
         now, then = row["position"], row["previous"]["position"]
@@ -704,10 +704,10 @@ NOTHING_NEW = upkeep.BEHIND.split("{")[0]
 
 def _stopped(said: str) -> str:
     if said == upkeep.RECONNECT:
-        return "Google sign-in ended"
+        return "Reconnect your Google account"
     if said.startswith(NOTHING_NEW):
-        return "No new figures from Google"
-    return "Search Console figures stopped coming in"
+        return "No new data from Google"
+    return "Search Console import stopped"
 
 
 def imports(look: Look) -> list[Found]:
@@ -723,7 +723,7 @@ def imports(look: Look) -> list[Found]:
             severity=LOOK,
             what=said[p.id],
             items=[Item(What.OTHER, p.site_url)],
-            notes=["Other alerts can wait until figures come in again."],
+            notes=["Other Search Console alerts may not run until imports start again."],
         )
         for p in properties
         if p.id in said
@@ -773,14 +773,14 @@ def register() -> None:
     )
     add(
         "searches-new",
-        "Searches new in the top",
+        "Searches that entered the top",
         NewTop,
         searches_new,
         "Finds searches in the top in the last 14 days that were lower, or not shown, in the 28 before.",
     )
     add(
         "imports",
-        "Figures stopped coming in",
+        "Import stopped",
         Imports,
         imports,
         "Says when the Google sign-in ended, or no import has finished for a while.",

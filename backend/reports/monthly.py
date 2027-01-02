@@ -110,14 +110,16 @@ def gaps_said(found: Pages) -> list[str]:
         if lacking == 1:
             days = f"1 of the last {DAYS} days hasn't"
         out.append(
-            f"{days} come in for some pages. The same days are left out of their earlier months, so that "
+            f"{days} been imported for some pages. The same days are left out "
+            f"of their earlier months, so that "
             "they compare."
         )
     if found.unknown:
         pages = counted(found.unknown, "page isn't", "pages aren't")
         them = "it" if found.unknown == 1 else "them"
         out.append(
-            f"{pages} judged, as too many days haven't come in for {them}: of the last {DAYS}, or of the "
+            f"{pages} judged, as too many days haven't been imported for "
+            f"{them}: of the last {DAYS}, or of the "
             "months before."
         )
     return out

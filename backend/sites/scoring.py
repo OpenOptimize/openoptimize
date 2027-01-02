@@ -41,9 +41,9 @@ from .models import KeywordBrief, Page, PageScore, Site
 log = logging.getLogger(__name__)
 
 JOB_KIND = "score_pages"
-TURNED_AWAY = "The site turned OpenOptimize away, so this page couldn’t be read."
+TURNED_AWAY = "The site blocked OpenOptimize, so this page couldn’t be scored."
 FAILED = "Something went wrong scoring this page. Try again."
-NO_ACCESS = "The person who started this can no longer do it."
+NO_ACCESS = "The person who started this no longer has access. Start it again."
 ACTIVE = (Job.Status.QUEUED, Job.Status.RUNNING)
 
 

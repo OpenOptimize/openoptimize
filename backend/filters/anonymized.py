@@ -70,10 +70,7 @@ def why_none(asked: performance.Asked, missing: int | None = None, cut: int = 0)
             "Clear those to see them."
         )
     if cut and not missing:
-        return (
-            "Google gave only its top rows for these days. "
-            "How many of the others are anonymized can't be told."
-        )
+        return "Google gave only its top rows for these days. The anonymized share for these days is unknown."
     return "No day of these has both the total and the named searches yet."
 
 

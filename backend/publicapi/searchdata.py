@@ -52,10 +52,10 @@ Day = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 1, 1))]
 class SiteRow(Schema):
     id: UUID
     name: str
-    home: str = Field(description="The address of its home page.")
+    home: str = Field(description="The URL of its home page.")
     is_default: bool
     search_console: bool = Field(description="Whether it has a Search Console property to ask about.")
-    crawlers: bool = Field(description="Whether anything from a crawler has come in, to ask about.")
+    crawlers: bool = Field(description="Whether there is any crawler data to ask about.")
 
 
 class PropertyRow(Schema):
@@ -217,9 +217,7 @@ class QueryIn(Strict):
         description="Conditions joined as in the app, beside `filters`: a list where all must hold, or "
         '`{"any": [...]}`, with one more level inside. Can ask for groups and the site\'s brand words.',
     )
-    limits: list[LimitIn] = Field(
-        default=[], max_length=10, description="Only rows with figures between these."
-    )
+    limits: list[LimitIn] = Field(default=[], max_length=10, description="Only rows with data between these.")
     sort: Metric | Change | Dimension | None = Field(
         default=None, description="Most clicks first when left out, or oldest first by day."
     )
@@ -252,7 +250,7 @@ class ChangeOut(Schema):
 
 class ComparedOut(FiguresOut):
     previous: FiguresOut | None = Field(
-        description="None with nothing to compare with, or when none of those dates ever came in."
+        description="None with nothing to compare with, or when none of those dates have been imported."
     )
     change: ChangeOut | None
 
@@ -277,7 +275,7 @@ class RowOut(ComparedOut):
 
 class DaysOut(Schema):
     held: int = Field(description="How many of the days asked for have this split.")
-    missing: list[date] = Field(description="Days there are figures for that lack some or all of it here.")
+    missing: list[date] = Field(description="Days with data that lack some or all of it here.")
     cut_short: list[date] = Field(description="Days Google gave less than all of.")
     last_final: date | None
     still_changing: list[date]
@@ -299,11 +297,11 @@ class QueryOut(Schema):
     whole: WholeOut | None = Field(description="The total for the same days, with no split or filter.")
     matched: ComparedOut | None = Field(
         description="Every row that matches added up, not only those given. Null by appearance, "
-        "and when none of the dates came in."
+        "and when none of the dates have been imported."
     )
     total_rows: int
     rows: list[RowOut]
-    notes: list[str] = Field(description="What to know before using these figures, in words.")
+    notes: list[str] = Field(description="What to know before using this data, in words.")
 
 
 def _workspace(request: HttpRequest, action: Action) -> Workspace:
@@ -402,7 +400,7 @@ def _held(workspace: Workspace, site: Site) -> dict:
     "/sites/{site_id}/search-console/query",
     response=QueryOut,
     exclude_unset=True,
-    summary="Query a site's Search Console figures",
+    summary="Query a site's Search Console data",
 )
 def ask(request: HttpRequest, site_id: UUID, payload: QueryIn):
     """Clicks, impressions, click rate and average position, split and filtered as you like, and

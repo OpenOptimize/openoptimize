@@ -265,7 +265,8 @@ def _let_it_catch_up(log: CrawlerLog, upload: LogUpload) -> None:
             since = time.monotonic()
         elif time.monotonic() - since > STUCK_SECONDS:
             raise Unreadable(
-                "The worker isn't counting what came in, so the rest was left. Check it is running, "
+                "The background worker has stopped, so only part of the file "
+                "was imported. Check it is running, "
                 "then add the file again: nothing is counted twice."
             )
         left = now

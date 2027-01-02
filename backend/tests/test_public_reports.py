@@ -22,7 +22,7 @@ from .test_site_pages_screen import DAY, HOTELS
 from .test_url_import import web  # noqa: F401 - a fixture
 from .test_workspace_access import place  # noqa: F401 - a fixture
 
-CUT_SHORT = "Google left some pages out, so figures can be too low."
+CUT_SHORT = "Google left some pages out of its data, so totals may be low."
 
 
 def token_for(site: dict) -> dict:
@@ -91,7 +91,7 @@ def test_dates_are_chosen_and_never_swapped_for_others(run):
     assert run("new-and-lost-pages")["rows"][0]["name"] == HOTELS and said["rows"] == []
     assert run("rank-tracking", end=str(end))["start"] == str(end - DAY * 27)
     far = run("rank-tracking", 400, start="2020-01-01", end="2020-01-31")["detail"]
-    assert "There are figures from" in far
+    assert "There are data from" in far
     # Those partly outside are refused too, and the usual 28 days stop at the first day there is.
     for asked in (
         {"start": "2020-01-01"},
@@ -99,7 +99,7 @@ def test_dates_are_chosen_and_never_swapped_for_others(run):
         {"start": str(NEWEST + DAY)},
         {"start": str(start), "end": str(NEWEST + DAY)},
     ):
-        assert "There are figures from" in run("rank-tracking", 400, **asked)["detail"]
+        assert "There are data from" in run("rank-tracking", 400, **asked)["detail"]
     oldest = NEWEST - DAY * 119
     assert run("rank-tracking", end=str(oldest + DAY * 4))["start"] == str(oldest)
     assert "before the last" in run("rank-tracking", 400, start=str(end), end=str(start))["detail"]
@@ -174,4 +174,4 @@ def test_a_site_without_figures_says_so(fixture_site, client):  # noqa: F811
         content_type="application/json",
         headers=token_for(site),
     )
-    assert said.status_code == 400 and "no Search Console figures" in said.json()["detail"]
+    assert said.status_code == 400 and "no Search Console data" in said.json()["detail"]

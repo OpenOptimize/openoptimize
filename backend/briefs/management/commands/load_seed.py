@@ -27,7 +27,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--workspace",
             required=True,
-            help="The workspace's id, or 'default' when the install has only one workspace.",
+            help="The workspace's id, or 'default' when the server has only one workspace.",
         )
         parser.add_argument(
             "--clear", action="store_true", help="Delete every brief in the workspace before loading."

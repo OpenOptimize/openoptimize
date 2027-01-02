@@ -429,7 +429,7 @@ def test_an_install_cloudflare_cant_reach_is_said_first(owner, site, fake, setti
     settings.CSRF_TRUSTED_ORIGINS = [origin]
     said = owner.get(f"/api/sites/{site['id']}/crawler-log").json()
     assert said["install"] == origin and said["install_public"] is False
-    refused(connect(owner, site), 409, "public https address")
+    refused(connect(owner, site), 409, "public https URL")
     assert not fake.calls
 
 
@@ -665,7 +665,7 @@ def test_an_install_that_moved_has_to_remove_it_first(owner, site, fake, setting
     assert connect(owner, site).status_code == 200
     settings.CSRF_TRUSTED_ORIGINS = ["https://new.example.net"]
     fake.calls.clear()
-    refused(connect(owner, site), 409, "at another address")
+    refused(connect(owner, site), 409, "at another URL")
     assert not fake.changes()
     assert connect(owner, site, tail="/remove").status_code == 200
     assert connect(owner, site).status_code == 200
@@ -674,7 +674,7 @@ def test_an_install_that_moved_has_to_remove_it_first(owner, site, fake, setting
 def test_a_domain_that_left_cloudflare_can_be_let_go_of(owner, site, fake):
     assert connect(owner, site).status_code == 200
     fake.zones = []
-    refused(connect(owner, site, tail="/remove"), 400, "I’ve deleted it myself")
+    refused(connect(owner, site, tail="/remove"), 400, "Forget without removing")
     fake.calls.clear()
     path = f"/api/sites/{site['id']}/crawler-log/cloudflare"
     answer = send(owner, "delete", path)

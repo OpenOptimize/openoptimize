@@ -127,7 +127,7 @@ def _groups(
 
 
 class Dropped(Schema):
-    pages: int = Field(default=1, ge=1, title="Fewest pages")
+    pages: int = Field(default=1, ge=1, title="Minimum pages")
 
 
 def dropped(look: Look) -> list[Found]:
@@ -136,7 +136,7 @@ def dropped(look: Look) -> list[Found]:
     def say(n: int) -> tuple[str, str]:
         them = "It was" if n == 1 else "They were"
         return (
-            f"{_count(n)} dropped out of Google",
+            f"{_count(n)} dropped out of Google's index",
             f"{them} in Google's index before, and can't be found now.",
         )
 
@@ -152,8 +152,8 @@ def dropped(look: Look) -> list[Found]:
 
 
 class NewOut(Schema):
-    days: int = Field(default=14, ge=7, le=60, title="Days a new page is given")
-    pages: int = Field(default=1, ge=1, title="Fewest pages")
+    days: int = Field(default=14, ge=7, le=60, title="Days to wait before an alert")
+    pages: int = Field(default=1, ge=1, title="Minimum pages")
 
 
 def new_out(look: Look) -> list[Found]:
@@ -190,8 +190,8 @@ def new_out(look: Look) -> list[Found]:
 
 
 class Coverage(Schema):
-    percent: float = Field(default=50, ge=1, le=100, title="Fewest pages indexed (%)")
-    pages: int = Field(default=20, ge=1, title="Fewest pages checked")
+    percent: float = Field(default=50, ge=1, le=100, title="Alert below this % indexed")
+    pages: int = Field(default=20, ge=1, title="Minimum pages checked")
 
 
 def _share(day: IndexDay) -> float | None:
@@ -247,7 +247,7 @@ def coverage(look: Look) -> list[Found]:
                 for note in [
                     _reasons(out),
                     _left_out(last.pages - last.checked),
-                    f"It is over at {min(limits.percent + CLEAR, 100):g}%.",
+                    f"Clears at {min(limits.percent + CLEAR, 100):g}%.",
                     "Some pages are meant to be left out, such as those that lead to another. "
                     "Set the limit to suit.",
                 ]
@@ -282,7 +282,7 @@ def add() -> None:
         Dropped,
         dropped,
         source=SOURCE,
-        about="Pages Google had in its index and no longer has. One is over when it is back, or after "
+        about="Pages Google had in its index and no longer has. One clears when it is back, or after "
         "eight weeks.",
     )
     registry.register(
@@ -300,5 +300,5 @@ def add() -> None:
         Coverage,
         coverage,
         source=SOURCE,
-        about="The part of the pages Google answered for that is in its index, against your limit.",
+        about="The share of checked pages that are indexed, compared to your limit.",
     )
