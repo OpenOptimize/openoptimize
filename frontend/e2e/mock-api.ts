@@ -1116,6 +1116,10 @@ export class MockApi {
     }
     const atCloudflare = /^\/sites\/[^/]+\/crawler-log\/cloudflare(\/remove)?$/.exec(path)
     if (atCloudflare) {
+      if (request.method() === 'DELETE') {
+        this.crawlerLog.cloudflare = null
+        return json({ log: this.crawlerLog, note: '' } satisfies CrawlersConnected)
+      }
       this.cloudflareTokens.push((request.postDataJSON() as { token: string }).token)
       if (this.cloudflareFails) return json({ detail: this.cloudflareFails }, 409)
       const log = this.crawlerLog

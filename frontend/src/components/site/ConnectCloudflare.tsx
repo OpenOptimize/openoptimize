@@ -14,7 +14,7 @@ const PERMISSIONS = [
   { key: 'workers_scripts', type: 'edit', name: 'Workers Scripts: Edit', why: 'adds the Worker' },
   { key: 'workers_routes', type: 'edit', name: 'Workers Routes: Edit', why: 'has it run for this site, and sees if another one does' },
   { key: 'zone', type: 'read', name: 'Zone: Read', why: 'finds your domain' },
-  { key: 'dns', type: 'read', name: 'DNS: Read', why: 'checks the site goes through Cloudflare. You can leave this one out' },
+  { key: 'dns', type: 'read', name: 'DNS: Read', why: 'checks the site goes through Cloudflare, and that Pages doesn’t serve it. You can leave this one out' },
 ] as const
 const TOKEN_PAGE = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({
   permissionGroupKeys: JSON.stringify(PERMISSIONS.map(({ key, type }) => ({ key, type }))), accountId: '*', zoneId: 'all', name: 'OpenOptimize crawlers',
@@ -60,6 +60,15 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
     }
   }
+  const forget = async () => {
+    setError('')
+    try {
+      done(await api.delete<CrawlersConnected>(`/sites/${site.id}/crawler-log/cloudflare`))
+      setAsking('')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+    }
+  }
   const makeToken = (
     <>
       <p><a className={`inline-flex items-center gap-1 ${link}`} href={TOKEN_PAGE} target="_blank" rel="noreferrer">Make a token in Cloudflare<ExternalLink aria-hidden className="size-3.5" /></a>, with these permissions filled in. Under Zone Resources, choose only this site’s domain.</p>
@@ -91,12 +100,12 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
         </div>
       ) : (
         <>
-          {asking === 'again' && <p>This brings the same Worker up to date, such as after you make a new secret.</p>}
+          {asking === 'again' && <p>This brings the same Worker up to date, such as after you make a new secret or change the paths the site covers.</p>}
           {asking === 'remove' && <p>This takes the Worker and its route out of Cloudflare. Your site carries on without it, and what came in stays.</p>}
           {!at && <p className="text-muted-foreground">OpenOptimize adds the Worker and its route for you. It changes nothing else, and stops if another Worker is there.</p>}
           {makeToken}
           {asking === 'remove'
-            ? <TokenForm key="remove" focus label="Remove" working="Removing…" send={send('/remove')}><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button></TokenForm>
+            ? <TokenForm key="remove" focus label="Remove" working="Removing…" send={send('/remove')}><button type="button" className="btn max-sm:h-10" onClick={() => void forget()}>I’ve deleted it myself</button><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button></TokenForm>
             : <TokenForm key="connect" focus={focus || !!asking} label="Connect" working="Connecting…" send={send('')}>{at && <button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button>}</TokenForm>}
         </>
       )}

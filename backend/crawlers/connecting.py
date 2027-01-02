@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
+import string
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import timedelta
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from django.db import transaction
 from django.db.models import Q
@@ -60,6 +63,12 @@ def _said(error: CloudflareError) -> Problem:
             return Problem(
                 "Cloudflare took too long or wants a pause. Wait a few minutes, then try again.", 502
             )
+        case cloudflare.Cut():
+            return Problem(
+                "Cloudflare sent only part of a list, so OpenOptimize can’t tell what else is there. Add the "
+                "Worker by hand instead.",
+                502,
+            )
         case cloudflare.Unreachable():
             return Problem("Cloudflare didn’t answer. Try again in a few minutes.", 502)
     return Problem("Cloudflare refused one of the steps. Add the Worker by hand instead.", 502)
@@ -86,7 +95,9 @@ def place(site: Site) -> Place:
         site=site, host=host, kind=SiteScope.Kind.INCLUDE
     )
     # A `*` is only a wildcard at the end, so a path with its own is covered from there on.
-    paths = sorted({scope.path.partition("*")[0] for scope in scopes} or {"/"}, key=lambda p: (len(p), p))
+    # Letters outside ASCII are asked for in their encoded form, which is what a route is held against.
+    starts = {quote(scope.path.partition("*")[0], safe=string.punctuation) for scope in scopes}
+    paths = sorted(starts or {"/"}, key=lambda p: (len(p), p))
     kept: list[str] = []
     for path in paths:
         if not any(path.startswith(k) for k in kept):
@@ -104,10 +115,22 @@ def overlaps(pattern: str, where: Place) -> bool:
         return "xn--" in where.host
     if not (where.host.endswith(host[1:]) if host.startswith("*") else where.host == host):
         return False
+    begins, ours = _plain(path.removesuffix("*")), [_plain(p) for p in where.paths]
+    if begins is None or None in ours:
+        return True
     if path.endswith("*"):
-        begins = path[:-1]
-        return any(ours.startswith(begins) or begins.startswith(ours) for ours in where.paths)
-    return any(path.startswith(ours) for ours in where.paths)
+        return any(our.startswith(begins) or begins.startswith(our) for our in ours)
+    return any(begins.startswith(our) for our in ours)
+
+
+def _plain(path: str) -> str | None:
+    """A path with nothing encoded, as one address can be written both ways. None when it can't be told,
+    such as half a letter or something encoded twice."""
+    try:
+        plain = unquote(path, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    return None if re.search("%[0-9A-Fa-f]{2}", plain) else unicodedata.normalize("NFC", plain)
 
 
 def worker_name(site: Site, origin: str) -> str:
@@ -132,8 +155,8 @@ class Look:
     # Our own Worker from before, and which of its routes are there.
     worker: dict | None = None
     routes: list[dict] = field(default_factory=list)
-    # Whether the DNS record was seen to go through Cloudflare. It can't be when the token may not look.
-    proxied: bool = False
+    # What its DNS records couldn't tell, in words for the person, or empty.
+    note: str = ""
 
 
 def _zone(cf: Cloudflare, host: str) -> dict:
@@ -167,6 +190,11 @@ def _check_dns(cf: Cloudflare, look: Look, host: str) -> None:
     try:
         records = next((found for name in names if (found := cf.records(look.zone, name))), [])
     except cloudflare.NotPermitted:
+        look.note = (
+            f"This token can’t read DNS, so OpenOptimize couldn’t check that {host} goes through "
+            "Cloudflare, or "
+            "that Cloudflare Pages doesn’t serve it. If no data comes, check both."
+        )
         return
     for record in records:
         if str(record.get("content", "")).lower().rstrip(".").endswith(".pages.dev"):
@@ -179,12 +207,31 @@ def _check_dns(cf: Cloudflare, look: Look, host: str) -> None:
             "proxy for it in "
             "Cloudflare, then try again."
         )
-    # With no record at all it may be a load balancer, which has none.
-    look.proxied = bool(records)
+    if not records:
+        # It may be a load balancer, which has none.
+        look.note = (
+            f"OpenOptimize found no DNS record for {host}, so it couldn’t check that it goes "
+            "through Cloudflare. "
+            "If no data comes, check that."
+        )
 
 
-def _look(cf: Cloudflare, where: Place, name: str) -> Look:
+def _look(cf: Cloudflare, where: Place, name: str, log: CrawlerLog) -> Look:
     zone = _zone(cf, where.host)
+    if log.cloudflare_worker and log.cloudflare_zone != zone["name"]:
+        # Going on would lose sight of what is there, and it would run for good.
+        raise Problem(
+            f"This site is still connected on {log.cloudflare_zone}. Nothing was changed. Press Remove from "
+            f"Cloudflare first, then connect it on {zone['name']}."
+        )
+    if log.cloudflare_worker and log.cloudflare_worker != name:
+        raise Problem(
+            "This site was connected while OpenOptimize was at another address. Nothing was "
+            "changed. If it has "
+            "moved, press Remove from Cloudflare first, then connect. If this is a copy of it, "
+            "leave that Worker "
+            "to the other one."
+        )
     look = Look(account=zone["account"]["id"], zone=zone["id"], zone_name=zone["name"])
     look.worker = cf.worker(look.account, name)
     if look.worker is not None and not _is_ours(look.worker, name):
@@ -261,6 +308,9 @@ class Made:
                 pass
             except CloudflareError:
                 left.append(f"the route {pattern}")
+        if left:
+            # A route to a Worker that is gone could break the site, so it stays until the route has gone.
+            return left + ([f"the Worker {self.name}"] if self.worker else [])
         try:
             if self.worker_unsure:
                 found = cf.worker(self.look.account, self.name)
@@ -274,8 +324,9 @@ class Made:
         return left
 
 
-def _install(cf: Cloudflare, made: Made, where: Place, code: bytes) -> tuple[list[str], bool]:
-    """The Worker, then its routes, so that no route ever leads to an empty one."""
+def _install(cf: Cloudflare, made: Made, where: Place, code: bytes) -> bool:
+    """The Worker, then its routes, so that no route ever leads to an empty one.
+    Gives whether Cloudflare said every route fails open."""
     look, name = made.look, made.name
     if look.worker is None:
         made.worker_unsure = True
@@ -288,10 +339,10 @@ def _install(cf: Cloudflare, made: Made, where: Place, code: bytes) -> tuple[lis
     worker = made.worker or look.worker["id"]
     cf.put_code(look.account, worker, sending.SENDERS["worker"].file, code)
     there = {route["pattern"]: route for route in look.routes}
-    mine = []
+    unsaid = []
     for pattern in where.patterns():
         if pattern in there:
-            mine.append({"id": there[pattern]["id"], "pattern": pattern, "script": name})
+            unsaid.append(there[pattern])
             continue
         made.route_unsure = pattern
         try:
@@ -306,15 +357,51 @@ def _install(cf: Cloudflare, made: Made, where: Place, code: bytes) -> tuple[lis
             raise
         made.route_unsure = ""
         made.routes[route["id"]] = pattern
-        mine.append({"id": route["id"], "pattern": pattern, "script": name})
+        if route.get(cloudflare.FAIL_OPEN) is not True:
+            unsaid.append({"id": route["id"], "pattern": pattern, "script": name})
     opened = True
-    for route in mine:
+    for route in unsaid:
         try:
             opened = cf.fail_open(look.zone, route) and opened
         except CloudflareError:
             # The rest works. The screen says to set this by hand.
             opened = False
-    return [route["pattern"] for route in mine], opened
+    return opened
+
+
+def _tidy(cf: Cloudflare, log: CrawlerLog, look: Look, where: Place) -> str:
+    """Take away the routes put there before that the site no longer covers, now the new ones are in. Gives
+    what the person should know. A route someone else led to our Worker is theirs, and left."""
+    wanted = where.patterns()
+    before = [route for route in look.routes if route["pattern"] not in wanted]
+    stuck, theirs = [], []
+    for route in before:
+        if route["pattern"] not in log.cloudflare_routes:
+            theirs.append(route["pattern"])
+            continue
+        try:
+            cf.delete_route(look.zone, route["id"])
+        except cloudflare.Missing:
+            pass
+        except CloudflareError:
+            stuck.append(route["pattern"])
+    # What couldn't be taken away is still shown, and tried again the next time.
+    CrawlerLog.objects.in_workspace(log.workspace_id).filter(
+        id=log.id, cloudflare_worker=log.cloudflare_worker
+    ).update(cloudflare_routes=wanted + stuck)
+    said = []
+    if stuck:
+        said.append(
+            f"The Worker still runs on {' and '.join(map(_short, stuck))}, which the site no longer covers. "
+            "Connect again to take that away, or delete the route in Cloudflare."
+        )
+    if theirs:
+        said.append(
+            f"The Worker also runs on {' and '.join(map(_short, theirs))}. OpenOptimize has no "
+            "record of adding "
+            "that, so it was left."
+        )
+    return " ".join(said)
 
 
 # --- the whole of it ----------------------------------------------------------------------------
@@ -358,7 +445,7 @@ def _connect(workspace: Workspace, user_id, log: CrawlerLog, origin: str, token:
         raise logs.Gone
     where, name = place(site), worker_name(site, origin)
     cf = Cloudflare(token, SECONDS)
-    look = _look(cf, where, name)
+    look = _look(cf, where, name, log)
 
     had = logs.of_site(workspace, site.id)
     if had is not None and had.token_hash and not had.secret():
@@ -373,7 +460,10 @@ def _connect(workspace: Workspace, user_id, log: CrawlerLog, origin: str, token:
     made = Made(look, name)
     try:
         code = sending.made("worker", f"{origin}/api/crawler-logs/{log.id}", secret)
-        patterns, opened = _install(cf, made, where, code)
+        opened = _install(cf, made, where, code)
+        old = [r["pattern"] for r in look.routes if r["pattern"] in log.cloudflare_routes]
+        patterns = where.patterns()
+        patterns += [pattern for pattern in old if pattern not in patterns]
         _save(workspace, user_id, log, look.zone_name, name, patterns, opened)
     except Exception as e:
         left = made.undo(cf)
@@ -394,15 +484,8 @@ def _connect(workspace: Workspace, user_id, log: CrawlerLog, origin: str, token:
                 getattr(why, "status", 409),
             ) from None
         raise e from None
-    return (
-        ""
-        if look.proxied
-        else (
-            f"OpenOptimize couldn’t check that {where.host} goes through Cloudflare. If no data "
-            "comes, check its DNS record is "
-            "set to Proxied."
-        )
-    )
+    log.cloudflare_worker = name
+    return " ".join(filter(None, (look.note, _tidy(cf, log, look, where))))
 
 
 def _save(
@@ -437,12 +520,25 @@ def remove(workspace: Workspace, user_id, site_id, token: str) -> None:
         _end(log)
 
 
+def forget(workspace: Workspace, user_id, site_id) -> None:
+    """Let go of a Worker the person says is gone. Cloudflare isn't asked, as its domain may have left the
+    account, and the site could then never be connected on another."""
+    log = _begin(workspace, user_id, site_id)
+    try:
+        CrawlerLog.objects.in_workspace(workspace).filter(id=log.id).update(**logs.NO_CLOUDFLARE)
+    finally:
+        _end(log)
+
+
 def _remove(cf: Cloudflare, log: CrawlerLog) -> None:
     name = log.cloudflare_worker
     zone = next(iter(cf.zones(log.cloudflare_zone)), None)
     if zone is None:
         raise Problem(
-            f"This token can’t see {log.cloudflare_zone} in Cloudflare. Check it covers that domain.", 400
+            f"This token can’t see {log.cloudflare_zone} in Cloudflare. Check it covers that "
+            "domain. If the domain has "
+            "left Cloudflare, or you deleted the Worker there, press I’ve deleted it myself.",
+            400,
         )
     account = zone["account"]["id"]
     worker = cf.worker(account, name)

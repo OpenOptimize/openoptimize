@@ -321,6 +321,17 @@ def remove_cloudflare(request: HttpRequest, site_id: UUID, payload: TokenIn):
     return _at_cloudflare(request, site_id, do)
 
 
+@router.delete("/sites/{site_id}/crawler-log/cloudflare", response=ConnectedOut)
+def forget_cloudflare(request: HttpRequest, site_id: UUID):
+    """Let go of a Worker that was deleted in Cloudflare by hand. Nothing is asked of Cloudflare."""
+
+    def do(workspace: Workspace) -> str:
+        connecting.forget(workspace, request.user.pk, site_id)
+        return ""
+
+    return _at_cloudflare(request, site_id, do)
+
+
 @router.put("/sites/{site_id}/crawler-log/files", response={201: UploadOut})
 def add_file(request: HttpRequest, site_id: UUID, name: str = ""):
     """Add a log file, sent as the body itself. It is read as it arrives and never stored, so there

@@ -396,6 +396,19 @@ for (const width of [390, 1440]) {
   })
 }
 
+test('a Worker deleted in Cloudflare by hand is let go of with no token', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  Object.assign(api.crawlerLog, { on: true, address: 'https://seo.example.com/api/crawler-logs/log1', secret: 'made-up-secret-1', cloudflare: api.nextCloudflare })
+  await page.goto('/sites/s1/crawlers')
+  await page.getByRole('button', { name: 'Add data' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Remove from Cloudflare' }).click()
+  await dialog.getByRole('button', { name: 'I’ve deleted it myself' }).click()
+  await expect(dialog.getByText('Connected to Cloudflare')).toHaveCount(0)
+  expect(api.cloudflareTokens).toEqual([])
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+})
+
 test('an install Cloudflare can’t reach is said before a token is asked for', async ({ page, api }) => {
   Object.assign(api.crawlerLog, { install: 'http://localhost:8000', install_public: false })
   await page.goto('/sites/s1/crawlers')

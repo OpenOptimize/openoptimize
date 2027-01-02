@@ -71,7 +71,7 @@ The token is used for that one request and never stored. These are its permissio
 | Account, Workers Scripts: Edit | Adds the Worker, and sees if another one serves the site |
 | Zone, Workers Routes: Edit | Has the Worker run for the site, and sees if another one does |
 | Zone, Zone: Read | Finds your domain |
-| Zone, DNS: Read | Checks the site goes through Cloudflare. You can leave it out |
+| Zone, DNS: Read | Checks the site goes through Cloudflare, and that Cloudflare Pages doesn't serve it. You can leave it out |
 
 The Worker runs on the host of the site's home page, and only on the paths the site
 covers there. If the site is at both `example.com` and `www.example.com`, only the one
@@ -79,6 +79,12 @@ in the home page is counted.
 
 Press **Connect again** after you make a new secret, or after you change
 the paths the site covers. It brings the same Worker up to date and needs a new token.
+Routes OpenOptimize added for what the site no longer covers are taken away once the new
+ones are in.
+
+**Before you move a site's home page to another domain**, press **Remove from Cloudflare**,
+then connect again after. If you moved it already, remove it then: you can't connect the new
+domain until you have. Do the same when OpenOptimize itself moves to another address.
 
 #### If it stops
 
@@ -90,7 +96,8 @@ Nothing of yours is ever changed. OpenOptimize looks first, and stops when:
 - **the site's DNS record is set to DNS only,** so its visits don't go through Cloudflare
 - **the Worker you added by hand is there.** Remove its route, then connect
 - **another OpenOptimize has the site.** If it was this one at an earlier address,
-  delete that Worker in Cloudflare, then connect
+  remove it first, or delete that Worker in Cloudflare, then connect
+- **the site is still connected on another domain.** Remove it there first
 
 For the first two, use WordPress or your server's log instead. If a step fails part
 way, what was added is taken away again. If that fails too, you are told what to delete.
@@ -111,6 +118,10 @@ OpenOptimize sets this when Cloudflare lets it, and tells you when it couldn't:
 
 Press **Add data**, then **Remove from Cloudflare**, and paste a new token with the same
 permissions. The Worker and its routes are deleted.
+
+If the domain has left Cloudflare, or you deleted the Worker there yourself, press
+**I've deleted it myself** instead. OpenOptimize then forgets it, with no token and nothing
+changed in Cloudflare.
 
 **Stop taking data**, or deleting the site or its workspace, leaves the Worker in
 Cloudflare, as OpenOptimize keeps no token to remove it with. So remove it first. To do it by

@@ -68,6 +68,10 @@ class Refused(CloudflareError):
     """Cloudflare won't do this as asked."""
 
 
+class Cut(CloudflareError):
+    """Only part of a list came, so what is missing from it isn't known."""
+
+
 class _Bearer(httpx.Auth):
     """Puts the token on a request as it leaves, so the client and its settings never show it."""
 
@@ -96,7 +100,7 @@ class Cloudflare:
         """How much longer all of this may take."""
         self._until = time.monotonic() + seconds
 
-    def _ask(
+    def _answer(
         self, method: str, path: str, needs: str, *, params: dict | None = None, body: Any = None
     ) -> Any:
         left = self._until - time.monotonic()
@@ -109,7 +113,7 @@ class Cloudflare:
             said = None
         said = said if isinstance(said, dict) else {}
         if 200 <= status < 300 and said.get("success") is True:
-            return said.get("result")
+            return said
         if status == 429:
             raise Throttled
         if status in (401, 403):
@@ -122,6 +126,9 @@ class Cloudflare:
                 raise Exists
             raise Missing if status == 404 else Refused
         raise Unreachable
+
+    def _ask(self, method: str, path: str, needs: str, **more: Any) -> Any:
+        return self._answer(method, path, needs, **more).get("result")
 
     def _send(
         self, method: str, path: str, params: dict | None, body: Any, timeout: float
@@ -141,10 +148,14 @@ class Cloudflare:
             raise Unreachable from None
 
     def _list(self, path: str, needs: str, **params: str) -> list[dict]:
-        found = self._ask("GET", path, needs, params=params)
+        said = self._answer("GET", path, needs, params=params)
+        found, info = said.get("result"), said.get("result_info")
         if not isinstance(found, list):
             # Never taken for "none": that would say nothing else is there.
             raise Unreachable
+        total = info.get("total_count") if isinstance(info, dict) else None
+        if isinstance(total, int) and total > len(found):
+            raise Cut
         return [row for row in found if isinstance(row, dict)]
 
     # --- reading ------------------------------------------------------------------------------
@@ -223,15 +234,19 @@ class Cloudflare:
         self._ask("DELETE", f"/accounts/{_part(account)}/workers/workers/{_part(worker)}", SCRIPTS)
 
     def make_route(self, zone: str, pattern: str, script: str) -> dict:
+        """A new route, asked to carry on without the Worker once the plan's daily limit is passed. The
+        reference leaves that setting out, so a refusal is tried once more without it."""
+        path = f"/zones/{_part(zone)}/workers/routes"
         body = {"pattern": pattern, "script": script}
-        return _with_id(self._ask("POST", f"/zones/{_part(zone)}/workers/routes", ROUTES, body=body))
+        try:
+            return _with_id(self._ask("POST", path, ROUTES, body={**body, FAIL_OPEN: True}))
+        except (Refused, Missing):
+            return _with_id(self._ask("POST", path, ROUTES, body=body))
 
     def fail_open(self, zone: str, route: dict) -> bool:
-        """Have the route carry on without the Worker once the plan's daily limit is passed, and
-        whether Cloudflare says it will.
-
-        Its reference has this only as a switch in the dashboard. So the setting is changed only when
-        Cloudflare's own answer about the route has it, and is never taken to have worked."""
+        """Have a route that is there carry on without the Worker once the plan's daily limit is passed,
+        and whether Cloudflare says it will. It is changed only when Cloudflare's answer has the setting,
+        and is never taken to have worked."""
         path = f"/zones/{_part(zone)}/workers/routes/{_part(route['id'])}"
         now = self._ask("GET", path, ROUTES)
         if not isinstance(now, dict) or not isinstance(now.get(FAIL_OPEN), bool):

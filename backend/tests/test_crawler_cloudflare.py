@@ -48,6 +48,10 @@ class Fake:
         self.fails: dict[tuple[str, str], object] = {}
         # Whether a route's setting for the daily limit is in Cloudflare's answers at all.
         self.says_fail_open = True
+        # Whether a new route may be given that setting, and whether it is then kept.
+        self.takes_fail_open = self.keeps_fail_open = True
+        # How many there are in all of a kind of thing, when a list has only some.
+        self.totals: dict[str, int] = {}
         self.calls: list[tuple[str, str]] = []
         self.made = 0
 
@@ -89,7 +93,10 @@ class Fake:
             return self._fail(failing)
         if isinstance(done, httpx.Response):
             return done
-        return httpx.Response(200, json={"success": True, "errors": [], "messages": [], "result": done})
+        said = {"success": True, "errors": [], "messages": [], "result": done}
+        if kind in self.totals:
+            said["result_info"] = {"page": 1, "count": len(done), "total_count": self.totals[kind]}
+        return httpx.Response(200, json=said)
 
     def _fail(self, failing) -> httpx.Response:
         if isinstance(failing, Exception):
@@ -127,10 +134,13 @@ class Fake:
         if method == "POST":
             if any(r["pattern"] == body["pattern"] for r in self.routes):
                 return self.no(409, 10020)
-            assert set(body) == {"pattern", "script"}
+            assert set(body) - {FAIL_OPEN} == {"pattern", "script"}
+            if FAIL_OPEN in body and not self.takes_fail_open:
+                return self.no(400)
             assert self.code.get(body["script"]), "a route to a Worker with nothing in it"
             self.made += 1
-            self.routes.append({"id": f"route{self.made}", FAIL_OPEN: False, **body})
+            kept = self.keeps_fail_open and body.pop(FAIL_OPEN, False)
+            self.routes.append({"id": f"route{self.made}", **body, FAIL_OPEN: kept})
             return self._shown(self.routes[-1])
         if method == "PUT":
             found.update(body)
@@ -261,6 +271,7 @@ def test_a_limit_cloudflare_says_nothing_about_is_said_to_be_unknown(owner, site
 
 @pytest.mark.parametrize("failing", [403, 500, httpx.ReadTimeout("x")])
 def test_the_limit_not_being_set_undoes_nothing(owner, site, fake, failing):
+    fake.keeps_fail_open = False
     fake.fails["PUT", "routes"] = failing
     assert connect(owner, site).json()["log"]["cloudflare"]["fail_open"] is False
     assert len(fake.routes) == 1
@@ -305,6 +316,48 @@ def test_a_record_that_cant_be_seen_is_said(owner, site, fake, why):
         fake.fails["GET", "dns_records"] = why
     assert "couldn’t check" in connect(owner, site).json()["note"]
     assert len(fake.routes) == 1
+
+
+def test_a_token_that_cant_read_dns_says_pages_wasnt_checked_either(owner, site, fake):
+    fake.fails["GET", "dns_records"] = 403
+    assert "Cloudflare Pages" in connect(owner, site).json()["note"]
+
+
+def test_a_new_route_is_made_to_fail_open_in_one_step(owner, site, fake):
+    assert connect(owner, site).json()["log"]["cloudflare"]["fail_open"] is True
+    assert [m for m, p in fake.calls if "/routes" in p] == ["GET", "POST"]
+
+
+def test_a_route_refused_with_that_setting_is_tried_once_without(owner, site, fake):
+    fake.takes_fail_open = fake.says_fail_open = False
+    assert connect(owner, site).json()["log"]["cloudflare"]["fail_open"] is False
+    assert [m for m, p in fake.calls if "/routes" in p] == ["GET", "POST", "POST", "GET"]
+    assert len(fake.routes) == 1
+
+
+@pytest.mark.parametrize("failing,posts", [(403, 1), (409, 1), (429, 1), (500, 1), (400, 2)])
+def test_only_a_plain_refusal_is_tried_again(owner, site, fake, failing, posts):
+    fake.fails["POST", "routes"] = failing
+    assert connect(owner, site).status_code >= 400
+    assert len([m for m, p in fake.calls if m == "POST" and "/routes" in p]) == posts
+
+
+def test_a_route_from_before_is_made_to_fail_open(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    fake.routes[0][FAIL_OPEN] = False
+    assert connect(owner, site).json()["log"]["cloudflare"]["fail_open"] is True
+    assert fake.routes[0][FAIL_OPEN] is True
+
+
+@pytest.mark.parametrize("kind", ["zones", "routes", "domains", "dns_records"])
+def test_part_of_a_list_is_never_taken_for_all_of_it(owner, site, fake, kind):
+    fake.totals[kind] = 1
+    if kind in ("zones", "dns_records"):
+        fake.totals[kind] = 2
+    refused(connect(owner, site), 502, "only part of a list")
+    assert not fake.changes()
+    fake.totals = {"zones": 1, "routes": 0, "domains": 0, "dns_records": 1}
+    assert connect(owner, site).status_code == 200
 
 
 # --- what is wrong is said plainly --------------------------------------------------------------
@@ -433,11 +486,22 @@ def test_routes_that_never_meet_ours_are_no_matter(owner, site, fake):
         ("www.example.com/au", False), ("www.example.com", False), ("example.com/*", False),
         ("*.example.com/*", True), ("*example.com/nz/*", False), ("*/*", True),
         ("http://www.example.com/*", True),
-        ("www.example.com/AU/*", False),
+        ("www.example.com/AU/*", False), ("www.example.com/%61u/*", True), ("www.example.com/%6Ez/*", False),
+        ("www.example.com/%2561u/*", True), ("www.example.com/%C3*", True), ("shop.example.com/%C3*", False),
     ],
 )  # fmt: skip
 def test_which_routes_meet(pattern, meets):
     assert overlaps(pattern, Place("www.example.com", ("/au/",))) is meets
+
+
+@pytest.mark.parametrize("theirs", ["/caf%C3%A9/*", "/café/*", "/caf%c3%a9/menu", "/cafe\u0301/*"])
+@pytest.mark.parametrize("path", ["/café/", "/caf%C3%A9/"])
+def test_an_encoded_path_meets_the_same_one_written_out(owner, fake, path, theirs):
+    site = make_site(owner, home=f"https://www.example.com{path}")
+    assert place(Site.objects.get(id=site["id"])).patterns() == ["www.example.com/caf%C3%A9/*"]
+    fake.routes = [{**THEIRS, "pattern": f"www.example.com{theirs}"}]
+    refused(connect(owner, site), 409, "only one Worker can run")
+    assert not fake.changes()
 
 
 def test_two_sites_and_two_installs_have_workers_of_their_own(owner, site):
@@ -481,6 +545,29 @@ def test_what_couldnt_be_undone_is_named(owner, site, fake):
     fake.fails["DELETE", "routes"] = fake.fails["DELETE", "workers/workers"] = 500
     (name,) = {worker_name(Site.objects.get(id=site["id"]), INSTALL)}
     refused(connect(owner, site), 502, "the route www.example.com/*", f"the Worker {name}", "delete there")
+
+
+@pytest.mark.parametrize("step", [("DELETE", "routes"), ("GET", "routes")])
+def test_a_worker_is_kept_while_its_route_may_be_there(owner, site, fake, monkeypatch, step):
+    """The route was made and its answer lost, and then it can't be looked up or deleted."""
+    real = fake.on_routes
+
+    def lost(method, *args):
+        done = real(method, *args)
+        if method == "POST":
+            fake.fails[step] = 500
+            return fake.no(500)
+        return done
+
+    monkeypatch.setattr(fake, "on_routes", lost)
+    name = worker_name(Site.objects.get(id=site["id"]), INSTALL)
+    refused(connect(owner, site), 502, "the route www.example.com/*", f"the Worker {name}", "delete there")
+    assert name in fake.workers and len(fake.routes) == 1
+    assert ("DELETE", f"/accounts/account1/workers/workers/id-{name}") not in fake.calls
+    # Connecting again picks up what was left.
+    fake.fails.clear()
+    assert connect(owner, site).status_code == 200
+    assert len(fake.workers) == len(fake.routes) == 1
 
 
 def test_a_route_taken_while_this_goes_on(owner, site, fake, monkeypatch):
@@ -537,6 +624,97 @@ def test_only_one_at_a_time_and_a_dead_one_lets_go(owner, site, fake):
 def test_tries_are_limited(owner, site, fake, settings):
     settings.CLOUDFLARE_TRIES_PER_SITE = 2
     assert [connect(owner, site, "bad").status_code for _ in range(3)] == [400, 400, 429]
+
+
+# --- the site changing after ------------------------------------------------------------------------
+
+
+def move(site: dict, *paths: str, host: str = "www.example.com") -> None:
+    Site.objects.filter(id=site["id"]).update(home=f"https://{host}{paths[0]}")
+    row = Site.objects.get(id=site["id"])
+    row.scopes.all().delete()
+    for path in paths:
+        row.scopes.create(workspace_id=row.workspace_id, host=host, path=path, kind="include")
+
+
+def test_a_site_moved_to_another_domain_has_to_be_removed_first(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    fake.zones.append(fake.zone("example.org"))
+    fake.records["example.org"] = [{"type": "A", "proxied": True, "content": "192.0.2.1"}]
+    move(site, "/", host="example.org")
+    fake.calls.clear()
+    refused(connect(owner, site), 409, "still connected on example.com", "Remove from Cloudflare first")
+    assert not fake.changes() and log_of(site).cloudflare_zone == "example.com"
+    assert connect(owner, site, tail="/remove").status_code == 200
+    assert not fake.routes and not fake.workers
+    assert connect(owner, site).json()["log"]["cloudflare"]["zone"] == "example.org"
+
+
+def test_an_install_that_moved_has_to_remove_it_first(owner, site, fake, settings):
+    assert connect(owner, site).status_code == 200
+    settings.CSRF_TRUSTED_ORIGINS = ["https://new.example.net"]
+    fake.calls.clear()
+    refused(connect(owner, site), 409, "at another address")
+    assert not fake.changes()
+    assert connect(owner, site, tail="/remove").status_code == 200
+    assert connect(owner, site).status_code == 200
+
+
+def test_a_domain_that_left_cloudflare_can_be_let_go_of(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    fake.zones = []
+    refused(connect(owner, site, tail="/remove"), 400, "I’ve deleted it myself")
+    fake.calls.clear()
+    path = f"/api/sites/{site['id']}/crawler-log/cloudflare"
+    answer = send(owner, "delete", path)
+    assert answer.status_code == 200 and answer.json()["log"]["cloudflare"] is None
+    assert answer.json()["log"]["on"] and not fake.calls
+    Membership.objects.update(role="member")
+    assert send(owner, "delete", path).status_code in (403, 404)
+
+
+@pytest.mark.parametrize("paths,host", [(("/au/", "/nz/"), "www.example.com"), (("/",), "blog.example.com")])
+def test_routes_the_site_no_longer_covers_go_once_the_new_ones_are_in(owner, site, fake, paths, host):
+    fake.records["blog.example.com"] = fake.records["www.example.com"]
+    assert connect(owner, site).status_code == 200
+    move(site, *paths, host=host)
+    fake.calls.clear()
+    said = connect(owner, site).json()
+    wanted = [f"{host}{path}*" for path in paths]
+    assert said["log"]["cloudflare"]["routes"] == wanted == [r["pattern"] for r in fake.routes]
+    assert said["note"] == ""
+    assert [m for m, p in fake.changes() if "routes" in p] == ["POST"] * len(paths) + ["DELETE"]
+
+
+def test_an_old_route_that_wont_go_is_shown_and_tried_again(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    move(site, "/au/")
+    fake.fails["DELETE", "routes"] = 500
+    said = connect(owner, site).json()
+    assert said["log"]["cloudflare"]["routes"] == ["www.example.com/au/*", "www.example.com/*"]
+    assert "still runs on www.example.com/*" in said["note"] and len(fake.routes) == 2
+    fake.fails.clear()
+    assert connect(owner, site).json()["log"]["cloudflare"]["routes"] == ["www.example.com/au/*"]
+    assert len(fake.routes) == 1
+
+
+def test_a_failure_before_the_new_routes_are_in_keeps_the_old_one(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    move(site, "/au/")
+    fake.fails["POST", "routes"] = 500
+    refused(connect(owner, site), 502)
+    assert [r["pattern"] for r in fake.routes] == ["www.example.com/*"] == log_of(site).cloudflare_routes
+
+
+def test_a_route_someone_led_to_our_worker_is_left_and_said(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    (name,) = fake.workers
+    extra = {"id": "hand", "pattern": "example.com/*", "script": name}
+    fake.routes.append(extra)
+    for _ in range(2):
+        said = connect(owner, site).json()
+        assert "also runs on example.com/*" in said["note"] and extra in fake.routes
+        assert said["log"]["cloudflare"]["routes"] == ["www.example.com/*"]
 
 
 # --- taking it away ------------------------------------------------------------------------------
