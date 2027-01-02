@@ -21,7 +21,7 @@ export function AcrossSitesScreen() {
   const can = useCan()
   const { sites } = useSites()
   useTitle('Across sites')
-  if (!can('manage')) return <div className="card h-full"><Blank title="Only owners and admins see figures across sites" /></div>
+  if (!can('manage')) return <div className="card h-full"><Blank title="Only owners and admins see data across sites" /></div>
   return sites ? <Report sites={sites} /> : <div className="card h-full"><Head title="Across sites" /></div>
 }
 
@@ -58,7 +58,7 @@ function Report({ sites }: { sites: Site[] }) {
         </span>
         {what !== 'competing' && (
           <span role="group" aria-label="Which way" className="seg">
-            {(['fell', 'rose'] as const).map((w) => <button key={w} type="button" aria-pressed={way === w} className="max-sm:h-9!" onClick={() => change({ way: w === 'fell' ? '' : w })}>{w === 'fell' ? 'Fell' : 'Rose'}</button>)}
+            {(['fell', 'rose'] as const).map((w) => <button key={w} type="button" aria-pressed={way === w} className="max-sm:h-9!" onClick={() => change({ way: w === 'fell' ? '' : w })}>{w === 'fell' ? 'Declining' : 'Growing'}</button>)}
           </span>
         )}
         {data && <PickGroup groups={data.groups} value={group} set={(id) => change({ group: id })} />}
@@ -74,12 +74,12 @@ function Report({ sites }: { sites: Site[] }) {
           <>
             {data.counted.length + data.left.length > 0 && (
               <Counted counted={data.counted} left={data.left} sites={sites} title="Added up from pages, so a number can differ a little from a site’s own total.">
-                {what !== 'pages' && '. Google leaves out rare searches'}{data.partial && '. Some days are missing or cut short'}
+                {what !== 'pages' && '. Anonymized queries aren’t included'}{data.partial && '. Some days are missing or cut short'}
               </Counted>
             )}
             {what === 'competing' && data.counted.length > 0 && (
               <p className="text-[12.5px] text-muted-foreground">
-                Searches shown at least 100 times in one country, where two or more sites each have 20% or more of that.
+                Searches where two or more of your sites each get at least 20% of impressions in one country. Minimum 100 impressions.
                 {data.top > 0 && ` ${plural(data.top, 'more is', 'more are')} left out, as every site there averages position 3 or better.`}
               </p>
             )}

@@ -31,7 +31,7 @@ function progress(b: BingSite): string {
   const done = b.total > 0 ? `${number(b.done)} of ${number(b.total)} requests` : ''
   if (b.status === 'queued') return 'Waiting to import…'
   if (b.status === 'importing') return `Importing… ${done}`
-  if (b.status === 'waiting') return `Waiting for Bing. It continues by itself${b.waiting_until ? ` from ${at(b.waiting_until)}` : ''}. ${done}`
+  if (b.status === 'waiting') return `Waiting for Bing. It continues automatically${b.waiting_until ? ` from ${at(b.waiting_until)}` : ''}. ${done}`
   if (b.status === 'stopped') return b.automatic ? 'Stopped. Import now to continue, or the next automatic import will.' : 'Stopped. Import now to continue.'
   return ''
 }
@@ -43,7 +43,7 @@ function Figures({ bing: b }: { bing: BingSite }) {
     <div className="box px-3 py-2.5">
       <div className="font-medium wrap-anywhere">{b.url}</div>
       <p className={hint}>
-        {b.totals ? `Daily totals for ${span(b.totals)}` : 'No figures yet'}
+        {b.totals ? `Daily totals for ${span(b.totals)}` : 'No data yet'}
         {b.imported_at && ` · last imported on ${on(b.imported_at)}`}
       </p>
       {b.searches && (
@@ -59,16 +59,16 @@ function Figures({ bing: b }: { bing: BingSite }) {
       {now && <p className={hint} aria-live="polite">{now}</p>}
       {b.status === 'failed' && <p className="text-[12.5px] text-(--over-fg)">{b.error}</p>}
       {b.totals && b.totals.missing > 0 && (
-        <p className={hint}>No total for {days(b.totals.missing)} in between. Bing gave none, which is not the same as zero.</p>
+        <p className={hint}>No total for {days(b.totals.missing)} in between. Bing gave no data, which isn’t the same as zero.</p>
       )}
       {b.lists.filter((l) => l.error).map((l) => (
         <p key={l.method} className="text-[12.5px] text-(--over-fg)">{LISTS[l.method] ?? l.method}: {l.error}</p>
       ))}
       {b.skipped > 0 && (
-        <p className={hint}>Bing wouldn’t answer {b.skipped === 1 ? '1 request' : `${number(b.skipped)} requests`} about single pages or searches, so those figures are missing.</p>
+        <p className={hint}>Bing wouldn’t answer {b.skipped === 1 ? '1 request' : `${number(b.skipped)} requests`} about single pages or searches, so that data is missing.</p>
       )}
       {b.status === 'done' && empty.length > 0 && <p className={hint}>Nothing at Bing: {empty.join(', ')}.</p>}
-      {b.covers_more && <p className={hint}>This Bing site takes in more pages than the site covers. Bing’s daily totals include them all.</p>}
+      {b.covers_more && <p className={hint}>This Bing site covers more pages than your site, so daily totals may be too high.</p>}
     </div>
   )
 }
@@ -153,7 +153,7 @@ function BingDialog({ site, onClose }: { site: { id: string; name: string }; onC
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Bing for {site.name}</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            Searches, pages, crawling and links from Bing Webmaster Tools. Bing has no figures for AI answers in its API.
+            Searches, pages, crawling and links from Bing Webmaster Tools. Bing has no data for AI answers in its API.
           </DialogDescription>
         </DialogHeader>
         {error && !data && <Notice tone="over">{error.message}</Notice>}
@@ -170,8 +170,8 @@ function BingDialog({ site, onClose }: { site: { id: string; name: string }; onC
                 <label className="flex items-start gap-2">
                   <input type="checkbox" className="mt-px size-4 flex-none accent-(--brand)" checked={bing.automatic} disabled={busy} onChange={(e) => void send('automatic', { on: e.target.checked })} />
                   <span>
-                    <span className="text-foreground">Import new figures every day</span>
-                    {bing.automatic && bing.next_due && ` · next look ${at(bing.next_due)}`}
+                    <span className="text-foreground">Import new data every day</span>
+                    {bing.automatic && bing.next_due && ` · next check ${at(bing.next_due)}`}
                     {bing.shared > 0 && <span className="block">{bing.shared === 1 ? 'Another site uses' : `${number(bing.shared)} other sites use`} this Bing site, so this changes it there too.</span>}
                   </span>
                 </label>
@@ -252,7 +252,7 @@ function Erase({ row, onClose, onErased }: { row: BingKept; onClose: () => void;
           <DialogDescription className="text-[13.5px] wrap-anywhere">Everything imported from Bing for {row.url}.</DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void erase() }}>
-          <Notice tone="over"><strong className="font-semibold">This can’t be undone.</strong> Bing only gives recent months, so older figures can’t be imported again.</Notice>
+          <Notice tone="over"><strong className="font-semibold">This can’t be undone.</strong> Bing only gives recent months, so older data can’t be imported again.</Notice>
           <label className="flex flex-col gap-1.5">
             <span className="wrap-anywhere">Type <strong className="font-semibold">{row.url}</strong> to confirm</span>
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-9 font-mono text-[12.5px]" />

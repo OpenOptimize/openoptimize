@@ -40,7 +40,7 @@ function ExportRow({ item }: { item: WorkspaceExport }) {
   }
   return (
     <div className="px-4 py-3 max-sm:px-3.5" role="status">
-      <div className="font-medium">Making the export…</div>
+      <div className="font-medium">Exporting…</div>
       <p className="text-[12.5px] text-muted-foreground">Started {when(item.created)}. You can leave this page; it will be here when it is ready.</p>
     </div>
   )
@@ -80,7 +80,7 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
       // Opens another workspace, or signs in again if this browser has none left.
       window.location.assign('/')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t delete the workspace. Try again.')
       setBusy(false)
     }
   }
@@ -145,7 +145,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
       const made = await api.post<WorkspaceExport>('/workspace/exports', { workspace: signedIn?.id ?? id })
       set({ workspace: name, workspace_id: id, hours: data?.hours ?? 24, exports: [made, ...list.filter((e) => e.id !== made.id)] })
     } catch (err) {
-      setSaid(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setSaid(err instanceof ApiError ? err.message : 'Couldn’t start the export. Try again.')
     } finally {
       setBusy(false)
     }
@@ -157,7 +157,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
       <section className="mt-10" aria-labelledby="export-heading">
         <h2 id="export-heading" className="font-semibold">Export this workspace</h2>
         <p className="mt-1 text-muted-foreground">
-          A zip of every brief, draft and image, the workspace’s settings, and a list of people and share links. Webhooks, Google connections, passwords, tokens and share link addresses are left out. Only you can download it, for {hours} hours.
+          A zip of every brief, draft and image, the workspace’s settings, and a list of people and share links. Webhooks, Google connections, passwords, tokens and share link URLs are left out. Only you can download it, for {hours} hours.
         </p>
         {error && <div className="mt-3"><Notice tone="over">{error.message}</Notice></div>}
         {/* A stale page lists another workspace's exports: none are offered from it. */}
@@ -168,7 +168,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
         )}
         <div className="mt-4">
           <button type="button" className={primary} disabled={busy || working || !id || stale} onClick={() => void start()}>
-            {working ? 'Making the export…' : 'Export workspace'}
+            {working ? 'Exporting…' : 'Export workspace'}
           </button>
         </div>
         {stale && <div className="mt-3"><Notice tone="over">You are now signed in to a different workspace, in another tab. Reload this page before exporting.</Notice></div>}

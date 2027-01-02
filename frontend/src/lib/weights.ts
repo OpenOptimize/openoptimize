@@ -20,7 +20,7 @@ export const SCORE_PARTS = [
     id: 'structure',
     name: 'Structure',
     shade: 0.32,
-    text: 'The keyword in the title, opening, SEO title and meta description, the length of those last two, brief terms in subheadings, and subheadings, paragraphs and images within range.',
+    text: 'Checks the keyword is in the title, opening, SEO title and meta description, that the last two are the right length, that subheadings use brief terms, and that subheadings, paragraphs and images are in range.',
   },
 ] as const
 
@@ -64,7 +64,7 @@ export const SCORE_PRESETS: readonly ScorePreset[] = [
   },
   {
     id: 'no-usage',
-    name: 'No usage penalty',
+    name: 'Ignore ranges',
     split: { coverage: 75, usage: 0, structure: 25 },
     note: 'Coverage and structure checks, without docking points when a term sits outside its range.',
   },

@@ -65,7 +65,7 @@ export function KeywordDialog({ site, row, title, search, close, saved }: { site
       saved()
       close()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t save the keyword. Try again.')
       setBusy(false)
     }
   }
@@ -97,10 +97,10 @@ export function KeywordDialog({ site, row, title, search, close, saved }: { site
             </table>
           )}
           <input aria-label="Type a keyword" placeholder={list.length && has ? 'Or type your own' : row.keyword || 'Type a keyword'} value={text} maxLength={120} disabled={busy} autoFocus={!has} onChange={(e) => setText(e.target.value)} className="h-9 w-full rounded-lg border bg-background px-3 outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring max-sm:h-10" />
-          {row.score !== null && !row.score_old && keyword.toLowerCase() !== now && <p className="text-muted-foreground">You’ll need to score this page again.</p>}
+          {row.score !== null && !row.score_old && keyword.toLowerCase() !== now && <p className="text-muted-foreground">This page’s score is for the old keyword. Score it again after you save.</p>}
           {error && <Notice tone="over">{error}</Notice>}
           <DialogFooter>
-            {row.keyword_source === 'chosen' && <button type="button" className="btn justify-center max-sm:h-10 sm:mr-auto" disabled={busy} onClick={() => void save('')}>Remove my choice</button>}
+            {row.keyword_source === 'chosen' && <button type="button" className="btn justify-center max-sm:h-10 sm:mr-auto" disabled={busy} onClick={() => void save('')}>Use the suggested keyword</button>}
             <button type="button" className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>Cancel</button>
             <button className={primary} disabled={!keyword || busy}>Save</button>
           </DialogFooter>

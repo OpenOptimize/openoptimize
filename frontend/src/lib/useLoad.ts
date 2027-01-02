@@ -30,7 +30,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
       return true
     } catch (e) {
       if (at !== asked.current || number < shown.current) return true
-      const error = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong. Try again.')
+      const error = e instanceof ApiError ? e : new ApiError(0, 'Couldn’t load this. Check your connection and try again.')
       setState((s) => ({ ...s, error, failed: at, loading: false }))
       return false
     }

@@ -184,8 +184,8 @@ function Figures({ site }: { site: Site }) {
             <div className="grid gap-4 md:grid-cols-2">
               {showing.map(({ name }) => (WIDE.includes(name) ? <div key={name} className="@container min-w-0 md:col-span-2">{box[name]!()}</div> : <Fragment key={name}>{box[name]!()}</Fragment>))}
             </div>
-            {!boxes.some((b) => b.shown) && <p className="text-muted-foreground">Every box is off. Turn some on with Customize.</p>}
-            {known && !showing.length && boxes.some((b) => b.shown) && <p className="text-muted-foreground">There is nothing to compare these dates with.</p>}
+            {!boxes.some((b) => b.shown) && <p className="text-muted-foreground">All sections are hidden. Choose Customize to show some.</p>}
+            {known && !showing.length && boxes.some((b) => b.shown) && <p className="text-muted-foreground">No earlier data to compare to.</p>}
           </Marked>
         )}
       </div>

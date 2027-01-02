@@ -61,7 +61,7 @@ export function Table({ view, id, from, dates }: Part) {
         {error ? <Failed error={error} reload={reload} />
           : !data ? <p className="py-10 text-muted-foreground">Loading…</p>
           : data.absent ? <Notice>{data.notes.join(' ')}</Notice>
-          : data.rows.length === 0 ? <Blank title={q ? `No ${by} match` : 'No figures for these dates'}>{q && <button className="btn" onClick={() => setText('')}>Clear</button>}</Blank>
+          : data.rows.length === 0 ? <Blank title={q ? `No ${by} match` : 'No data for these dates'}>{q && <button className="btn" onClick={() => setText('')}>Clear</button>}</Blank>
           : list ? (
             <ul className="divide-y">
               {data.rows.map((row) => (

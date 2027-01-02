@@ -64,7 +64,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
           {row.score_error && <Notice tone="over">{row.score_error}{row.score_refused && <> <AllowGuide /></>}</Notice>}
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {has && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
-          {search && !has && search.period && <p className="text-muted-foreground">{row.now ? 'Google hasn’t shown this page on these dates.' : 'The figures for these dates aren’t in yet.'}</p>}
+          {search && !has && search.period && <p className="text-muted-foreground">{row.now ? 'Google hasn’t shown this page on these dates.' : 'The data for these dates hasn’t been imported yet.'}</p>}
           {has && data && fresh && (
             <>
               <Marked site={site} days={search!.period} page={row}><div className="space-y-4">

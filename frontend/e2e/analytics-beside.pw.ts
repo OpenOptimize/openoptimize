@@ -58,11 +58,11 @@ test('missing days are said and never shown as none', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await page.getByRole('button', { name: 'Google Analytics', exact: true }).click()
   const under = page.getByRole('region', { name: 'Google Analytics' })
-  await expect(under).toContainText('no figures for 2 days of these dates')
+  await expect(under).toContainText('no data for 2 days of these dates')
   await expect(under).toContainText('aren’t compared')
 })
 
-test('Pages shows visits beside search, and a page without figures has a dash', async ({ page }) => {
+test('Pages shows visits beside search, and a page without data has a dash', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('/sites/s1/pages')
   await expect(page.getByRole('columnheader', { name: 'Sessions' })).toBeVisible()

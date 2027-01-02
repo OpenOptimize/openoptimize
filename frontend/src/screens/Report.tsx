@@ -129,7 +129,7 @@ function One({ site, report }: { site: Site; report: string }) {
   const named = data?.on === 'page' ? 'Page' : 'Search'
   const why = open?.why ? (
     <>
-      <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section>
+      <section><h3 className="mb-1 font-medium">Reason</h3><p className="text-muted-foreground">{open.why}</p></section>
       {open.turns && <PagesLed site={site} turns={open.turns} />}
       {open.follows && data?.search && <EachDay site={site} row={open} search={data.search} />}
     </>
@@ -145,7 +145,7 @@ function One({ site, report }: { site: Site; report: string }) {
         {data?.search?.period && (data.report.dates ? <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} /> : data.over !== '' && <span className="text-muted-foreground max-sm:w-full">{data.over ?? 'Last 28 days'}</span>)}
       </SiteHead>
       {!data ? (
-        error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Use the usual settings</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}<ClearFilters filters={filters} change={change} /></Blank>
+        error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Reset to defaults</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}<ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : connect ? (
         <Blank title="See what this site’s searches say"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
@@ -174,7 +174,7 @@ function One({ site, report }: { site: Site; report: string }) {
               <HowWorked how={data.how} leftOut={data.left_out} />
             </div>
             <Chips filters={filters} compared={false} />
-            {filters.asked && <p className="text-[12.5px] text-muted-foreground">Filters choose rows of the table. {data.report.chart ? 'The figure and the chart above are' : 'The figure above is'} for every row.</p>}
+            {filters.asked && <p className="text-[12.5px] text-muted-foreground">Filters only change the table. {data.report.chart ? 'The total and the chart above are' : 'The total above is'} for every row.</p>}
           </div>
             <div className={`${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
               {data.rows.length === 0 ? (

@@ -72,7 +72,7 @@ Home bakers.
 
 - jar: 1 use
 
-### Long tail
+### Minor
 
 - warm spot: 0–2 uses
 

@@ -16,8 +16,8 @@ describe('what an SEO test says', () => {
     expect(verdict(result({ state: 'down', low: -0.2, high: -0.004 }), test).text).toBe('−20% to −0.4% clicks')
   })
   it('says what is missing when it can’t tell', () => {
-    expect(verdict(result({ state: 'early' }), test).why).toBe('Needs figures up to 3 Nov 2026')
-    expect(verdict(result({ state: 'short' }), test).why).toBe('Only 4 weeks of figures for all these pages before it. It takes 6')
+    expect(verdict(result({ state: 'early' }), test).why).toBe('Needs data up to 3 Nov 2026')
+    expect(verdict(result({ state: 'short' }), test).why).toBe('Only 4 weeks of data for all these pages before it. It takes 6')
   })
   it('says nothing of a rise from no clicks', () => {
     expect(moved(result({ now: n(12), was: n(0) }))).toBe('')

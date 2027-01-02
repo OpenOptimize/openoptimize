@@ -54,7 +54,7 @@ export function NewBrief() {
       localStorage.setItem(LAST_MARKET, country)
       navigate(`/briefs/${brief.id}`)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t start the brief. Try again.')
       setBusy(false)
       // It may be that the site has gone.
       void loadSites()
@@ -78,19 +78,19 @@ export function NewBrief() {
               <Search className="size-5 flex-none text-muted-foreground" />
               <input aria-label="Keyword" autoFocus value={keyword} maxLength={120} onChange={(e) => setKeyword(e.target.value)} placeholder="Type a keyword" className="min-w-0 flex-1 bg-transparent text-[17px] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground" />
             </div>
-            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40 max-sm:w-full">{busy ? 'Starting…' : choosePages ? 'Find pages' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none! max-sm:hidden">⌘↵</kbd></button>
+            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40 max-sm:w-full">{busy ? 'Starting…' : choosePages ? 'Find ranking pages' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none! max-sm:hidden">⌘↵</kbd></button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Pick label="Country" value={country} onChange={setCountry} options={markets} />
             <Pick label="Device" value={device} onChange={setDevice} options={devices} />
             <span className="flex h-8 items-center rounded-lg border px-3 font-medium text-muted-foreground">English</span>
-            <span className="basis-full text-[12.5px] text-muted-foreground">Takes about two minutes. Uses one DataForSEO search per keyword, and one more if the results are thin.</span>
+            <span className="basis-full text-[12.5px] text-muted-foreground">Takes about two minutes. Uses one DataForSEO search per keyword, and one more if there are too few results.</span>
           </div>
           <div className="box mt-5 divide-y">
             {sites && sites.length > 0 && (
               <div className="flex items-center gap-4 px-4 py-2 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5">
                 <span className="w-28 flex-none font-medium max-sm:w-auto max-sm:flex-1">Site</span>
-                <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">Its pages are offered as links while you write.</span>
+                <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">We’ll suggest internal links to its pages.</span>
                 <span className="min-w-0 max-w-[55%]"><Pick label="Site" value={site} onChange={setPicked} options={[...sites.map((s) => ({ code: s.id, name: s.name })), { code: NO_SITE, name: 'No site' }]} /></span>
               </div>
             )}

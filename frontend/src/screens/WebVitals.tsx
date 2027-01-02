@@ -115,13 +115,13 @@ function Screen({ site }: { site: Site }) {
         failed ? <Blank title="This didn’t load"><p className="text-muted-foreground">{failed.message}</p><button className="btn" onClick={() => { void standing.reload(); void pages.reload() }}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : !started && !state.ready ? (
-        <Blank title="See how fast people find your pages">
-          <p className="max-w-[420px] text-muted-foreground">Google publishes this for free, from people using Chrome. Whoever runs this install has to add a Google key first.</p>
+        <Blank title="See how fast your pages are for real visitors">
+          <p className="max-w-[420px] text-muted-foreground">Google publishes this for free, from people using Chrome. The person who runs this server has to add a Google key first.</p>
           <a href={GUIDE} target="_blank" rel="noreferrer" className={primary}>How to add the key</a>
         </Blank>
       ) : !started ? (
-        <Blank title="See how fast people find your pages">
-          <p className="max-w-[420px] text-muted-foreground">Google is asked about your site and each page once a week, for free. It has figures only for pages enough people visit in Chrome.</p>
+        <Blank title="See how fast your pages are for real visitors">
+          <p className="max-w-[420px] text-muted-foreground">Checks your site and each page once a week, free. Google only has data for pages with enough Chrome visitors.</p>
           {problem && <Notice tone="over">{problem}</Notice>}
           {start}
         </Blank>
@@ -132,7 +132,7 @@ function Screen({ site }: { site: Site }) {
               <div className="sticky left-0 space-y-4 px-6 pb-4 max-sm:px-4">
                 {(standing.error || pages.error) && <Notice tone="over">{(standing.error ?? pages.error)!.message}</Notice>}
                 {problem && <Notice tone="over">{problem}</Notice>}
-                {!state.ready && <Notice>This install no longer has a Google key for this, so nothing new comes in.<a href={GUIDE} target="_blank" rel="noreferrer" className="ml-1.5 font-semibold underline underline-offset-2">How to add it</a></Notice>}
+                {!state.ready && <Notice>This server no longer has a Google key for this, so nothing new is imported.<a href={GUIDE} target="_blank" rel="noreferrer" className="ml-1.5 font-semibold underline underline-offset-2">How to add it</a></Notice>}
                 {state.ready && state.problem && <Notice tone={state.problem === 'key' || state.problem === 'api-off' ? 'over' : 'low'}>{PROBLEMS[state.problem]}{state.problem !== 'quota' && !state.reading && <button disabled={busy} className="ml-1.5 font-semibold underline underline-offset-2" onClick={() => void send(() => api.post<VitalsStanding>(`${base}/again`, {}))}>Try again now</button>}</Notice>}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <span className="seg" role="group" aria-label="Device">
@@ -144,7 +144,7 @@ function Screen({ site }: { site: Site }) {
                   <section aria-label="Whole site" className="min-w-0 rounded-[12px] border p-4">
                     <h2 className="flex items-center font-medium text-muted-foreground">All of {state.origin.replace(/^https?:\/\//, '')}<AboutFigures /></h2>
                     <Figures key={form} of={state.site[form]} height={phone ? 100 : 120} />
-                    {isEmpty(state.site[form]) && state.site[form].state === 'none' && <p className="mt-1 text-muted-foreground">Google has no figures for this site on {form === 'phone' ? 'phones' : 'computers'}.</p>}
+                    {isEmpty(state.site[form]) && state.site[form].state === 'none' && <p className="mt-1 text-muted-foreground">Google has no data for this site on {form === 'phone' ? 'mobile' : 'desktop'}.</p>}
                   </section>
                   <Share state={state} form={form} picked={get('state')} pick={(s) => change({ state: get('state') === s ? '' : s })} />
                 </div>
@@ -228,8 +228,8 @@ function Share({ state, form, picked, pick }: { state: VitalsStanding; form: Vit
       <h2 className="flex items-center font-medium text-muted-foreground">
         {clicks ? 'Clicks to pages that pass' : 'Pages that pass'}
         <Explain of="pages that pass">
-          {clicks ? <p>Clicks from Google search in the last 28 days with figures, from every kind of device, to the pages in this site’s list. Clicks to other addresses aren’t counted.</p> : <p>Connect Search Console to see what part of your clicks goes to them.</p>}
-          <p>Pages without data are kept apart, as nobody knows whether they pass.</p>
+          {clicks ? <p>Clicks from Google search in the last 28 days with data, from every kind of device, to the pages in this site’s list. Clicks to other URLs aren’t counted.</p> : <p>Connect Search Console to see what part of your clicks goes to them.</p>}
+          <p>Pages without data aren’t counted.</p>
         </Explain>
       </h2>
       <b className="block text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{of.passes + of.fails > 0 ? part(of.passes, all) : '–'}</b>

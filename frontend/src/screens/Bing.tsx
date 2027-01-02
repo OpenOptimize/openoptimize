@@ -115,7 +115,7 @@ function Figures({ site }: { site: Site }) {
         <Blank title="See how this site does on Bing"><Link to="/settings/sites" className={primary}>Choose Bing site</Link></Blank>
       ) : view === 'google' && chart ? (
         <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">{data.covers_more && <p className="pb-3 text-muted-foreground">Bing’s figures are for all of {data.url}, which takes in more than this site. Google’s are for this site.</p>}<BingBesideView site={site} asked={top.toString()} open={(name) => change({ open: name })} /></div>
+          <div className="min-w-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">{data.covers_more && <p className="pb-3 text-muted-foreground">Bing’s data is for all of {data.url}, which covers more than this site. Google’s are for this site.</p>}<BingBesideView site={site} asked={top.toString()} open={(name) => change({ open: name })} /></div>
           {open && <BingPanel more={data.covers_more ? data.url : ''} site={site} by="queries" name={open} asked={top.toString()} search={data.search} over={over} close={() => change({ open: '' })} />}
         </div>
       ) : view === 'crawl' || view === 'links' ? (
@@ -136,9 +136,9 @@ function Figures({ site }: { site: Site }) {
                   {chart.now ? <PerformanceChart subject={{ title: 'Bing search performance', source: 'Bing Webmaster Tools', site, about: data.covers_more ? [`All of ${data.url}`] : [], hiddenAbout: data.covers_more ? ['Takes in more than this site'] : [], missing: data.search.missing, old: !fresh }} measures={['clicks', 'impressions', 'ctr']} now={chart.now} before={chart.before} points={chart.points} period={data.search.period!} compared={compared} height={phone ? 180 : 230} />
                     : <Notice>Bing gives no totals for these dates.</Notice>}
                 </div>
-                <p className="text-[12.5px] text-muted-foreground" title="Bing’s totals cover every kind of result. Its lists of queries and pages cover web results only, so they don’t add up to the totals.">
+                <p className="text-[12.5px] text-muted-foreground" title="Totals include all result types. Query and page lists only include web results, so they won’t add up.">
                   {chart.grain === 'week' && 'Totals are by week. '}
-                  {chart.uneven && 'Bing has a different number of figures in the two sets of dates, so totals aren’t compared. '}
+                  {chart.uneven && 'Bing has fewer days of data in one period, so there’s no comparison. '}
                   Lists {data.lists_grain === 'week' ? 'are by week and ' : ''}don’t add up to the totals.
                 </p>
                 <div className="max-w-full overflow-x-auto">
@@ -149,7 +149,7 @@ function Figures({ site }: { site: Site }) {
                     <Search aria-hidden className="size-3.5 flex-none" />
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder={by === 'pages' ? 'Search URLs' : 'Search queries'} aria-label={by === 'pages' ? 'Search URLs' : 'Search queries'} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                   </label>
-                  {found?.compared && <Pick label="Show" value={show} set={(v) => change({ show: v, sort: '', direction: '', page: '' })} options={[['', `All ${by}`], ['growing', 'Rising'], ['declining', 'Falling']]} />}
+                  {found?.compared && <Pick label="Show" value={show} set={(v) => change({ show: v, sort: '', direction: '', page: '' })} options={[['', `All ${by}`], ['growing', 'Growing'], ['declining', 'Falling']]} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '', page: '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...MEASURED.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/bing/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
@@ -213,9 +213,9 @@ function Status({ data }: { data: BingPerformance }) {
       {search.importing && (
         <Notice>Importing from Bing{search.days_total > 0 && `: ${count(search.days_done)} of ${plural(search.days_total, 'request')}`}.</Notice>
       )}
-      {search.state === 'waiting' && !search.problem && <Notice>No Bing figures have been imported for this site yet.</Notice>}
+      {search.state === 'waiting' && !search.problem && <Notice>No Bing data has been imported for this site yet.</Notice>}
       {!search.importing && search.missing && <Notice>Bing gave no total for {plural(search.missing.days, 'day')} between {daysName(search.missing.first, search.missing.last).replace(' to ', ' and ')}.</Notice>}
-      {covers_more && <Notice>These figures are for all of {url}, which takes in more than this site.</Notice>}
+      {covers_more && <Notice>This data is for all of {url}, which covers more than this site.</Notice>}
     </>
   )
 }

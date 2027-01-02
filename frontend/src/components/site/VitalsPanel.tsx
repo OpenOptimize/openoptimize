@@ -8,7 +8,7 @@ import type { Site, VitalsForm, VitalsPage } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Figures } from './VitalsParts'
 
-export const FORMS: Record<VitalsForm, string> = { phone: 'Phone', desktop: 'Desktop' }
+export const FORMS: Record<VitalsForm, string> = { phone: 'Mobile', desktop: 'Desktop' }
 
 export function VitalsPanel({ site, id, form, over, every, close }: { site: Site; id: string; form: VitalsForm; over: boolean; every: number | null; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
@@ -41,12 +41,12 @@ export function VitalsPanel({ site, id, form, over, every, close }: { site: Site
             <section key={f} aria-label={FORMS[f]}>
               <h3 className="mb-1 font-medium text-muted-foreground">{FORMS[f]}</h3>
               <Figures of={data[f]} height={90} />
-              {data[f].measured && <p className="mt-2 wrap-anywhere text-[12.5px] text-muted-foreground">These are for {shortAddress(data[f].measured, site.home)}, with every address that differs only after the “?”.</p>}
+              {data[f].measured && <p className="mt-2 wrap-anywhere text-[12.5px] text-muted-foreground">These are for {shortAddress(data[f].measured, site.home)}, with every URL that differs only after the “?”.</p>}
             </section>
           ))}
           {data && (
             <div>
-              {data.clicks !== null && <p className="mb-3 text-muted-foreground">{count(data.clicks)} clicks in the last 28 days with figures.</p>}
+              {data.clicks !== null && <p className="mb-3 text-muted-foreground">{count(data.clicks)} clicks in the last 28 days with data.</p>}
               <a href={`https://pagespeed.web.dev/analysis?${new URLSearchParams({ url: data.address })}`} target="_blank" rel="noreferrer" className="btn max-sm:h-10!">See what slows it down<ExternalLink aria-hidden className="size-3.5" /></a>
               <p className="mt-2 text-[12.5px] text-muted-foreground">Opens Google’s PageSpeed Insights, which tests the page.</p>
             </div>

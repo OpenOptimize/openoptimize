@@ -18,7 +18,7 @@ const busy = (log: CrawlerLog | null) => !!log?.uploads.some((u) => u.status ===
 /** What was left out of a file or a batch, and why. Only what there was any of. */
 function leftOut(c: LogCounts): string {
   return ([
-    [c.people, 'from people'], [c.outside, 'for addresses outside this site'], [c.inner, 'logged twice by the network in front'],
+    [c.people, 'from people'], [c.outside, 'for URLs outside this site'], [c.inner, 'logged twice by the network in front'],
     [c.dates, 'with a date that can’t be right'], [c.unreadable, 'that couldn’t be read'],
   ] as [number, string][]).filter(([n]) => n > 0).map(([n, why]) => `${count(n)} ${why}`).join(', ')
 }
@@ -86,7 +86,7 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
       <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 text-[13.5px] sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Crawler data</DialogTitle>
-          <DialogDescription>It has to come from your server or what is in front of it, as most crawlers never run a script on the page. Visits by people are dropped as they arrive.</DialogDescription>
+          <DialogDescription>Send logs from your server or CDN. Visits by people are discarded.</DialogDescription>
         </DialogHeader>
         {error && <Notice tone="over">{error}</Notice>}
         {missing && !data && <Notice tone="over">{missing.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
@@ -102,27 +102,27 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
           {note && <div className="my-2.5"><Notice>{note}</Notice></div>}
           {!data ? !missing && <p className="text-muted-foreground">Loading…</p> : !data.on ? (
             <>
-              <p className="mb-2.5 text-muted-foreground">This site gets an address and a secret of its own. You then choose what sends to it: Cloudflare, WordPress, or your server’s own log.</p>
+              <p className="mb-2.5 text-muted-foreground">This site gets a URL and a secret of its own. You then choose what sends to it: Cloudflare, WordPress, or your server’s own log.</p>
               <div className="flex flex-wrap gap-2">
                 {!connecting && <button type="button" className={primary} disabled={working} onClick={() => setConnecting(true)}>{data.cloudflare ? 'Cloudflare' : 'Connect Cloudflare'}</button>}
-                <button type="button" className="btn max-sm:h-10" disabled={working} onClick={() => void change(() => api.post<CrawlerLog>(base))}>Create an address</button>
+                <button type="button" className="btn max-sm:h-10" disabled={working} onClick={() => void change(() => api.post<CrawlerLog>(base))}>Create endpoint</button>
               </div>
               {connecting && <div className="mt-3"><ConnectCloudflare site={site} log={data} done={connected} focus /></div>}
             </>
           ) : (
             <div className="space-y-3">
               <p role="status" className="flex items-baseline gap-2 text-muted-foreground"><span aria-hidden className={`size-2 flex-none rounded-full ${data.received_at ? 'bg-good' : 'bg-warn'}`} /><span>{!data.received_at ? 'Waiting for the first data. This says so when it arrives.' : <>Last arrived {momentName(data.received_at)} UTC{data.received && `, with ${plural(data.received.kept, 'crawler request')} in ${plural(data.received.lines, 'line')}`}.{data.received && leftOut(data.received) && ` Left out: ${leftOut(data.received)}.`}</>}</span></p>
-              {data.secret ? <CrawlerSenders site={site} log={data} connected={connected} /> : <Notice>The secret can’t be read any more, as this install’s keys changed. What sends with it still works. Make a new one to see it.</Notice>}
+              {data.secret ? <CrawlerSenders site={site} log={data} connected={connected} /> : <Notice>The secret can’t be read any more, as this server’s keys changed. What sends with it still works. Make a new one to see it.</Notice>}
               {asking ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="mr-auto">{asking === 'replace' ? 'Whatever sends with the secret now is turned away until it has the new one.' : 'Nothing more is taken at this address. What came in stays.'}</span>
+                  <span className="mr-auto">{asking === 'replace' ? 'The old secret stops working straight away. Update it wherever your logs are sent from.' : 'Nothing more is accepted at this URL. Data already received stays.'}</span>
                   <button type="button" className="btn max-sm:h-10" disabled={working} onClick={() => setAsking('')}>Cancel</button>
-                  <button type="button" className={primary} disabled={working} onClick={() => void change(() => (asking === 'replace' ? api.post<CrawlerLog>(`${base}/secret`) : api.delete<CrawlerLog>(base)))}>{asking === 'replace' ? 'Make a new secret' : 'Stop taking data'}</button>
+                  <button type="button" className={primary} disabled={working} onClick={() => void change(() => (asking === 'replace' ? api.post<CrawlerLog>(`${base}/secret`) : api.delete<CrawlerLog>(base)))}>{asking === 'replace' ? 'Make a new secret' : 'Stop receiving logs'}</button>
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn max-sm:h-10" onClick={() => setAsking('replace')}>New secret</button>
-                  <button type="button" className="btn max-sm:h-10" onClick={() => setAsking('stop')}>Stop taking data</button>
+                  <button type="button" className="btn max-sm:h-10" onClick={() => setAsking('stop')}>Stop receiving logs</button>
                 </div>
               )}
             </div>

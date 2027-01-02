@@ -63,7 +63,7 @@ export const without = (address: string) => address.replace(/^https?:\/\//, '').
 /** That a page would move, and from where to where. Nothing if it stays put. */
 function Moves({ to, live }: { to: ReturnType<typeof moving>; live: boolean }) {
   if (!to) return null
-  return <p className="break-words [overflow-wrap:anywhere]" data-testid="address-moves">Its {live && 'live '}address would change from <span className="font-medium">{without(to.was)}</span> to <span className="font-medium">{without(to.now)}</span>.</p>
+  return <p className="break-words [overflow-wrap:anywhere]" data-testid="address-moves">Its {live && 'live '}URL would change from <span className="font-medium">{without(to.was)}</span> to <span className="font-medium">{without(to.now)}</span>.</p>
 }
 
 /** Which post it is: its title, address, and what it is. */
@@ -90,13 +90,13 @@ function Exists({ found, kind, wanted, address, own, replaces, becomes, barred }
   const shared = found.type !== wanted && address !== '' && without(plainly(address)) === without(plainly(found.link))
   return (
     <div className="grid gap-2.5" data-testid="exists">
-      <p className="font-medium">{source ? 'This draft came from a page on this site.' : found.by === 'near' ? `This ${what} has the same address as the one this draft came from, except for the part after “?”.` : `Another ${what} has the same slug.`}</p>
+      <p className="font-medium">{source ? 'This draft came from a page on this site.' : found.by === 'near' ? `This ${what} has the same URL as the one this draft came from, except for the part after “?”.` : `Another ${what} has the same slug.`}</p>
       <Named title={found.title} link={found.link} what={`${kind} · ${STATUS[found.status] ?? found.status}`} />
       {found.by === 'slug' && found.type === wanted && !found.nested && <p className="text-muted-foreground">WordPress would add a number to a new draft’s slug.</p>}
-      {!source && shared && <p className="text-muted-foreground">A new one would have the same address, and visitors would see only one of them.</p>}
+      {!source && shared && <p className="text-muted-foreground">A new one would have the same URL, and visitors would see only one of them.</p>}
       {can && (
         <p className="text-muted-foreground">
-          Updating replaces its {replaces}. {found.keeps_versions ? 'WordPress keeps the old title and text.' : 'WordPress keeps no old version, so what is there now can’t be got back.'} Anything not listed here stays as it is.
+          Updating replaces its {replaces}. {found.keeps_versions ? 'WordPress keeps the old title and text.' : 'WordPress has no revisions for this, so the current version can’t be restored.'} Anything not listed here stays as it is.
         </p>
       )}
       {can && hasAddress(found.status) && <Moves live={live} to={moving(found.link, found.slug, own)} />}
@@ -249,14 +249,14 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const date = filing.status === 'future' ? filing.date : there?.date ?? null
   const undated = ends === 'future' && !date
   const doing = ends === 'publish' ? 'Publish now' : ends === 'private' ? 'Publish privately' : 'Schedule'
-  const where = address === null ? 'an address that is being looked up' : address ? <span className="font-medium break-words [overflow-wrap:anywhere]">{without(address)}</span> : 'an address WordPress will choose'
+  const where = address === null ? 'a URL that is being looked up' : address ? <span className="font-medium break-words [overflow-wrap:anywhere]">{without(address)}</span> : 'a URL WordPress will choose'
   // Said before anything goes live, whichever button does it.
   const goingLive = !going || barred || unchecked ? null : undated ? <p>Choose when it goes live in Publishing first.</p> : (
     <p data-testid="going-live">
       {ends === 'publish' && <>This publishes it on <span className="font-medium">{to.name}</span> at once, for anyone to see, at {where}.</>}
       {ends === 'private' && <>This publishes it on <span className="font-medium">{to.name}</span> at {where}. Only people who log in to WordPress and may see private posts will see it.</>}
       {ends === 'future' && <>WordPress will publish it on <span className="font-medium">{to.name}</span> on <span className="font-medium">{siteTime(date!, to.time_zone)}</span>, at {where}.</>}
-      {address && !current.match(/^(future|publish|private)$/) && ' WordPress adds a number if another post has that address.'}
+      {address && !current.match(/^(future|publish|private)$/) && ' WordPress adds a number if another post has that URL.'}
     </p>
   )
   const ready = !undated && !(looking && ahead === null)
@@ -304,10 +304,10 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
                   <div className={`grid ${seen ? 'gap-2.5' : 'gap-1'}`} data-testid="unchecked">
                     <p className="font-medium">{seen ? UNREAD : ASKED.unchecked}</p>
                     {seen && <Named title={seen.title} link={seen.link} />}
-                    <p className="text-muted-foreground">{asks && 'Nothing was sent. '}{seen ? 'A' : 'If it is there, a'} new draft {seen ? 'may' : 'would'} be a second copy.</p>
+                    <p className="text-muted-foreground">{asks && 'Nothing was sent. '}{seen ? 'A' : 'If it is there, a'} new draft {seen ? 'may' : 'would'} create a duplicate.</p>
                   </div>
                 )}
-                {gone && <p className="break-words" data-testid="missing">This draft came from <span className="break-all">{without(plainly(gone))}</span>. OpenOptimize couldn’t find a post at that address, so this will be sent as a new one.</p>}
+                {gone && <p className="break-words" data-testid="missing">This draft came from <span className="break-all">{without(plainly(gone))}</span>. OpenOptimize couldn’t find a post at that URL, so this will create a new post.</p>}
               </div>
               {facts.length > 0 && (
                 <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 ${found || unchecked ? 'border-t pt-3' : ''}`}>

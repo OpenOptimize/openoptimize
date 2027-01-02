@@ -123,10 +123,10 @@ function PageVisitsBody({ data, period, compared }: { data: Pick<PageVisits, 'no
 export function VisitsLack({ about, period, compared, revenue }: { about: Pick<VisitsAbout, 'missing' | 'short' | 'revenue_unknown'> & { compared: boolean }; period: DayRange; compared: boolean; revenue: boolean }) {
   const all = about.missing >= lengthOf(period)
   const said = [
-    all ? 'Google Analytics has no figures for these dates.' : about.missing > 0 && `Google Analytics has no figures for ${plural(about.missing, 'day')} of these dates, so its figures can be too low.`,
-    !all && about.short > 0 && `On ${plural(about.short, 'day')} only some of the site’s properties are in, so figures can be too low.`,
-    !all && compared && !about.compared && 'It hasn’t every day of both dates, so its figures aren’t compared.',
-    !all && revenue && about.revenue_unknown && (about.revenue_unknown === 'hidden' ? 'The Google account can’t see revenue.' : 'Revenue came in more than one currency, so it isn’t added up.'),
+    all ? 'Google Analytics has no data for these dates.' : about.missing > 0 && `Google Analytics has no data for ${plural(about.missing, 'day')} of these dates, so totals may be low.`,
+    !all && about.short > 0 && `On ${plural(about.short, 'day')} only some of the site’s properties have been imported, so totals may be low.`,
+    !all && compared && !about.compared && 'Some days are missing, so there’s no comparison.',
+    !all && revenue && about.revenue_unknown && (about.revenue_unknown === 'hidden' ? 'The Google account can’t see revenue.' : 'Revenue is in more than one currency, so it isn’t added up.'),
   ].filter(Boolean)
   return said.length ? <p className="text-[12.5px] text-muted-foreground">{said.join(' ')}</p> : null
 }
@@ -149,7 +149,7 @@ export function PageBeside({ site, page, period, before }: Dates & { site: Site;
         <h3 className="font-medium">Google Analytics</h3>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">Visits that began on this page, from everywhere. Google doesn’t say which query a visit or a key event came from.</p>
       </div>
-      {error ? <Failed error={error} again={() => void reload()} /> : !data || !fresh ? <p className="text-muted-foreground">Loading…</p> : data.queried ? <p className="text-muted-foreground">Google Analytics leaves out what follows the “?” in an address, so this page’s visits can’t be told from another’s.</p> : (
+      {error ? <Failed error={error} again={() => void reload()} /> : !data || !fresh ? <p className="text-muted-foreground">Loading…</p> : data.queried ? <p className="text-muted-foreground">Google Analytics leaves out what follows the “?” in a URL, so this page’s visits can’t be told from another’s.</p> : (
         <>
           <VisitsLack about={{ ...data, compared: !!data.before }} period={period} compared={!!before} revenue={data.measures.includes('revenue')} />
           {data.now && <PageVisitsBody data={{ ...data, now: data.now }} period={period} compared={data.before && before} />}
@@ -162,7 +162,7 @@ export function PageBeside({ site, page, period, before }: Dates & { site: Site;
 /** The site's visits under its Search Console chart, with the same days one above the other. */
 export function SiteBeside({ site, period, before, until, narrowed, height }: Dates & { site: Site; until?: string; narrowed: boolean; height: number }) {
   const { data, error, fresh, reload } = useBeside(site, { period, before }, until ? { until } : {}, !narrowed)
-  if (narrowed) return <Notice>Google Analytics can’t be narrowed to what is chosen here, so its figures are hidden. Clear the filters and choose web search to see them.</Notice>
+  if (narrowed) return <Notice>Google Analytics data is hidden because it can’t use these filters. Clear them and choose web search to see it.</Notice>
   if (error) return <Failed error={error} again={() => void reload()} />
   if (!data) return <p className="text-muted-foreground">Loading…</p>
   if (!data.connected) return <Notice>This site has no Google Analytics property. <Link to="/settings/sites" className="font-semibold underline underline-offset-2">Choose one</Link></Notice>
@@ -170,7 +170,7 @@ export function SiteBeside({ site, period, before, until, narrowed, height }: Da
     <section aria-label="Google Analytics" aria-busy={!fresh} className={`space-y-2 ${fresh ? '' : 'opacity-60'}`}>
       {data.now && <VisitsChart measures={BESIDE.filter((m) => data.measures.includes(m))} now={data.now} before={data.before} points={data.points} changing={data.changing} period={period} compared={data.before && before} currency={data.currency} height={height} />}
       <VisitsLack about={{ ...data, compared: !!data.before }} period={period} compared={!!before} revenue={data.measures.includes('revenue')} />
-      <p className="text-[12.5px] text-muted-foreground">From Google Analytics: visits from everywhere, not only from Google Search. Its days are in the property’s time zone, and Search Console’s in Pacific time, so the two never match exactly. <Link to={`/sites/${site.id}/analytics`} className="underline underline-offset-2 hover:text-foreground">Open Analytics</Link></p>
+      <p className="text-[12.5px] text-muted-foreground">From Google Analytics: visits from everywhere, not only from Google Search. Google Analytics and Search Console use different time zones, so they won’t match exactly. <Link to={`/sites/${site.id}/analytics`} className="underline underline-offset-2 hover:text-foreground">Open Analytics</Link></p>
     </section>
   )
 }
@@ -179,11 +179,11 @@ const FEW = 10
 function Split({ title, head, rows, of, lack }: { title: string; head: string; rows: VisitRow[]; of: 'sessions' | 'key_events'; lack?: PageVisits['lacks'][number] }) {
   const [all, setAll] = useState(false)
   if (lack?.absent) return <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">Google hasn’t given these for these dates.</p></section>
-  if (!rows.length) return lack ? <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">None on the days that are in. {plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing.</p></section> : null
+  if (!rows.length) return lack ? <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">None on imported days. {plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing.</p></section> : null
   return (
     <section>
       <h3 className="mb-1 font-medium">{title}</h3>
-      {lack && <p className="text-[12.5px] text-muted-foreground">{plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing, so these can be too low.</p>}
+      {lack && <p className="text-[12.5px] text-muted-foreground">{plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing, so totals may be low.</p>}
       <table className="ev-table mt-0!">
         <thead><tr><th scope="col">{head}</th><th scope="col" className="n">{VISITS[of].label}</th></tr></thead>
         <tbody>{(all ? rows : rows.slice(0, FEW)).map((r) => <tr key={r.name}><td className="wrap-anywhere">{r.name || 'Unknown'}</td><td className="n">{visitShown(r.now[of], of)}</td></tr>)}</tbody>

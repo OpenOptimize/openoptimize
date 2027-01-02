@@ -41,7 +41,7 @@ test('each says what is known of it and no more', async ({ page }) => {
   const row = (name: string) => page.getByRole('row', { name: new RegExp(name) })
   await expect(row('Summit')).toContainText('worse by 1,130')
   await expect(row('Brightside')).toContainText('640+')
-  await expect(row('Brightside')).toContainText('Figures start 9 Nov 2026')
+  await expect(row('Brightside')).toContainText('Data starts 9 Nov 2026')
   await expect(row('Old Mill').getByRole('link', { name: 'Needs attention' })).toHaveAttribute('href', '/settings/sites')
   await expect(row('Lakeview')).toContainText('Importing 120 of 480 days')
   await expect(row('Corner').getByRole('link', { name: 'Connect Search Console' })).toBeVisible()
@@ -85,7 +85,7 @@ test('a choice that did not save says so', async ({ page }) => {
   await expect(names(page)).toHaveCount(8)
 })
 
-test('figures still being added up arrive by themselves', async ({ page, api }) => {
+test('data still being added up arrive by themselves', async ({ page, api }) => {
   const ready = structuredClone(api.allSites)
   api.allSites = { ...ready, counting: true, sites: ready.sites.map((s) => ({ ...s, state: 'counting' as const, now: null, before: null, clicks: [], clicks_before: [] })) }
   await page.goto('/sites')
@@ -116,12 +116,12 @@ test('a group has its own total and says what is left out of it', async ({ page,
     await expect(total).toContainText('2 of 4 sites added up')
     await total.getByRole('button', { name: 'Which are left out?' }).click()
     await expect(total).toContainText('Pine Street Yoga: already counted in Harbor Gutters')
-    await expect(total).toContainText('Lakeview Vets: no figures yet')
+    await expect(total).toContainText('Lakeview Vets: no data yet')
     await expectNoPageOverflow(page)
   }
 })
 
-test('leaving a group says nothing of the other sites until their figures are in', async ({ page, api }) => {
+test('leaving a group says nothing of the other sites until their data is in', async ({ page, api }) => {
   fillGroup(api)
   api.allSites.sites = api.allSites.sites.filter((s) => s.id !== 's3')
   await page.goto('/sites?group=g1')
@@ -175,7 +175,7 @@ test('what needs attention comes first, with why and how it is worked out', asyn
     await page.goto('/sites')
     const panel = page.getByRole('region', { name: 'Needs attention' })
     await expect(panel.getByRole('listitem')).toHaveCount(3)
-    await expect(panel.getByRole('listitem').first()).toContainText('Old Mill Bakery and Lakeview Vets: no new figures')
+    await expect(panel.getByRole('listitem').first()).toContainText('Old Mill Bakery and Lakeview Vets: no new data')
     await expect(panel).toContainText('1,130 fewer clicks (38%)')
     await expect(panel).toContainText('Shown 42% less. Position went from 9.1 to 11.2.')
     await expect(panel.getByRole('link', { name: '/roof-repair-after-storms' })).toHaveAttribute('href', /search-console\?range=2026-11-03_2026-11-30&compare=2026-10-06_2026-11-02&by=pages&show=declining&open=https/)
@@ -183,8 +183,8 @@ test('what needs attention comes first, with why and how it is worked out', asyn
     await expect(panel).toContainText('It fell 7% at this time last year.')
     await panel.getByRole('button', { name: 'Show all 4' }).click()
     await expect(panel.getByRole('listitem')).toHaveCount(4)
-    await panel.getByRole('button', { name: 'How this is worked out' }).click()
-    await expect(page.getByText('Left out, as they fell at this time last year too, and by little more now: Maple Dental.')).toBeVisible()
+    await panel.getByRole('button', { name: 'How this is calculated' }).click()
+    await expect(page.getByText('Not listed, because they fell about as much last year: Maple Dental.')).toBeVisible()
     await expectNoPageOverflow(page)
   }
 })

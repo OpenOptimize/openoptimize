@@ -8,5 +8,5 @@ export const AllowGuide = () => <a className="underline underline-offset-2" href
 /** Said even when every page was read in the end, as those were then paid for. */
 export function TurnedAway({ site }: { site: Site }) {
   if (site.index_refused === 0) return null
-  return <p className="text-[12.5px] text-(--over-fg)">The site turned away {plural(site.index_refused, 'page')}. <AllowGuide /></p>
+  return <p className="text-[12.5px] text-(--over-fg)">The site blocked OpenOptimize from {plural(site.index_refused, 'page')}. <AllowGuide /></p>
 }

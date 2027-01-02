@@ -31,7 +31,7 @@ export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy 
     setText([...wrong, ...long].join('\n'))
     setSaid(wrong.length || long.length
       ? { wrong: true, text: [
-        wrong.length ? `Not a public web address: ${wrong.join(', ')}` : '',
+        wrong.length ? `Not a public URL: ${wrong.join(', ')}` : '',
         ...long.map((address) => `Too long, at more than ${MAX_ADDRESS.toLocaleString('en-AU')} characters: ${address.slice(0, 60)}…`),
       ].filter(Boolean).join(' ') }
       : { wrong: false, text: [added.length ? `${added.length} added.` : '', repeats.length ? `${repeats.length} already in the list, so ${repeats.length === 1 ? 'it is' : 'they are'} selected.` : ''].filter(Boolean).join(' ') })
@@ -39,7 +39,7 @@ export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy 
   return (
     <section className="mt-6" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="font-semibold">Add your own pages</h2>
-      <p id={`${id}-hint`} className="mt-0.5 text-[12.5px] text-muted-foreground">For a page the search did not list. Each counts like any other selected page. One address a line.</p>
+      <p id={`${id}-hint`} className="mt-0.5 text-[12.5px] text-muted-foreground">For a page the search did not list. Each counts like any other selected page. One URL a line.</p>
       {pages.length > 0 && (
         <ul className="box mt-2.5 divide-y" aria-label="Pages added by you">
           {pages.map((p) => (
@@ -56,7 +56,7 @@ export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy 
         </ul>
       )}
       <div className="mt-2.5 flex items-start gap-2">
-        <textarea rows={2} aria-label="Page addresses" aria-describedby={`${id}-hint`} value={text} disabled={busy} onChange={(e) => { setText(e.target.value); setSaid(null) }}
+        <textarea rows={2} aria-label="Page URLs" aria-describedby={`${id}-hint`} value={text} disabled={busy} onChange={(e) => { setText(e.target.value); setSaid(null) }}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add() } }}
           placeholder="https://example.com/guide" className="min-w-0 flex-1 resize-y rounded-lg border bg-transparent px-3 py-1.5 outline-none placeholder:text-muted-foreground focus-visible:border-(--brand)" />
         <button type="button" className="btn flex-none" disabled={busy || !text.trim()} onClick={add}>Add</button>

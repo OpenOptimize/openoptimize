@@ -159,7 +159,7 @@ export function NameVersion({ state }: { state: HistoryState }) {
         <form onSubmit={save} className="grid gap-2">
           <label htmlFor={id} className="font-medium">{state.picked ? 'Name for this version' : 'Name for the draft as it is now'}</label>
           <Input id={id} value={name} maxLength={80} required={!had} placeholder="Ready for review" disabled={busy} onChange={(e) => setName(e.target.value)} />
-          {had && <p className="text-[12.5px] text-muted-foreground">Leave it blank to take the name away.</p>}
+          {had && <p className="text-[12.5px] text-muted-foreground">Leave blank to remove the name.</p>}
           {problem && <p className="text-[12.5px] text-over" role="alert">{problem}</p>}
           <Button type="submit" disabled={busy} className="justify-self-end">{busy ? 'Saving…' : 'Save name'}</Button>
         </form>
@@ -222,7 +222,7 @@ export function HistoryPanel({ state, now, narrow, onClose }: { state: HistorySt
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2" aria-busy={state.busy}>
           {list?.filled_by != null && (
             <p role="status" className="mx-1 mb-2 rounded-[10px] bg-(--low-bg) px-3 py-2 text-[12.5px]">
-              Share links have used up their room in this brief’s history, so fewer of their own changes are kept. Your team’s changes are all still kept. {list.filled_by ? `Most came through “${list.filled_by}”. ` : ''}If you don’t expect that, end the link in Share.
+              Edits through share links have filled their part of this brief’s history, so older ones are dropped. Your team’s changes are all still kept. {list.filled_by ? `Most came through “${list.filled_by}”. ` : ''}If you don’t expect that, end the link in Share.
             </p>
           )}
           {state.error && <p role="alert" className="px-2.5 py-2 text-over">{state.error} <button type="button" className="font-semibold underline" onClick={state.again}>Try again</button></p>}
@@ -252,7 +252,7 @@ export function HistoryPanel({ state, now, narrow, onClose }: { state: HistorySt
           ))}
           {list && !list.versions.length && (
             <p className="px-2.5 py-3 text-muted-foreground">
-              {state.only === 'key' ? 'No key moments yet. A version you name, an import and a draft marked done show here.' : 'No earlier versions yet. They are kept by themselves as the draft changes.'}
+              {state.only === 'key' ? 'No key moments yet. A version you name, an import and a draft marked done show here.' : 'No earlier versions yet. They are saved automatically as the draft changes.'}
             </p>
           )}
           {list?.more && <button type="button" className="btn mx-2.5 my-3" disabled={state.busy} onClick={state.more}>{state.busy ? 'Loading…' : 'Show older versions'}</button>}
@@ -353,7 +353,7 @@ function Changes({ full, view, source, draftNow, addresses }: { full: VersionFul
         }
         if (!gone) setPair(got)
       } catch (e) {
-        if (!gone) setError(said(e, 'What changed could not be worked out. Try again.'))
+        if (!gone) setError(said(e, 'Couldn’t compare the changes. Try again.'))
       }
     })()
     return () => { gone = true }

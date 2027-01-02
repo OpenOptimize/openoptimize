@@ -29,8 +29,8 @@ const isWorking = (state: State) => state.properties.some((p) => BUSY.has(p.stat
 
 const PROBLEMS: Record<string, string> = {
   reconnect: 'Google no longer accepts one of the connected accounts. Reconnect it in Settings → Integrations to see all its properties.',
-  keys: 'Google refused this install’s keys. Check them against the guide.',
-  'api-off': 'Google Analytics needs two APIs turned on in this install’s Google project, and one is off. The guide says which.',
+  keys: 'Google refused this server’s keys. Check them against the guide.',
+  'api-off': 'Google Analytics needs two APIs turned on in this server’s Google project, and one is off. The guide says which.',
   unreachable: 'Google didn’t answer. Try again in a minute.',
 }
 
@@ -38,7 +38,7 @@ function progress(p: AnalyticsProperty): string {
   const done = `${number(p.days_done)} of ${days(p.days_total)}`
   if (p.status === 'queued') return p.days_total > 0 ? `Waiting for its turn… ${done}` : 'Waiting to import…'
   if (p.status === 'importing') return p.days_total > 0 ? `Importing, newest day first… ${done}` : 'Asking Google which days it has…'
-  if (p.status === 'waiting') return `Waiting for Google. It continues by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}.${p.days_total > 0 ? ` ${done}` : ''}`
+  if (p.status === 'waiting') return `Waiting for Google. It continues automatically${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}.${p.days_total > 0 ? ` ${done}` : ''}`
   if (p.status === 'stopped') return p.automatic ? 'Stopped. Import again to continue now, or the next automatic import will.' : 'Stopped. Import again to continue from here.'
   return ''
 }
@@ -82,7 +82,7 @@ function Parts({ property: p }: { property: AnalyticsProperty }) {
           )
         })}
       </ul>
-      <p className="mt-1">Each is the same visits split another way, so never add two together.</p>
+      <p className="mt-1">These are different breakdowns of the same sessions. Don’t add them together.</p>
     </details>
   )
 }
@@ -110,7 +110,7 @@ function PropertyRow({ property: p, busy, onAutomatic }: { property: AnalyticsPr
     <div className="px-3 py-2.5">
       <div className="font-medium wrap-anywhere">{p.name}</div>
       <p className="text-[12.5px] text-muted-foreground">
-        {p.history ? `${days(p.history.days)} of figures, ${day(p.history.first)} to ${day(p.history.last)}` : 'No figures yet'}
+        {p.history ? `${days(p.history.days)} of data, ${day(p.history.first)} to ${day(p.history.last)}` : 'No data yet'}
         {p.imported_at && ` · last imported on ${on(p.imported_at)}`}
       </p>
       <p className="text-[12.5px] text-muted-foreground wrap-anywhere">
@@ -143,9 +143,9 @@ function Summary({ siteId, held }: { siteId: string; held: string }) {
   return (
     <div className="box px-3 py-2.5">
       <div className="font-medium tabular-nums">{visits(data.sessions)}</div>
-      <p className="text-[12.5px] text-muted-foreground">That began on this site’s pages, {day(data.first)} to {day(data.last)}</p>
-      {data.missing > 0 && <p className="text-[12.5px] text-muted-foreground">{data.missing === 1 ? '1 of these days isn’t' : `${number(data.missing)} of these days aren’t`} in, so this can be too low.</p>}
-      {data.nowhere > 0 && <p className="text-[12.5px] text-muted-foreground">Another {visits(data.nowhere)} came to its host with no page named by Google, so no page counts them.</p>}
+      <p className="text-[12.5px] text-muted-foreground">Sessions that started on this site, {day(data.first)} to {day(data.last)}</p>
+      {data.missing > 0 && <p className="text-[12.5px] text-muted-foreground">{data.missing === 1 ? '1 of these days isn’t' : `${number(data.missing)} of these days aren’t`} in, so totals may be low.</p>}
+      {data.nowhere > 0 && <p className="text-[12.5px] text-muted-foreground">Another {visits(data.nowhere)} have no landing page in Google Analytics, so they aren’t counted.</p>}
     </div>
   )
 }
@@ -197,7 +197,7 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
   return (
     <>
       <p ref={home} tabIndex={-1} className="text-muted-foreground outline-none">
-        Select every property that counts visits to this site. Only visits that begin on the site’s own pages are used, and a new property starts importing when you save.
+        Select every property that counts visits to this site. Only sessions that start on this site are counted. A new property starts importing when you save.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
       {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => (

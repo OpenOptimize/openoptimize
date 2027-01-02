@@ -13,12 +13,12 @@ import { Blank, primary } from './bits'
 import { Explain } from './Explain'
 
 const COLUMNS: [string, string, string][] = [
-  ['Pages listed', 'How many addresses the file held when we last read it. Google’s own count is under it when it differs.', 'holds'],
-  ['Indexed', 'Pages in it that Google has, by its last answer for each. Google no longer gives this for a sitemap, so we match the file to the site’s pages.', 'indexed'],
+  ['Pages listed', 'URLs in the file at our last check. Google’s count is shown below if it’s different.', 'holds'],
+  ['Indexed', 'URLs in this sitemap that were indexed at their last check.', 'indexed'],
   ['Not indexed', 'Pages in it that Google doesn’t have, by its last answer for each.', 'not_indexed'],
   ['Not checked', 'Pages in it that Google hasn’t been asked about yet, or gave no answer for.', 'unknown'],
 ]
-const NAMES: Record<string, string> = { rssFeed: 'RSS feed', atomFeed: 'Atom feed', urlList: 'List of addresses', patternSitemap: 'Old type', notSitemap: 'Not a sitemap' }
+const NAMES: Record<string, string> = { rssFeed: 'RSS feed', atomFeed: 'Atom feed', urlList: 'List of URLs', patternSitemap: 'Old type', notSitemap: 'Not a sitemap' }
 
 /** Indexes with what is in them right after, then the rest. */
 function inOrder(rows: IndexSitemap[]): IndexSitemap[] {
@@ -45,7 +45,7 @@ export function Sitemaps({ site, narrow, show }: { site: Site; narrow: boolean; 
     try {
       set(await api.post<IndexSitemaps>(at, {}))
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t read the sitemaps again. Try again.')
     }
     setBusy(false)
   }
@@ -109,7 +109,7 @@ export function Sitemaps({ site, narrow, show }: { site: Site; narrow: boolean; 
                 <th scope="col" className="px-3 py-2 font-medium">Sitemap</th>
                 <th scope="col" className="px-3 py-2 font-medium">Errors</th>
                 {COLUMNS.map(([label, meaning, key]) => <th key={key} scope="col" className="px-3 py-2 text-right font-medium"><span className="inline-flex items-center gap-0.5 whitespace-nowrap">{label}<Explain of={label}>{meaning}</Explain></span></th>)}
-                <th scope="col" className="px-3 py-2 text-right font-medium">Google read it</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Last read by Google</th>
               </tr>
             </thead>
             <tbody>

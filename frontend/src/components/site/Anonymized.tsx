@@ -33,9 +33,9 @@ export function Anonymized({ site, asked, show, fed }: { site: Site; asked: stri
               <div className={`grid gap-4 @min-[900px]:grid-cols-2 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
                 <section aria-label="Anonymized queries" className="min-w-0 rounded-[12px] border p-4">
                   <h3 className="font-semibold">Anonymized queries</h3>
-                  <p className="mt-1 text-[12.5px] text-muted-foreground">Google counts rare searches in the totals but doesn’t name them, to protect people’s privacy.</p>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">Google includes rare searches in totals but hides the search text to protect privacy.</p>
                   <p className="mt-3"><b className="text-[22px] font-semibold tabular-nums">{said(part)}</b> <span className="text-muted-foreground">of {things}, {count(anonymizedOf(now, of))} of {count(now[of])}{before !== null && `. It was ${said(before)} before`}</span></p>
-                  {part !== null && <p className="mb-3 mt-1 text-[12.5px] text-muted-foreground">Lists of queries and filters on them cover the other {part < 1 || part > 99 ? said(100 - part) : `${100 - Math.round(part)}%`}.{data.counted === 'page' && ' Counted by page, so a search that showed two pages counts for each.'}</p>}
+                  {part !== null && <p className="mb-3 mt-1 text-[12.5px] text-muted-foreground">Query lists and filters cover the other {part < 1 || part > 99 ? said(100 - part) : `${100 - Math.round(part)}%`}.{data.counted === 'page' && ' Counted by page, so a search that showed two pages counts for each.'}</p>}
                   <Lines of="ctr" label={`Share of ${things} anonymized`} days={data.points} format={said} gap={(n) => (data.points[n]?.now ? `No ${things}` : '')} lines={[{ name: 'Anonymized', color: 'var(--brand)', values: data.points.map((p) => share(p.now, of)) }]} />
                   {out.length > 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">Measured on {data.days} of {plural(data.days_asked, 'day')}. Left out: {out.join(' and ')}.</p>}
                 </section>

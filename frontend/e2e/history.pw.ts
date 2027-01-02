@@ -188,7 +188,7 @@ test('a restore that can’t start yet can be tried again, and never opens over 
   await list(page).getByRole('button', { name: /Ready for Jo/ }).click()
   const restore = open(page).getByRole('button', { name: 'Restore…' })
   await restore.click()
-  await expect(open(page)).toContainText('Your latest changes are not saved yet, so nothing was put back.')
+  await expect(open(page)).toContainText('Your latest changes are not saved yet, so nothing was restored.')
   api.failSaves = false
   api.draftDelay = 800
   // While the typing is being saved, another version is opened: the first one's question is not asked.

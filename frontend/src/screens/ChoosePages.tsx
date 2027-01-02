@@ -96,7 +96,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <button className="flex h-9 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={!ready || busy} onClick={() => void send('pages')}>{busy ? 'Starting…' : 'Build brief'}</button>
           <button className="btn" onClick={onDelete}>Delete</button>
-          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{typing ? 'Add the address you typed first, or clear it.' : more.length ? 'Search for the related searches you picked first, or unpick them.' : `${picked.size} chosen. Pick at least ${MIN}.`}</span>
+          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{typing ? 'Add the URL you typed first, or clear it.' : more.length ? 'Search for the related searches you picked first, or clear them.' : `${picked.size} chosen. Pick at least ${MIN}.`}</span>
         </div>
       </div>
     </div>

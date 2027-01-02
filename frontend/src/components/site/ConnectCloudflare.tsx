@@ -40,7 +40,7 @@ function TokenForm({ label, working, send, focus, children }: { label: string; f
         <span className="font-medium">Cloudflare API token</span>
         <Input required autoFocus={focus} type="password" autoComplete="off" spellCheck={false} maxLength={500} disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} aria-describedby={hint} className="h-9 font-mono text-[12.5px] max-sm:h-10" />
       </label>
-      <p id={hint} className="text-[12.5px] text-muted-foreground">It is used for this once and never stored. Delete it in Cloudflare after.</p>
+      <p id={hint} className="text-[12.5px] text-muted-foreground">Used once and never stored. Delete it in Cloudflare afterwards.</p>
       <div className="flex flex-wrap justify-end gap-2">{children}<button disabled={busy} className={primary}>{busy ? working : label}</button></div>
       {busy && <p role="status" className="sr-only">{working}</p>}
     </form>
@@ -58,7 +58,7 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
       done(await api.post<CrawlersConnected>(`/sites/${site.id}/crawler-log/cloudflare${tail}`, { token }))
       setAsking('')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t connect Cloudflare. Try again.')
     }
   }
   const forget = async () => {
@@ -68,7 +68,7 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
       done(await api.delete<CrawlersConnected>(`/sites/${site.id}/crawler-log/cloudflare`))
       setAsking('')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t forget the connection. Try again.')
     }
     setForgetting(false)
   }
@@ -91,11 +91,11 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
             <dt className="text-muted-foreground">Worker</dt><dd className="wrap-anywhere">{at.worker}</dd>
             <dt className="text-muted-foreground">Runs on</dt><dd className="wrap-anywhere">{at.routes.join(', ')}</dd>
           </dl>
-          {!at.fail_open && <Notice><strong className="font-semibold">Do this in Cloudflare, if you haven’t:</strong> set the Worker’s route to fail open. OpenOptimize couldn’t. Until it is, visitors get an error page once the free plan’s daily limit is passed. <a className="font-medium underline underline-offset-2" href={`${GUIDE}crawlers/#set-the-route-to-fail-open`} target="_blank" rel="noreferrer">How to</a></Notice>}
+          {!at.fail_open && <Notice><strong className="font-semibold">Do this in Cloudflare, if you haven’t:</strong> set the Worker’s route to “Fail open”. OpenOptimize couldn’t do it. Without it, visitors see an error page if you go over Cloudflare’s free daily limit. <a className="font-medium underline underline-offset-2" href={`${GUIDE}crawlers/#set-the-route-to-fail-open`} target="_blank" rel="noreferrer">How to</a></Notice>}
         </>
       )}
       {!log.install_public && (!at || asking === 'again') ? (
-        <Notice>OpenOptimize is at {log.install}, and Cloudflare can only send to a public https address. Open it at one to connect.</Notice>
+        <Notice>OpenOptimize is at {log.install}, and Cloudflare can only send to a public https URL. Open it at one to connect.</Notice>
       ) : at && !asking ? (
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn max-sm:h-10" onClick={() => setAsking('again')}>Connect again</button>
@@ -105,16 +105,16 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto">OpenOptimize forgets the Worker and changes nothing in Cloudflare. If it is still there, it goes on running, and you have to delete it there yourself.</span>
           <button type="button" className="btn max-sm:h-10" disabled={forgetting} onClick={() => { setAsking('remove'); setError('') }}>Cancel</button>
-          <button type="button" className={primary} disabled={forgetting} onClick={() => void forget()}>Forget it</button>
+          <button type="button" className={primary} disabled={forgetting} onClick={() => void forget()}>Forget connection</button>
         </div>
       ) : (
         <>
           {asking === 'again' && <p>This brings the same Worker up to date, such as after you make a new secret or change the paths the site covers.</p>}
-          {asking === 'remove' && <p>This takes the Worker and its route out of Cloudflare. Your site carries on without it, and what came in stays.</p>}
+          {asking === 'remove' && <p>This takes the Worker and its route out of Cloudflare. Your site carries on without it, and data already received stays.</p>}
           {!at && <p className="text-muted-foreground">OpenOptimize adds the Worker and its route for you. It changes nothing else, and stops if another Worker is there.</p>}
           {makeToken}
           {asking === 'remove'
-            ? <TokenForm key="remove" focus label="Remove" working="Removing…" send={send('/remove')}><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking('forget'); setError('') }}>I’ve deleted it myself</button><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button></TokenForm>
+            ? <TokenForm key="remove" focus label="Remove" working="Removing…" send={send('/remove')}><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking('forget'); setError('') }}>Forget without removing</button><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button></TokenForm>
             : <TokenForm key="connect" focus={focus || !!asking} label="Connect" working="Connecting…" send={send('')}>{at && <button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button>}</TokenForm>}
         </>
       )}

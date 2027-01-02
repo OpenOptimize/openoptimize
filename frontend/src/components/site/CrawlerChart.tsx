@@ -102,11 +102,11 @@ export function CrawlerPlot({ points, lines, height }: { points: CrawlerPoint[];
               <span aria-hidden className="h-0.5 w-3.5 flex-none rounded-full" style={{ background: l.color }} />{l.label}
               <b className="ml-auto pl-4 font-semibold tabular-nums">{count(l.values[at] ?? 0)}</b>
             </span>
-          )) : <span className="block">Nothing came in</span>}
+          )) : <span className="block">No log data</span>}
           {tip.part && tip.start !== tip.end && <span className="block text-muted-foreground">Some days are missing</span>}
         </Tip>
       )}
-      <span className="sr-only" aria-live="polite">{tip && at !== null ? `${named(tip)}: ${tip.now ? lines.map((l) => `${l.label} ${count(l.values[at] ?? 0)}`).join('. ') : 'nothing came in'}${tip.part && tip.start !== tip.end ? '. Some days are missing' : ''}` : ''}</span>
+      <span className="sr-only" aria-live="polite">{tip && at !== null ? `${named(tip)}: ${tip.now ? lines.map((l) => `${l.label} ${count(l.values[at] ?? 0)}`).join('. ') : 'no log data'}${tip.part && tip.start !== tip.end ? '. Some days are missing' : ''}` : ''}</span>
     </div>
   )
 }

@@ -57,7 +57,7 @@ for (const size of WIDTHS) {
       await page.goto('/settings/api')
       const address = page.locator('code', { hasText: '/api/v1' })
       const [scroll, client] = await address.evaluate((el) => [el.closest('p')!.scrollWidth, el.closest('p')!.clientWidth])
-      expect(scroll, 'API address').toBeLessThanOrEqual(client + 1)
+      expect(scroll, 'API URL').toBeLessThanOrEqual(client + 1)
       for (const name of ['Publishing pipeline for the staging and production sites', 'https://hooks.example.com/briefs']) {
         const label = page.getByText(name, { exact: true })
         await label.scrollIntoViewIfNeeded()
@@ -69,7 +69,7 @@ for (const size of WIDTHS) {
       await expectNoPageOverflow(page)
     })
 
-    test('each section opens at its own address', async ({ page }) => {
+    test('each section opens at its own URL', async ({ page }) => {
       for (const { slug, heading } of SECTIONS) {
         await page.goto(`/settings/${slug}`)
         await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
@@ -107,7 +107,7 @@ for (const size of WIDTHS) {
       }
     })
 
-    test('the old addresses lead to their new places', async ({ page }) => {
+    test('the old URLs lead to their new places', async ({ page }) => {
       for (const { from, to } of OLD) {
         await page.goto(from)
         await expect(page).toHaveURL(new RegExp(`${to.replace(/\//g, '\\/')}$`))

@@ -18,11 +18,11 @@ export const sumOf = (n: ByKind) => KINDS.reduce((sum, k) => sum + n[k.id], 0)
 export const asSearch = (dates: CrawlerDates): SiteSearch => ({ ...dates, state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', missing: null, partial: false })
 
 const ANSWERS: Record<number, string> = {
-  200: 'OK', 204: 'No content', 206: 'Part of it', 301: 'Moved for good', 302: 'Moved for now', 303: 'See another page', 304: 'Not changed', 307: 'Moved for now', 308: 'Moved for good',
-  400: 'Bad request', 401: 'Sign-in needed', 403: 'Not allowed', 404: 'Not found', 405: 'Not allowed this way', 406: 'Not acceptable', 408: 'Took too long', 410: 'Gone', 429: 'Too many requests', 451: 'Withheld for legal reasons',
-  499: 'Crawler hung up', 500: 'Server error', 502: 'Bad gateway', 503: 'Unavailable', 504: 'Gateway took too long',
+  200: 'OK', 204: 'No content', 206: 'Part of it', 301: 'Permanent redirect', 302: 'Temporary redirect', 303: 'See other (303)', 304: 'Not modified', 307: 'Temporary redirect', 308: 'Permanent redirect',
+  400: 'Bad request', 401: 'Sign-in needed', 403: 'Forbidden', 404: 'Not found', 405: 'Not allowed this way', 406: 'Not acceptable', 408: 'Took too long', 410: 'Gone', 429: 'Too many requests', 451: 'Withheld for legal reasons',
+  499: 'Crawler closed the connection', 500: 'Server error', 502: 'Bad gateway', 503: 'Unavailable', 504: 'Gateway took too long',
 }
-const CLASSES: Record<number, string> = { 1: 'Continuing', 2: 'OK', 3: 'Sent elsewhere', 4: 'Refused or missing', 5: 'Server error' }
+const CLASSES: Record<number, string> = { 1: 'Continuing', 2: 'OK', 3: 'Redirect', 4: 'Client error', 5: 'Server error' }
 export const answerName = (status: number) => ANSWERS[status] ?? CLASSES[Math.floor(status / 100)] ?? ''
 
 const DAY = 86_400_000
@@ -35,16 +35,16 @@ export function gaps({ empty, period, before, compare, first, last, newest }: Cr
   // The days before a log starts are missing from the dates compared with, too.
   const early = before && first > before.start ? Math.round((Date.parse(first) - Date.parse(before.start)) / DAY) : 0
   const now = holes(period), then = before ? holes(before) + early : 0
-  if (now) said.push(`Nothing came in on ${plural(now, 'day')} of these dates${then ? `, or on ${plural(then, 'day')} of the ones before` : ''}.`)
-  else if (then) said.push(`Nothing came in on ${plural(then, 'day')} of the dates before.`)
+  if (now) said.push(`No log data for ${plural(now, 'day')} of these dates${then ? `, or for ${plural(then, 'day')} of the ones before` : ''}.`)
+  else if (then) said.push(`No log data for ${plural(then, 'day')} of the dates before.`)
   // Why nothing is compared, unless these dates have nothing or the log's start says it already.
   const days = Math.round((Date.parse(period.end) - Date.parse(period.start)) / DAY) + 1
   if (!before && !begins && now < days) {
     if (!compare) said.push('The log doesn’t go back far enough to compare.')
-    else if (compare !== 'none') said.push('Nothing came in on the dates before, so there is nothing to compare with.')
+    else if (compare !== 'none') said.push('No log data for the dates before, so there is nothing to compare with.')
   }
   // One day can be a log that is sent in the morning.
-  if (Date.parse(last) - Date.parse(newest) > DAY) said.push(`The last to come in was for ${dayName(newest, true)}.`)
+  if (Date.parse(last) - Date.parse(newest) > DAY) said.push(`The latest log data is for ${dayName(newest, true)}.`)
   return said.join(' ')
 }
 

@@ -80,7 +80,7 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
           {`Select the words you want. Adding them rebuilds the brief once, from the same pages. No new search.${control.note ? ` ${control.note}` : ''}`}
         </p>
       )}
-      {!brief.dropped && <p className="flex-none text-muted-foreground">This brief was built before the words it left out were kept.{control && ' Rebuild it to see them.'}</p>}
+      {!brief.dropped && <p className="flex-none text-muted-foreground">This brief is from an older version, so excluded words aren’t listed.{control && ' Rebuild it to see them.'}</p>}
       {all.length > 0 && (
         <div ref={scroller} className="relative min-h-0 flex-auto overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Words left out"
           onFocus={({ currentTarget, target }) => { if (target !== currentTarget) requestAnimationFrame(() => uncover(currentTarget, target)) }}>

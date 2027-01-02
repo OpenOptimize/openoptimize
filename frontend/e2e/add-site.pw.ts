@@ -68,15 +68,15 @@ for (const width of [390, 1440]) {
   })
 }
 
-test('a typed address offers the narrowest property that holds it, which can be left out', async ({ page, api }) => {
+test('a typed URL offers the narrowest property that holds it, which can be left out', async ({ page, api }) => {
   connect(api)
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Add site' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Or any website').fill('shop.example.com/sale')
-  await expect(dialog.getByRole('checkbox', { name: 'Use its Search Console figures, from https://shop.example.com/' })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Use its Search Console data, from https://shop.example.com/' })).toBeChecked()
   await dialog.getByLabel('Or any website').fill('blog.example.com')
-  const use = dialog.getByRole('checkbox', { name: 'Use its Search Console figures, from example.com' })
+  const use = dialog.getByRole('checkbox', { name: 'Use its Search Console data, from example.com' })
   await expect(use).toBeChecked()
   await use.uncheck()
   await dialog.getByLabel('Main country').selectOption('AU')
@@ -122,7 +122,7 @@ for (const width of [390, 1440]) test(`many are added at once at ${width} px`, a
   await dialog.getByRole('button', { name: 'Add several at once' }).click()
   await dialog.getByRole('checkbox', { name: 'All 5' }).check()
   await dialog.getByRole('button', { name: 'Next' }).click()
-  await expect(dialog).toContainText('Same address as harbor.example, so it is left out.')
+  await expect(dialog).toContainText('Same URL as harbor.example, so it is left out.')
   const add = dialog.getByRole('button', { name: /^Add \d/ })
   await expect(add).toHaveText('Add 4 sites')
   await dialog.getByRole('checkbox', { name: 'Make a site for each country: /au/, /nz/' }).check()

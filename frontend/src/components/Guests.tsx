@@ -20,7 +20,7 @@ export function Guests({ briefId }: { briefId: string }) {
       const path = `/briefs/${briefId}/guests/${guest.id}`
       set(guest.assigned ? await api.delete<Guest[]>(path) : await api.put<Guest[]>(path))
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t change the guests. Try again.')
     }
     setBusy('')
   }

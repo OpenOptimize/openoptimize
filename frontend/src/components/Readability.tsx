@@ -70,7 +70,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
           </div>
         ))}
         {!brief.reading ? (
-          <div className="ev-part-note">These are general goals, because this brief has no figures from its ranking pages.</div>
+          <div className="ev-part-note">These are general goals, because this brief has no data from its ranking pages.</div>
         ) : checks.some((c) => c.id === 'grade') && !brief.reading.grade && (
           <div className="ev-part-note">The grade is a general goal. Rebuild the brief to compare it with the ranking pages.</div>
         )}

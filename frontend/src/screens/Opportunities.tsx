@@ -120,7 +120,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
       if (back && data && ticked.size >= data.dismissed) change({ dismissed: '' })
       else await reload()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t move those pages. Try again.')
     }
     setBusy(false)
   }

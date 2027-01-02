@@ -58,7 +58,7 @@ export function Setup({ done }: { done: (s: Session) => void }) {
     void submit({ name: String(f.get('name')), email: String(f.get('email')), password: String(f.get('password')), workspace: String(f.get('workspace') || 'My workspace') })
   }
   return (
-    <Frame title="Set up OpenOptimize" sub="Create the first account. It owns this install.">
+    <Frame title="Set up OpenOptimize" sub="Create the first account. It owns this server.">
       <form onSubmit={onSubmit}>
         <Field label="Your name" name="name" autoComplete="name" required autoFocus />
         <Field label="Email" name="email" type="email" autoComplete="email" required />

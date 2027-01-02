@@ -225,7 +225,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       setAdding('')
       return true
     } catch (err) {
-      setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setFailed(err instanceof ApiError ? err.message : 'Couldn’t save that change. Try again.')
       return false
     } finally {
       setBusy(false)
@@ -350,7 +350,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 : <ScoreEvidence brief={brief} result={result} target={target} canChange={Boolean(edit)} />}
             {term && edit && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
-                <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
+                <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Exclude term</button>
                 {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, withoutAdded(term, edit.added))}>Remove added term</button>}
                 {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
                 {google && addedIn(term, edit.added).length > 0 && <p className="w-full text-[12.5px] text-muted-foreground">{google.text}</p>}
@@ -462,10 +462,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               <>
                 {brief.off && brief.off.length > 0 && (
                   <section className="mt-4">
-                    <h3 className="flex items-baseline justify-between text-[12.5px] font-medium">Left out<span className="font-normal text-muted-foreground">not scored</span></h3>
+                    <h3 className="flex items-baseline justify-between text-[12.5px] font-medium">Excluded<span className="font-normal text-muted-foreground">not scored</span></h3>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {brief.off.map((t) => (
-                        <button key={t.id} className="tag" disabled={busy} title="Use this term again" aria-label={`${t.term}. Left out. Use this term again.`} onClick={() => void change(off.filter((o) => o !== t.term), edit.added)}>{t.term}<b>+</b></button>
+                        <button key={t.id} className="tag" disabled={busy} title="Use this term again" aria-label={`${t.term}. Excluded. Use this term again.`} onClick={() => void change(off.filter((o) => o !== t.term), edit.added)}>{t.term}<b>+</b></button>
                       ))}
                     </div>
                   </section>

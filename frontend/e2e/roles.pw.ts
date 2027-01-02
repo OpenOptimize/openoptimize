@@ -53,7 +53,7 @@ test('a guest writes the draft but not the brief, and has My briefs', async ({ p
   // Every write names the workspace the tab shows, so the server can refuse one meant for another.
   expect(api.shown.every((w) => w === 'w1')).toBe(true)
   await menu.getByRole('link', { name: 'My briefs', exact: true }).click()
-  await expect(page.getByText('No briefs have been given to you as a guest.')).toBeVisible()
+  await expect(page.getByText('No briefs yet. They show here when a team gives you one to write.')).toBeVisible()
 })
 
 test("a guest's My briefs lists what they were given, in every organization", async ({ page, api }) => {
@@ -90,7 +90,7 @@ test('an admin can export the workspace but is not offered its deletion', async 
   await expect(page.getByRole('heading', { name: /Export/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete workspace…' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Export workspace' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Making the export…' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Exporting…' })).toBeVisible()
   expect(api.writes).toContain('POST /workspace/exports')
   api.role = 'owner'
   await page.reload()
@@ -123,7 +123,7 @@ test('a tab stops writing when another tab moves the session, and offers back wh
   // Moving back fails the first time: the tab stays stopped, and says so.
   api.failSwitches = 1
   await stopped.getByRole('button', { name: 'Reload' }).click()
-  await expect(stopped).toContainText('Something went wrong. Try again.')
+  await expect(stopped).toContainText('Couldn’t load this. Check your connection and try again.')
   await stopped.getByRole('button', { name: 'Reload' }).click()
   // After the reload the draft is the saved one, and the writing kept in the browser is offered back.
   const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing you had not saved' })

@@ -31,8 +31,8 @@ const named = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `${siteUr
 
 const PROBLEMS: Record<string, string> = {
   reconnect: 'Google no longer accepts one of the connected accounts. Reconnect it in Settings → Integrations to see all its properties.',
-  keys: 'Google refused this install’s keys. Check them against the guide.',
-  'api-off': 'The Search Console API isn’t turned on in this install’s Google project. The guide says how.',
+  keys: 'Google refused this server’s keys. Check them against the guide.',
+  'api-off': 'The Search Console API isn’t turned on in this server’s Google project. The guide says how.',
   unreachable: 'Google didn’t answer. Try again in a minute.',
 }
 
@@ -41,7 +41,7 @@ function progress(p: SearchProperty): string {
   if (p.status === 'queued') return p.days_total > 0 ? `Waiting for its turn… ${done}` : 'Waiting to import…'
   const what = p.stage === 'rest' ? 'everything else' : 'web search'
   if (p.status === 'importing') return p.days_total > 0 ? `Importing ${what}… ${done}` : 'Asking Google which days it has…'
-  if (p.status === 'waiting') return `Waiting for Google. It continues by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
+  if (p.status === 'waiting') return `Waiting for Google. It continues automatically${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
   if (p.status === 'stopped') return p.automatic ? 'Stopped. Import again to continue now, or the next automatic import will.' : 'Stopped. Import again to continue from here.'
   return ''
 }
@@ -111,8 +111,8 @@ function Rest({ property: p }: { property: SearchProperty }) {
           )
         })}
       </ul>
-      {p.status === 'done' && quiet.length > 0 && <p className="mt-1">No figures at Google: {quiet.map((s) => SOURCES[s.source]).join(', ')}.</p>}
-      <p className="mt-1">Kept for later reports. The totals here are web search only. Pages split by country, device, hour or search leave out rare searches, so they add up to less.</p>
+      {p.status === 'done' && quiet.length > 0 && <p className="mt-1">No data at Google: {quiet.map((s) => SOURCES[s.source]).join(', ')}.</p>}
+      <p className="mt-1">Saved for future reports. The totals here are web search only. Pages split by country, device, hour or search leave out rare searches, so they add up to less.</p>
     </details>
   )
 }
@@ -151,24 +151,24 @@ function PropertyRow({ property: p, busy, onAutomatic }: { property: SearchPrope
     <div className="px-3 py-2.5">
       <div className="font-medium wrap-anywhere">{named(p.site_url)}</div>
       <p className="text-[12.5px] text-muted-foreground">
-        {p.first && p.last ? `${days(p.days)} of figures, ${day(p.first)} to ${day(p.last)}` : 'No figures yet'}
+        {p.first && p.last ? `${days(p.days)} of data, ${day(p.first)} to ${day(p.last)}` : 'No data yet'}
         {p.imported_at && ` · last imported on ${on(p.imported_at)}`}
       </p>
       {p.provisional && (
         <p className="text-[12.5px] text-muted-foreground">
-          {p.provisional.first === p.provisional.last ? `${day(p.provisional.first)} is` : `${day(p.provisional.first)} to ${day(p.provisional.last)} are`} provisional: Google can still change those figures, so nothing counts them yet.
+          {p.provisional.first === p.provisional.last ? `${day(p.provisional.first)} is` : `${day(p.provisional.first)} to ${day(p.provisional.last)} are`} not final yet. Google may still change this data, so it isn’t counted.
         </p>
       )}
       {now && <p className="text-[12.5px] text-muted-foreground" aria-live="polite">{now}</p>}
       {p.status === 'failed' && <p className="text-[12.5px] text-(--over-fg)">{p.error}</p>}
       {p.capped > 0 && (
         <p className="text-[12.5px] text-muted-foreground">
-          On {days(p.capped)} Google had more rows than it gives out, so the smallest are missing. Adding a property for just a section of the site gets more of them.
+          On {days(p.capped)} Google hit its row limit, so the smallest rows are missing. To get more, add a Search Console property for one section of the site.
         </p>
       )}
       {p.partial > 0 && (
         <p className="text-[12.5px] text-muted-foreground">
-          {days(p.partial)} came in without rare searches, so clicks and impressions are too low. Import again, going back far enough, to replace the ones Google still has.
+          {days(p.partial)} were imported without anonymized queries, so clicks and impressions are too low. Import again, going back far enough, to replace the ones Google still has.
         </p>
       )}
       {p.short > 0 && (
@@ -228,7 +228,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   return (
     <>
       <p className="text-muted-foreground">
-        Select every property that holds this site’s pages. A whole domain is cut down to what the site covers, and pages in two properties are counted once.
+        Select every property that holds this site’s pages. A domain property only counts pages on this site. Pages in two properties are counted once.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
       {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
@@ -295,7 +295,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Search Console for {site.name}</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            The searches that show this site’s pages in Google, with clicks, impressions and position. Google’s figures run two or three days behind.
+            The searches that show this site’s pages in Google, with clicks, impressions and position. Google’s data runs two or three days behind.
           </DialogDescription>
         </DialogHeader>
         {erasing.length > 0 && <EraseHistory product="search_console" key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
@@ -347,7 +347,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             </div>
             {properties.length > 0 && data.connected && (
               <p className="text-[12.5px] text-muted-foreground">
-                Only days not imported yet are fetched. You can close this: it continues. After the first import, new days come in by themselves.
+                Only days not imported yet are fetched. You can close this: it continues. After the first import, new days are imported automatically.
               </p>
             )}
           </>

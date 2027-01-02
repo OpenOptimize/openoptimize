@@ -60,7 +60,7 @@ it('lets an owner pick a preset, save a split and reset to defaults', async () =
     expect(text).toContain('Default')
     expect(text).toContain('No structure')
     expect(text).toContain('Coverage only')
-    expect(text).toContain('No usage penalty')
+    expect(text).toContain('Ignore ranges')
     expect(text).toContain('Adds up to 100')
 
     const preset = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('No structure'))!
@@ -120,7 +120,7 @@ it('shows the split without controls if the server says it cannot be changed', a
   }
 })
 
-it('lists every section beside the open one, each at its own address', async () => {
+it('lists every section beside the open one, each at its own URL', async () => {
   const { host, done } = await render(ownerDefault)
   try {
     const nav = host.querySelector('nav[aria-label="Settings"]')!
@@ -256,7 +256,7 @@ it('widening from the phone list opens the focused section and keeps focus on it
   }
 })
 
-it('opening a section from the phone list, then widening and going back to the list address, opens the first section', async () => {
+it('opening a section from the phone list, then widening and going back to the list URL, opens the first section', async () => {
   let matches = true
   const listeners = new Set<() => void>()
   vi.stubGlobal('matchMedia', () => ({

@@ -28,7 +28,7 @@ export function BatchDialog({ body, cost, start: to, page = true, writers, close
       started()
       close()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t start those briefs. Try again.')
       setBusy(false)
       void reload()
     }
@@ -43,7 +43,7 @@ export function BatchDialog({ body, cost, start: to, page = true, writers, close
         <DialogHeader>
           <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{title}</DialogTitle>
           <DialogDescription render={<div />} className="space-y-1 text-[13.5px]">
-            {!data && !error && <p>Working out the cost…</p>}
+            {!data && !error && <p>Calculating the cost…</p>}
             {data && data.to_build > 0 && <p>{writers && `Builds ${plural(data.to_build, 'brief')}. `}Up to {usd(data.cost)}.{page && ' Your live pages won’t change.'}</p>}
             {data && given > 0 && !!data.without_keyword && <p>{plural(data.without_keyword, 'page')} without a target keyword will be skipped.</p>}
             {data && given > 0 && !writers && data.have_brief > 0 && <p>{plural(data.have_brief, thing)} with a brief already will be skipped.</p>}

@@ -15,7 +15,7 @@ import { count, dayName, daysName, plural, shortAddress, useSites } from '@/lib/
 import type { MovedPage, MoveReport, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const FOUND_BY = { redirect: 'its redirect', person: 'being joined to it under Changes, so check that it redirects there too', address: 'having the same address' }
+const FOUND_BY = { redirect: 'its redirect', person: 'being joined to it under Changes, so check that it redirects there too', address: 'having the same URL' }
 
 export function SiteMoveScreen() {
   const { id = '' } = useParams()
@@ -49,8 +49,8 @@ function Report({ id }: { id: string }) {
         <p className="-mt-2 flex items-center gap-1 text-muted-foreground">Moved {dayName(data.move.moved_on, true)}<Options id={id} movedOn={data.move.moved_on} saved={() => void reload()} /></p>
         {error && <Notice tone="over">{error.message}</Notice>}
         {data.shared && <Notice tone="over">These sites now share pages, so clicks would be counted twice. <Link to="/settings/sites" className="font-medium underline underline-offset-2">Change what one of them covers</Link></Notice>}
-        {waiting.length > 0 && data.counting && <Notice>Figures are still being added up. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void reload()}>Look again</button></Notice>}
-        {waiting.length > 0 && !data.counting && <Notice>No figures yet for {waiting.map((s) => s.name).join(' and ')}. <Link to={`/sites/${waiting[0]!.id}/search-console`} className="font-medium underline underline-offset-2">Open Search Console</Link></Notice>}
+        {waiting.length > 0 && data.counting && <Notice>Data is still being added up. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void reload()}>Refresh</button></Notice>}
+        {waiting.length > 0 && !data.counting && <Notice>No data yet for {waiting.map((s) => s.name).join(' and ')}. <Link to={`/sites/${waiting[0]!.id}/search-console`} className="font-medium underline underline-offset-2">Open Search Console</Link></Notice>}
         {data.before && <Clicks data={data} old={old} next={next} also={data.also.flatMap((s) => site(s)?.name ?? [])} split={data.split.flatMap((s) => site(s)?.name ?? [])} />}
         {data.points.length > 0 && <MoveChart points={data.points} movedOn={data.move.moved_on} names={{ old: old.name, new: next.name }} />}
         {data.before && (
@@ -58,7 +58,7 @@ function Report({ id }: { id: string }) {
             <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <h2 id="pages" className="mr-auto min-w-0"><span className="block font-semibold">Pages</span><span className="text-[12.5px] text-muted-foreground">{progress(data)}</span></h2>
               <span role="group" aria-label="Pages to show" className="seg">
-                {([['left', 'Not across'], ['all', 'All']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={show === v} className="max-sm:h-9!" onClick={() => change({ show: v === 'all' ? v : '', page: '' })}>{label}</button>)}
+                {([['left', 'Not moved yet'], ['all', 'All']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={show === v} className="max-sm:h-9!" onClick={() => change({ show: v === 'all' ? v : '', page: '' })}>{label}</button>)}
               </span>
             </div>
             {data.unread > 0 && (
@@ -66,7 +66,7 @@ function Report({ id }: { id: string }) {
                 {plural(data.unread, 'page without a new one hasn’t', 'pages without a new one haven’t')} been read since the move, so a redirect may be missed here. <Link to={`/sites/${old.id}/pages`} className="underline underline-offset-2 hover:text-foreground">Read the old site’s pages</Link>
               </p>
             )}
-            {data.pages.length ? <Pages rows={data.pages} old={old} next={next} has={data.clicks_old !== null || data.clicks_new !== null} /> : <p className="border-t py-4 text-muted-foreground">{show === 'left' && data.clicks_new !== null && data.clicks_before !== null && Object.keys(data.counts).length > 0 ? 'Every old page is across.' : 'None'}</p>}
+            {data.pages.length ? <Pages rows={data.pages} old={old} next={next} has={data.clicks_old !== null || data.clicks_new !== null} /> : <p className="border-t py-4 text-muted-foreground">{show === 'left' && data.clicks_new !== null && data.clicks_before !== null && Object.keys(data.counts).length > 0 ? 'Google now shows the new URL for every old page.' : 'None'}</p>}
           </section>
         )}
       </div>
@@ -85,7 +85,7 @@ function Clicks({ data, old, next, also, split }: { data: MoveReport; old: Site;
     <section aria-label="Clicks" className="rounded-[12px] border p-4">
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {box('Clicks before', data.clicks_before, daysName(data.before!.start, data.before!.end))}
-        {box('Both now', now, data.now ? <>{daysName(data.now.start, data.now.end)}{by && <span className="block font-medium text-foreground">{by}</span>}</> : 'No full days since the move yet')}
+        {box('Both sites now', now, data.now ? <>{daysName(data.now.start, data.now.end)}{by && <span className="block font-medium text-foreground">{by}</span>}</> : 'No full days since the move yet')}
         {box(next.name, data.clicks_new)}
         {box(old.name, data.clicks_old)}
       </dl>

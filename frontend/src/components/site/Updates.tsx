@@ -22,9 +22,9 @@ export function Updates({ site, open, set }: { site: Site; open: string; set: (i
   const read = data.read && new Date(data.read).toLocaleDateString('en-CA')
   return (
     <>
-      {!data.on && <p className="mb-2 text-muted-foreground">Reading Google’s list is turned off on this install, so newer updates, and when the last one finished, may be missing.</p>}
+      {!data.on && <p className="mb-2 text-muted-foreground">Reading Google’s list is turned off on this server, so newer updates, and when the last one finished, may be missing.</p>}
       {data.on && data.failed && <p className="mb-2 text-muted-foreground">Google’s list couldn’t be read just now, so the newest may be missing.{read && ` Last read ${daysName(read, read)}.`}</p>}
-      {data.updates.length === 0 ? <Blank title="No updates since your figures begin" /> : (
+      {data.updates.length === 0 ? <Blank title="No updates since your data begins" /> : (
         <ul className="divide-y">
           {data.updates.map((update) => <Row key={update.id} site={site} update={update} open={open === update.id} flip={() => set(open === update.id ? '' : update.id)} />)}
         </ul>
@@ -67,16 +67,16 @@ function Report({ site, update }: { site: Site; update: SearchUpdate }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&>dt]:text-muted-foreground">
         <dt>{update.source === 'discover' ? 'Discover clicks' : 'Clicks'}</dt>
         <dd className="tabular-nums">
-          {update.clicks_before === null || update.clicks_after === null ? 'Some of these days have no figures'
+          {update.clicks_before === null || update.clicks_after === null ? 'Some of these days have no data'
             : <>{plural(update.clicks_before, 'click')} before, {count(update.clicks_after)} after{update.change !== null && ` (${percent(update.change)})`}</>}
         </dd>
-        <dt>Compared</dt>
+        <dt>Dates compared</dt>
         <dd className="tabular-nums">{daysName(before.start, before.end)} with {daysName(after.start, after.end)}</dd>
         {update.ordinary && <>
-          <dt>Ordinary</dt>
-          <dd>{between(update.ordinary)} <span className="text-muted-foreground">from the same comparison at {count(update.ordinary.count)} other times, and half as much again</span></dd>
+          <dt>Normal range</dt>
+          <dd>{between(update.ordinary)} <span className="text-muted-foreground">based on the same comparison at {count(update.ordinary.count)} other times, widened by half</span></dd>
         </>}
-        {update.also.length > 0 && <><dt>Same weeks</dt><dd>{update.also.join(', ')}. Their effects can’t be told apart.</dd></>}
+        {update.also.length > 0 && <><dt>Overlaps with</dt><dd>{update.also.join(', ')}. Their effects can’t be told apart.</dd></>}
       </dl>
       {/* With days unknown, every page would look as if it had lost clicks. */}
       {update.state !== 'missing' && (

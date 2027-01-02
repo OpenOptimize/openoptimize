@@ -274,7 +274,7 @@ export function EditLink({ editor, on, find }: { editor: TEditor; on: boolean; f
       <PopoverContent data-closes-first align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
         <form onSubmit={apply} className="grid gap-2.5">
           <label className="grid gap-1">
-            <span>{find ? 'Page or address' : 'Link address'}</span>
+            <span>{find ? 'Page or URL' : 'Link URL'}</span>
             <Input value={href} onChange={(e) => setHref(e.target.value)} placeholder={find ? 'Find a page, or https://' : 'https://'} autoFocus aria-invalid={!find && href.trim() !== '' && !address} />
           </label>
           {found && found.pages.length > 0 && (
@@ -290,7 +290,7 @@ export function EditLink({ editor, on, find }: { editor: TEditor; on: boolean; f
             </ul>
           )}
           <p className="text-[12.5px] text-muted-foreground empty:hidden" role="status">
-            {failed ? 'Pages could not be looked up. Try again.' : found && !found.pages.length && !address ? 'No page matches. Enter a full address to link anywhere.' : found?.more ? 'There are more. Type more words to narrow them.' : ''}
+            {failed ? 'Pages could not be looked up. Try again.' : found && !found.pages.length && !address ? 'No page matches. Enter a full URL to link anywhere.' : found?.more ? 'There are more. Type more words to narrow them.' : ''}
           </p>
           <div className="flex items-center gap-2">
             <Button type="submit" size="sm" disabled={!address}>{on ? 'Update link' : 'Add link'}</Button>
@@ -348,7 +348,7 @@ function AddImage({ editor }: { editor: TEditor }) {
         )}
         <form onSubmit={add} className="grid gap-2.5">
           <label className="grid gap-1">
-            <span>{uploads ? 'Or an image address' : 'Image address'}</span>
+            <span>{uploads ? 'Or an image URL' : 'Image URL'}</span>
             <Input type="url" value={src} onChange={(e) => setSrc(e.target.value)} placeholder="https://" autoFocus={!uploads} />
           </label>
           <label className="grid gap-1">

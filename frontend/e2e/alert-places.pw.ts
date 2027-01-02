@@ -23,16 +23,16 @@ for (const width of [390, 768, 1440]) {
   })
 }
 
-test('a Slack address is sent once, and what is refused is said', async ({ page, api }) => {
+test('a Slack URL is sent once, and what is refused is said', async ({ page, api }) => {
   await open(page)
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await form(page).getByRole('button', { name: 'Slack' }).click()
   await form(page).getByLabel('Channel name').fill('#growth')
-  const address = form(page).getByLabel('Incoming webhook address')
+  const address = form(page).getByLabel('Incoming webhook URL')
   await expect(address).toHaveAttribute('type', 'password')
   await address.fill('https://example.com/x')
   await form(page).getByRole('button', { name: 'Save' }).click()
-  await expect(form(page).getByText('That isn\'t a Slack address')).toBeVisible()
+  await expect(form(page).getByText('That isn\'t a Slack URL')).toBeVisible()
   await address.fill('https://hooks.slack.com/services/T0/B0/made-up')
   await form(page).getByLabel('How often').selectOption('now')
   await form(page).getByRole('checkbox', { name: 'Good news' }).uncheck()
@@ -42,7 +42,7 @@ test('a Slack address is sent once, and what is refused is said', async ({ page,
   expect(api.placesSent.at(-1)).toMatchObject({ kind: 'slack', address: 'https://hooks.slack.com/services/T0/B0/made-up', levels: ['look', 'watch'], when: 'now', person: null, webhook: null, all_sites: false })
 })
 
-test('one is changed without its address, turned off, and deleted once sure', async ({ page, api }) => {
+test('one is changed without its URL, turned off, and deleted once sure', async ({ page, api }) => {
   await open(page)
   await page.getByRole('button', { name: 'Edit #seo' }).click()
   await form(page).getByLabel('How often').selectOption('daily')

@@ -20,7 +20,7 @@ import type { IndexChecking, IndexList, IndexNeed, IndexNow, IndexRow, IndexStat
 import { useLoad } from '@/lib/useLoad'
 
 type Sort = 'title' | 'reason' | 'clicks' | 'crawled' | 'checked' | 'changed'
-const COLUMNS: [Sort, string, number][] = [['reason', 'Google says', 210], ['clicks', 'Clicks', 80], ['crawled', 'Last crawled', 112]]
+const COLUMNS: [Sort, string, number][] = [['reason', 'Reason', 210], ['clicks', 'Clicks', 80], ['crawled', 'Last crawled', 112]]
 const MORE: [Sort, string][] = [['checked', 'Last checked'], ['changed', 'Last changed']]
 const first = (sort: Sort) => (['title', 'reason', 'crawled', 'checked'].includes(sort) ? 'asc' : 'desc')
 const act = 'ml-1.5 font-semibold underline underline-offset-2'
@@ -170,7 +170,7 @@ function Screen({ site }: { site: Site }) {
         <Blank title="Find this site’s pages first"><Link to={`/sites/${site.id}/pages`} className={primary}>Open Pages</Link></Blank>
       ) : !started ? (
         <Blank title="See which pages Google has indexed">
-          <div className="max-w-[420px] space-y-1 text-muted-foreground"><p>Google is asked about your pages in turn, and every change is kept.</p><p>{roundOf(state)}<Explain of="how long it takes">{roundWhy(state)}</Explain></p></div>
+          <div className="max-w-[420px] space-y-1 text-muted-foreground"><p>OpenOptimize checks each page with Google’s URL Inspection and keeps a history.</p><p>{roundOf(state)}<Explain of="how long it takes">{roundWhy(state)}</Explain></p></div>
           {problem && <Notice tone="over">{problem}</Notice>}
           <button className={primary} disabled={busy} onClick={() => void automatic(true)}>Start checking</button>
         </Blank>
@@ -211,7 +211,7 @@ function Screen({ site }: { site: Site }) {
                       </label>
                       <Pick label="Status" value={get('status')} set={(status) => change({ status, reason: '', need: '' })} options={[['', 'Any status'], ...(Object.keys(STATUS) as IndexStatus[]).map((s): [string, string] => [s, `${STATUS[s]} (${count(data.counts[s === 'not-indexed' ? 'not_indexed' : s])})`])]} />
                       {get('reason') && <button className="btn min-w-0 max-sm:h-10" onClick={() => change({ reason: '' })} aria-label={`Show every reason, not only ${get('reason')}`}><span className="truncate">{get('reason')}</span><X aria-hidden className="size-3.5 flex-none" /></button>}
-                      {get('sitemap') && <button className="btn min-w-0 max-sm:h-10" onClick={() => change({ sitemap: '' })} aria-label={`Show every page, not only those in ${data.sitemap || 'this sitemap'}`}><span className="truncate">{data.sitemap ? `In ${shortAddress(data.sitemap, site.home)}` : 'In a sitemap that has gone'}</span><X aria-hidden className="size-3.5 flex-none" /></button>}
+                      {get('sitemap') && <button className="btn min-w-0 max-sm:h-10" onClick={() => change({ sitemap: '' })} aria-label={`Show every page, not only those in ${data.sitemap || 'this sitemap'}`}><span className="truncate">{data.sitemap ? `In ${shortAddress(data.sitemap, site.home)}` : 'In a deleted sitemap'}</span><X aria-hidden className="size-3.5 flex-none" /></button>}
                       {need && <button className="btn min-w-0 max-sm:h-10" onClick={() => change({ need: '' })} aria-label={`Show every page, not only ${need}`}><span className="truncate">{need}</span><X aria-hidden className="size-3.5 flex-none" /></button>}
                       {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...columns.map(([c, label]): [string, string] => [c, label]), ...MORE, ['title', 'Title']]} />}
                     </>
@@ -234,7 +234,7 @@ function Screen({ site }: { site: Site }) {
                             <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">
                               {row.clicks !== null && <span>{plural(row.clicks, 'click')}</span>}
                               {row.checked && <span>{row.crawled ? `crawled ${shortDate(row.crawled)}` : 'never crawled'}</span>}
-                              {row.google_address && <span className="wrap-anywhere">Google shows {shortAddress(row.google_address, site.home)}</span>}
+                              {row.google_address && <span className="wrap-anywhere">Google chose {shortAddress(row.google_address, site.home)}</span>}
                               {row.rich_types.length > 0 && <span>{row.rich_types.join(', ')}</span>}
                             </span>
                           </button>
@@ -250,7 +250,7 @@ function Screen({ site }: { site: Site }) {
                         <tr>
                           <th scope="col" className="pl-3"><input type="checkbox" aria-label="Select every page listed" className="block size-4 accent-(--brand)" disabled={able.length === 0} checked={able.length > 0 && able.every((r) => ticked.has(r.id))} onChange={(e) => tick(able, e.target.checked)} /></th>
                           {sorter('title', 'Page')}{columns.map(([c, label]) => sorter(c, label, c !== 'reason'))}
-                          {!beside && <><th scope="col" className="px-3 py-2 font-medium">Google’s address</th><th scope="col" className="px-3 py-2 font-medium">Rich results</th></>}
+                          {!beside && <><th scope="col" className="px-3 py-2 font-medium">Google-selected canonical</th><th scope="col" className="px-3 py-2 font-medium">Rich results</th></>}
                         </tr>
                       </thead>
                       <tbody>
@@ -304,7 +304,7 @@ function Totals({ site, state, data, height }: { site: Site; state: IndexCheckin
       <h2 className="flex items-center font-medium text-muted-foreground">
         Indexed pages
         <Explain of="indexed pages">
-          <p>Pages in Google’s index when it was last asked about each. A page Google hasn’t been asked about isn’t counted either way.</p>
+          <p>Pages that were indexed at their last check. Unchecked pages aren’t counted.</p>
           <p>{roundOf(state)} {roundWhy(state)}</p>
           {state.outside > 0 && <p>{plural(state.outside, 'page')} can’t be checked, as none of the site’s Search Console properties has them.</p>}
         </Explain>
@@ -320,8 +320,8 @@ function Totals({ site, state, data, height }: { site: Site; state: IndexCheckin
 
 function Reasons({ data, picked, pick }: { data: IndexList; picked: string; pick: (reason: string, status: string) => void }) {
   return (
-    <section aria-label="What Google says" className="flex max-h-[330px] min-w-0 flex-col rounded-[12px] border py-4">
-      <h2 className="px-4 pb-1 font-medium text-muted-foreground">What Google says</h2>
+    <section aria-label="Status by reason" className="flex max-h-[330px] min-w-0 flex-col rounded-[12px] border py-4">
+      <h2 className="px-4 pb-1 font-medium text-muted-foreground">Status by reason</h2>
       {data.reasons.length === 0 ? <p className="px-4 py-2.5 text-muted-foreground">Nothing yet</p> : (
         <ul className="min-h-0 overflow-y-auto px-2">
           {data.reasons.map((r) => (
@@ -344,7 +344,7 @@ function Reasons({ data, picked, pick }: { data: IndexList; picked: string; pick
 function Attention({ data, picked, pick }: { data: IndexList; picked: string; pick: (need: string) => void }) {
   if (data.counts.indexed + data.counts.not_indexed === 0) return null
   const found = data.needs.filter((n) => n.pages !== 0)
-  const why = (need: IndexNeed, figures: boolean) => (figures ? 'It needs Search Console figures, and none have come in yet.' : `${need === 'clicks-no-sitemap' ? 'Some pages with clicks' : 'Some of these pages'} were found since the site’s sitemap was last read, or it couldn’t be read, or there is none.`)
+  const why = (need: IndexNeed, figures: boolean) => (figures ? 'It needs Search Console data, and none has been imported yet.' : `${need === 'clicks-no-sitemap' ? 'Some pages with clicks' : 'Some of these pages'} were found since the site’s sitemap was last read, or it couldn’t be read, or there is none.`)
   return (
     <section aria-label="Needs attention" className="rounded-[12px] border py-4">
       <h2 className="px-4 pb-1 font-medium text-muted-foreground">Needs attention</h2>

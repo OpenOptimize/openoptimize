@@ -89,8 +89,8 @@ test('what isn\'t known is not said to be nothing, or across', async ({ page, ap
   // No figures of the old one from before it moved.
   api.move = { ...move, clicks_before: null, counts: {}, clicks: {}, total: 0, pages: [], also: ['s2'], split: ['s2'] }
   await page.goto('/moves/m1')
-  await expect(page.getByText('No figures from before the move')).toBeVisible()
-  await expect(page.getByText('Every old page is across.')).toHaveCount(0)
+  await expect(page.getByText('No data from before the move')).toBeVisible()
+  await expect(page.getByText('Google now shows the new URL for every old page.')).toHaveCount(0)
   await expect(clicks).toContainText('moved to Harbor Gutters too, so its clicks include theirs.')
   await expect(clicks).toContainText('whose clicks aren’t counted here.')
   // Sent to a third site, which isn't a page here to open.

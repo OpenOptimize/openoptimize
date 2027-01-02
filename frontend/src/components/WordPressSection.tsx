@@ -175,7 +175,7 @@ function LinkPost({ ids, to, busy, onPick, onLeave }: { ids: string; to: SendCho
     <div className="grid gap-1.5" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
       <label htmlFor={`${ids}-box`} className={label}>Existing post</label>
       <input
-        ref={input} id={`${ids}-box`} className={box} value={text} maxLength={2000} autoComplete="off" placeholder="Paste its address or type its title" disabled={busy}
+        ref={input} id={`${ids}-box`} className={box} value={text} maxLength={2000} autoComplete="off" placeholder="Paste its URL or type its title" disabled={busy}
         role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${ids}-list`} aria-activedescendant={open && posts[at] ? `${ids}-${posts[at].id}` : undefined}
         onChange={(e) => { setText(e.target.value); setError(''); setAt(-1) }}
         onKeyDown={(e) => {

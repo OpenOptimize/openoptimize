@@ -24,7 +24,7 @@ export const LIST: IndexList = {
   reasons: [
     { reason: 'Crawled - currently not indexed', indexed: false, pages: 14, meaning: 'Google read the page and chose not to index it.' },
     { reason: 'Duplicate, Google chose different canonical than user', indexed: false, pages: 9, meaning: 'Google thinks another page suits better.' },
-    { reason: 'Page with redirect', indexed: false, pages: 7, meaning: 'The address leads to another one.' },
+    { reason: 'Page with redirect', indexed: false, pages: 7, meaning: 'The URL leads to another one.' },
     { reason: 'Submitted and indexed', indexed: true, pages: 80, meaning: 'In Google’s index.' },
     { reason: 'Something new from Google', indexed: true, pages: 2, meaning: '' },
   ],
@@ -56,7 +56,7 @@ export const SITEMAPS: IndexSitemaps = {
   sitemaps: [
     map('guides', { within: 'sitemap', submitted: null, google_pages: 98, holds: 98, indexed: 71, not_indexed: 22, unknown: 5 }),
     map('news', { within: 'sitemap', submitted: null, warnings: 2, google_pages: 14, holds: 12, away: 2, indexed: 8, not_indexed: 2, unknown: 0 }),
-    map('old', { errors: 1, google_pages: 0, error: 'The address answered with error 404.', read: null, holds: null, away: null, indexed: null, not_indexed: null, unknown: null }),
+    map('old', { errors: 1, google_pages: 0, error: 'The URL answered with error 404.', read: null, holds: null, away: null, indexed: null, not_indexed: null, unknown: null }),
     map('sitemap', { index: true, holds: 110, away: null, indexed: 79, not_indexed: 24, unknown: 5 }),
     map('shop', { pending: true, downloaded: null, holds: 3, unknown: 3 }),
   ],

@@ -29,7 +29,7 @@ for (const width of [390, 1440]) {
   test(`each Google API that is off is named, with where to turn it on, at ${width} px`, async ({ page, api }) => {
     api.workspaceAnalytics = { properties: [], problems: [{ email: 'sam@example.com', problem: 'api-off', apis: [
       { name: 'Google Analytics Admin API', about: 'Lists your properties', on: false, link: 'https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com?project=1' },
-      { name: 'Google Analytics Data API', about: 'Gives their figures', on: true, link: 'https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com?project=1' },
+      { name: 'Google Analytics Data API', about: 'Gives their data', on: true, link: 'https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com?project=1' },
     ] }] }
     api.google.configured = true
     api.google.accounts = [account()]
@@ -64,7 +64,7 @@ test('choosing a site’s properties names the API that is off too', async ({ pa
   api.google.accounts = [account()]
   api.analyticsAvailable = { properties: [], problems: [{ email: 'sam@example.com', problem: 'api-off', apis: [
     { name: 'Google Analytics Admin API', about: 'Lists your properties', on: false, link: 'https://console.cloud.google.com/a' },
-    { name: 'Google Analytics Data API', about: 'Gives their figures', on: null, link: 'https://console.cloud.google.com/b' },
+    { name: 'Google Analytics Data API', about: 'Gives their data', on: null, link: 'https://console.cloud.google.com/b' },
   ] }] }
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: /^Google Analytics for/ }).first().click()
@@ -83,12 +83,12 @@ test('choosing a site’s properties names the API that is off too', async ({ pa
   await expect(dialog.getByRole('button', { name: 'Save properties' })).toBeFocused()
 })
 
-test('with only the API for figures off, an account with no properties still says so', async ({ page, api }) => {
+test('with only the API for data off, an account with no properties still says so', async ({ page, api }) => {
   api.google.configured = true
   api.google.accounts = [account()]
   api.workspaceAnalytics = { properties: [], problems: [{ email: 'sam@example.com', problem: 'api-off', apis: [
     { name: 'Google Analytics Admin API', about: 'Lists your properties', on: true, link: 'https://console.cloud.google.com/a' },
-    { name: 'Google Analytics Data API', about: 'Gives their figures', on: false, link: 'https://console.cloud.google.com/b' },
+    { name: 'Google Analytics Data API', about: 'Gives their data', on: false, link: 'https://console.cloud.google.com/b' },
   ] }] }
   await page.goto('/settings/integrations')
   await expect(page.getByText('The connected account has no Analytics properties.')).toBeVisible()
@@ -164,7 +164,7 @@ test('with the account gone, what was imported still shows', async ({ page, api 
   await page.getByRole('button', { name: /^Google Analytics for/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('No Google account is connected for Google Analytics, so nothing new can be imported.')).toBeVisible()
-  await expect(dialog.getByText('400 days of figures, 16 Nov 2025 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByText('400 days of data, 16 Nov 2025 to 20 Dec 2026')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
 })
 
@@ -239,7 +239,7 @@ for (const width of [1440, 390]) {
       api.google.accounts = [account()]
       api.analytics.s1 = [property({ name, shared: 1 })]
       api.analyticsWarnings = [
-        { site_id: 's1', number: '9', name, message: 'Google no longer accepts the account this is read with, so no new figures come in. Press Reconnect in Settings → Integrations.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
+        { site_id: 's1', number: '9', name, message: 'Google no longer accepts the account this is read with, so no new data is imported. Press Reconnect in Settings → Integrations.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
         { site_id: 's1', number: '10', name: 'Example blog', message: 'Revenue isn’t known: no connected account is allowed to see it. Everything else comes in. To fill it in, connect an account that can see revenue.', stops: false, imported_at: null, under_way: false, next_due: null },
       ]
       api.analyticsKept = [{ id: 'a9', number: '9', name, deleting: false, days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 }]

@@ -118,7 +118,7 @@ async function send<T>(method: string, path: string, body?: unknown, always = fa
     throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
   }
   // A test can stop here if a proxy sends the request to a sign-in page.
-  if (response.type === 'opaqueredirect') throw new ApiError(401, 'Reload and sign in again.')
+  if (response.type === 'opaqueredirect') throw new ApiError(401, 'You’ve been signed out. Reload the page and sign in again.')
   if (response.status === 204) return undefined as T
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {

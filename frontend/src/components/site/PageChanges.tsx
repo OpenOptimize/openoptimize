@@ -48,7 +48,7 @@ export function PageChanges({ site, params, change }: { site: Site; params: URLS
               </div>
             )}
             {data.rows.length === 0
-              ? <Blank title={what || only ? 'No changes like this' : data.recorded === 0 ? 'No pages recorded yet' : 'No page has changed yet'}>
+              ? <Blank title={what || only ? 'No changes like this' : data.recorded === 0 ? 'No reads to compare yet' : 'No page has changed yet'}>
                   {!what && !only && <p className="max-w-[44ch] text-muted-foreground">{data.recorded === 0 ? 'Read the site’s pages from Pages. The next read is compared with it.' : `${plural(data.recorded, 'page is', 'pages are')} recorded. Each read is compared with the one before.`}</p>}
                 </Blank>
               : <ul className={`divide-y ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>{data.rows.map((row) => <Row key={row.id} site={site} row={row} open={open === row.id} flip={() => change({ open: open === row.id ? '' : row.id })} />)}</ul>}
@@ -65,7 +65,7 @@ function Row({ site, row, open, flip }: { site: Site; row: PageChange; open: boo
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={flip} className="flex w-full gap-x-4 gap-y-1 rounded-md py-3 text-left hover:bg-accent max-sm:flex-wrap">
-        <span title="It changed between these two reads. Days are Google’s, as in Search Console." className="w-44 flex-none tabular-nums text-muted-foreground max-sm:basis-full">{whenOf(row)}</span>
+        <span title="Changed between these two reads. Dates are in Pacific time, like Search Console." className="w-44 flex-none tabular-nums text-muted-foreground max-sm:basis-full">{whenOf(row)}</span>
         <span className="min-w-0 flex-1"><span title={row.page.address} className="block font-medium wrap-anywhere">{name}</span><span className="block text-muted-foreground">{said(row)}</span></span>
         <ChevronDown aria-hidden className={`mt-0.5 size-4 flex-none text-muted-foreground ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -88,7 +88,7 @@ function Difference({ site, row }: { site: Site; row: PageChange }) {
         ))}
       </dl>
       <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-medium">
-        <Link className="hover:underline" to={`/sites/${site.id}/pages?${new URLSearchParams({ q: new URL(row.page.address).pathname, open: row.page.id ?? '' })}`}>See the page’s figures</Link>
+        <Link className="hover:underline" to={`/sites/${site.id}/pages?${new URLSearchParams({ q: new URL(row.page.address).pathname, open: row.page.id ?? '' })}`}>See the page’s data</Link>
         <a className="hover:underline" href={row.page.address} target="_blank" rel="noreferrer">Open the page</a>
       </p>
     </div>
@@ -140,8 +140,8 @@ function Weekly({ site }: { site: Site }) {
   return (
     <div className="mb-4 rounded-xl border px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p title={`At the site’s own reading speed, and by its robots.txt. It never pays for a page.${data.paid ? ` ${plural(data.paid, 'page')} only a paid read can get ${data.paid === 1 ? 'is' : 'are'} left out.` : ''}`}>
-          {data.reading ? 'Reading the pages now.' : data.on ? `Reads ${pages} again every week, free.${data.next ? ` Next ${day(data.next)}.` : ''}` : `Not reading the pages again. Turned on, it reads ${pages} every week, free.`}
+        <p title={`Reads at the speed you set and follows robots.txt. Never uses paid reads.${data.paid ? ` ${plural(data.paid, 'page')} only a paid read can get ${data.paid === 1 ? 'is' : 'are'} left out.` : ''}`}>
+          {data.reading ? 'Reading the pages now.' : data.on ? `Reads ${pages} again every week, free.${data.next ? ` Next ${day(data.next)}.` : ''}` : `Weekly read is off. Turn it on to read ${pages} every week, free.`}
           {data.last && !data.reading && <span className="text-muted-foreground"> Last read {day(data.last)}.</span>}
           {data.paid > 0 && <span className="text-muted-foreground"> {plural(data.paid, 'page needs', 'pages need')} a paid read and {data.paid === 1 ? 'is' : 'are'} left out.</span>}
         </p>

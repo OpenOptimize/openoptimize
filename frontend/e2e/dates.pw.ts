@@ -43,7 +43,7 @@ test('two days are picked from the calendar, either way round', async ({ page, a
   await expect(page).toHaveURL(/range=2026-11-10_2026-11-20/)
 })
 
-test('days without figures say so, and those before or after them can’t be picked', async ({ page }) => {
+test('days without data say so, and those before or after them can’t be picked', async ({ page }) => {
   await open(page)
   await expect(day(page, 'Thursday,? 12')).toHaveAccessibleName(/no figures$/)
   await expect(day(page, 'Wednesday,? 11')).not.toHaveAccessibleName(/no figures/)
@@ -95,7 +95,7 @@ test('the pages list has the same dates', async ({ page, api }) => {
   await expect(page).toHaveURL('/sites/s1/pages?range=last_month')
 })
 
-test('a site with only a few days of figures can still compare and apply', async ({ page, api }) => {
+test('a site with only a few days of data can still compare and apply', async ({ page, api }) => {
   Object.assign(api.performance!.search, { first: '2026-11-21', compare: '', before: null, spans: { 7: { start: '2026-11-24', end: '2026-11-30' }, 28: { start: '2026-11-03', end: '2026-11-30' } } })
   await page.goto('/sites/s1/search-console')
   await page.getByRole('button', { name: /^Dates: / }).click()
@@ -107,7 +107,7 @@ test('a site with only a few days of figures can still compare and apply', async
   await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ compare: '2026-11-21_2026-11-23' })
 })
 
-test('what is applied is what was shown, whatever the address asked for before', async ({ page, api }) => {
+test('what is applied is what was shown, whatever the URL asked for before', async ({ page, api }) => {
   // Too few days are held to compare with last year, so it falls back, here as on the server.
   api.performance!.search.first = '2026-06-01'
   await page.goto('/sites/s1/search-console?compare=last_year')

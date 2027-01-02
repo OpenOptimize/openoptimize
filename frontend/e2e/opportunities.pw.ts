@@ -36,7 +36,7 @@ test('without enough data there is no estimate, and it says so', async ({ page, 
   await expect(page.getByRole('columnheader', { name: 'Potential clicks' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Impressions' })).toHaveAttribute('aria-sort', 'descending')
   await page.getByRole('button', { name: LIST.rows[0]!.title }).first().click()
-  await expect(page.getByText('Too little data to estimate the clicks it could bring.')).toBeVisible()
+  await expect(page.getByText('Not enough data to estimate clicks.')).toBeVisible()
 })
 
 test('the list is narrowed and sorted on the server', async ({ page, api }) => {

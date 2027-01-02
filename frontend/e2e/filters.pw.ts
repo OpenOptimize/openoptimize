@@ -45,7 +45,7 @@ for (const width of [390, 1440]) {
   })
 }
 
-test('a pasted list is one filter, and one too long for the address is kept', async ({ page, api }) => {
+test('a pasted list is one filter, and one too long for the URL is kept', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await open(page)
   await page.getByRole('button', { name: 'Add filter' }).click()
@@ -71,7 +71,7 @@ test('what filters leave out of the totals is said', async ({ page, api }) => {
   await page.getByRole('button', { name: 'Top 3' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByText(/^These totals leave out searches Google anonymizes/)).toBeVisible()
-  await expect(page.getByText('Filters on figures change the list, not the chart.')).toBeVisible()
+  await expect(page.getByText('Metric filters only change the table, not the chart.')).toBeVisible()
 })
 
 test('filters stay on every list, and a kind of search without queries has none on them', async ({ page, api }) => {

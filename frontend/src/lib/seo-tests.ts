@@ -9,13 +9,13 @@ export const LENGTH = 4
 type Said = { text: string; why?: string; tone?: 'good' | 'over' }
 
 /** Before the result is loaded, or for someone who may not see it. */
-export const standing = (test: SeoTest): string => (test.over ? 'Finished' : `Needs figures up to ${daysName(test.ready, test.ready)}`)
+export const standing = (test: SeoTest): string => (test.over ? 'Finished' : `Needs data up to ${daysName(test.ready, test.ready)}`)
 
 export function verdict(r: SeoTestResult, test: SeoTest): Said {
   switch (r.state) {
-    case 'early': return { text: 'Too early to say', why: `Needs figures up to ${daysName(test.ready, test.ready)}` }
+    case 'early': return { text: 'Too early to say', why: `Needs data up to ${daysName(test.ready, test.ready)}` }
     case 'gone': return { text: 'Can’t say', why: 'The pages are no longer on this site' }
-    case 'missing': return { text: 'Can’t say', why: 'There aren’t Search Console figures for every day compared' }
+    case 'missing': return { text: 'Can’t say', why: 'There aren’t Search Console data for every day compared' }
     case 'few': return { text: 'Too little data', why: 'Fewer than 100 clicks before and after' }
     case 'alone': return { text: 'Too little data', why: 'Fewer than 5 similar pages stayed the same' }
     case 'short': return { text: 'Too little data', why: tooFew(r, test) }
@@ -28,7 +28,7 @@ export function verdict(r: SeoTestResult, test: SeoTest): Said {
 
 function tooFew(r: SeoTestResult, test: SeoTest): string {
   const least = Math.max(3 * test.weeks, 6)
-  return r.weeks < least ? `Only ${plural(r.weeks, 'week')} of figures for ${test.pages.length === 1 ? 'this page' : 'all these pages'} before it. It takes ${count(least)}` : 'Too few of the weeks before it can be compared'
+  return r.weeks < least ? `Only ${plural(r.weeks, 'week')} of data for ${test.pages.length === 1 ? 'this page' : 'all these pages'} before it. It takes ${count(least)}` : 'Too few of the weeks before it can be compared'
 }
 
 /** An end that is nearly nothing keeps a decimal, as 0% in the range means no clear effect. */

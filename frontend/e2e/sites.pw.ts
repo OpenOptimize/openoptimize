@@ -47,7 +47,7 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   expect(api.writes).toEqual(['POST /new-sites', 'DELETE /sites/s1'])
 })
 
-test('members and viewers have no Sites section, and its address sends them to their briefs', async ({ page, api }) => {
+test('members and viewers have no Sites section, and its URL sends them to their briefs', async ({ page, api }) => {
   api.sites = [site('au', 'Example AU', true)]
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const role of ['member', 'viewer'] as const) {
@@ -113,7 +113,7 @@ test('an owner finds a site\'s pages and sees how many and the most reading them
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/settings/sites')
   const section = page.getByRole('region', { name: 'Sites' })
-  await expect(section.getByText('Pages not found yet')).toBeVisible()
+  await expect(section.getByText('No pages listed yet')).toBeVisible()
   await section.getByRole('button', { name: 'Find pages for Example AU' }).click()
   await expect(section.getByText(/1,240 pages found/)).toBeVisible()
   await expect(section.getByText(/costs at most US\$6\.20/)).toBeVisible()
@@ -177,7 +177,7 @@ test('the title ending is found from the page titles unless an owner sets one', 
   const ending = dialog.getByLabel('Title ending', { exact: true })
   await expect(ending).toBeDisabled()
   await expect(ending).toHaveValue(' | Example')
-  await dialog.getByLabel('Find the title ending from the page titles').uncheck()
+  await dialog.getByLabel('Detect the title suffix automatically').uncheck()
   await ending.fill(' – Example Travel')
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await expect(dialog).toHaveCount(0)

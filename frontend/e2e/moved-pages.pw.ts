@@ -19,7 +19,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/sites/s1/changes')
     await page.getByRole('link', { name: '12 pages moved' }).click()
-    await expect(page.getByText('3 old addresses')).toBeVisible()
+    await expect(page.getByText('3 old URLs')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Moved pages' })).toBeInViewport({ ratio: 1 })
     await expectNoPageOverflow(page)
     await page.getByRole('button', { name: /^Separate: .*plane-tickets$/ }).click()
@@ -30,21 +30,21 @@ for (const width of [1440, 390]) {
 
 test('one page is joined, and a list says which it couldn’t', async ({ page, api }) => {
   api.moves = []
-  api.movesRefused = { '/gone': 'The new address isn’t one of this site’s pages' }
+  api.movesRefused = { '/gone': 'The new URL isn’t one of this site’s pages' }
   await page.goto('/sites/s1/changes?kind=move')
   await page.getByRole('button', { name: 'Join pages' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Old address').fill('/au/old')
-  await dialog.getByLabel('New address').fill('/au/flights')
+  await dialog.getByLabel('Old URL').fill('/au/old')
+  await dialog.getByLabel('New URL').fill('/au/flights')
   await dialog.getByLabel('Day it moved, if you know it').fill('2026-10-01')
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: 'Join pages' }).click()
   await dialog.getByRole('button', { name: 'A list' }).click()
-  const list = dialog.getByLabel('Old and new address on each line')
+  const list = dialog.getByLabel('Old and new URL on each line')
   await list.fill('/a /au/flights\nnonsense')
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
-  await expect(dialog.getByText('Put an old address and a new one on line 2')).toBeVisible()
+  await expect(dialog.getByText('Put an old URL and a new one on line 2')).toBeVisible()
   await list.fill('/a /au/flights\n/gone /nowhere')
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await expect(dialog.getByText('1 page joined. 1 was not:')).toBeVisible()
@@ -59,20 +59,20 @@ test('a page’s panel says where it was, and leads to adding another', async ({
   const row = own(1)
   api.moves = [move('m1', 'plane-tickets', { page: row })]
   await page.goto(`/sites/s1/search-console?by=pages&open=${encodeURIComponent(row.address)}`)
-  const old = page.getByRole('region', { name: 'Old addresses' })
+  const old = page.getByRole('region', { name: 'Old URLs' })
   await expect(old.getByText('plane-tickets')).toBeVisible()
-  await old.getByRole('link', { name: 'Add an old address' }).click()
-  await expect(page.getByRole('dialog').getByLabel('New address')).toHaveValue(row.address)
+  await old.getByRole('link', { name: 'Add an old URL' }).click()
+  await expect(page.getByRole('dialog').getByLabel('New URL')).toHaveValue(row.address)
 })
 
 test('someone who can’t manage sites only reads them', async ({ page, api }) => {
   api.role = 'member'
   await page.goto('/sites/s1/changes?kind=move')
-  await expect(page.getByText('3 old addresses')).toBeVisible()
+  await expect(page.getByText('3 old URLs')).toBeVisible()
   await expect(page.getByRole('button', { name: /Separate|Join/ })).toHaveCount(0)
 })
 
-test('a long list goes in parts, and says which add no figures', async ({ page, api }) => {
+test('a long list goes in parts, and says which add no data', async ({ page, api }) => {
   const sizes: number[] = []
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/moves')) sizes.push((r.postDataJSON() as { moves: unknown[] }).moves.length) })
   await page.goto('/sites/s1/changes?kind=move')
@@ -81,7 +81,7 @@ test('a long list goes in parts, and says which add no figures', async ({ page, 
   await dialog.getByRole('button', { name: 'A list' }).click()
   await dialog.getByRole('textbox').first().fill(Array.from({ length: 230 }, (_, i) => `${i < 2 ? 'https://old.example' : ''}/old-${i},301,/new-${i}`).join('\n'))
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
-  await expect(dialog.getByText('2 old addresses are outside what this site covers')).toBeVisible()
+  await expect(dialog.getByText('2 old URLs are outside what this site covers')).toBeVisible()
   expect(sizes).toEqual([100, 100, 30])
   expect(api.moves.some((m) => m.old.endsWith('/old-229'))).toBe(true)
   await dialog.getByRole('button', { name: 'Close' }).first().click()

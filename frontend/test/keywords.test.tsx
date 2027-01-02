@@ -112,21 +112,21 @@ describe('a keyword with no count', () => {
   it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and that the checks still apply', () => {
     const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), also: undefined } as Brief
     expect(targetKeywords(old)[0]).toMatchObject({ term: null, old: true })
-    expect(view(old, 0)).toContain('No count: this brief was built before keywords were kept as terms. Choose Rebuild brief in the More menu to add it. The checks below still apply.')
+    expect(view(old, 0)).toContain('No count: this brief is from an older version. Choose Rebuild brief in the More menu to add it. The checks below still apply.')
     expect(rows(old)).toContain('No count</span>')
   })
 
   it('does not blame the build when the keyword was left out', () => {
     const off = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
     expect(targetKeywords(off)[0]).toMatchObject({ off: true, old: false })
-    expect(view(off, 0)).toContain('No count: it was left out of the terms, so its uses are not scored. Use it again from Left out, under Terms. The checks below still apply.')
+    expect(view(off, 0)).toContain('No count: it was left out of the terms, so its uses are not scored. Use it again from Excluded, under Terms. The checks below still apply.')
   })
 
   it('offers no control a reader without edit rights cannot use', () => {
     const off = { ...brief, terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
     expect(view(off, 0, false)).toContain('No count: it was left out of the terms, so its uses are not scored. The checks below')
     const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1) } as Brief
-    expect(view(old, 0, false)).toContain('No count: this brief was built before keywords were kept as terms. A rebuild adds the count.')
+    expect(view(old, 0, false)).toContain('No count: this brief is from an older version. A rebuild adds the count.')
     expect(view(old, 0, false)).not.toContain('adding a term')
   })
 

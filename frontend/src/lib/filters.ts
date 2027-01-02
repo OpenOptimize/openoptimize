@@ -11,7 +11,7 @@ export type Choice = [value: string, label: string]
 
 /** What each is called, and whether it needs Search Console. */
 export const FIELDS: [Field, string, boolean][] = [
-  ['query', 'Query', true], ['query_is', 'Kind of query', true], ['query_words', 'Words in the query', true], ['branded', 'Branded', true], ['query_group', 'Keyword group', true],
+  ['query', 'Query', true], ['query_is', 'Query intent', true], ['query_words', 'Words in the query', true], ['branded', 'Branded', true], ['query_group', 'Keyword group', true],
   ['address', 'URL', false], ['page_group', 'Page group', false], ['tag', 'Brief tag', false], ['title', 'Title', false], ['keyword', 'Target keyword', false], ['country', 'Country', true], ['device', 'Device', true],
   ['step', 'Next step', false], ['score', 'Content score', false], ['score_state', 'Scoring', false],
   ['clicks', 'Clicks', true], ['clicks_change', 'Change in clicks', true], ['impressions', 'Impressions', true], ['impressions_change', 'Change in impressions', true],
@@ -29,7 +29,7 @@ export type Given = Partial<Record<Field, Choice[]>>
 const GIVEN: Field[] = ['country', 'query_group', 'page_group', 'tag']
 /** Those with a few set answers. */
 const CHOICES: Partial<Record<Field, Choice[]>> = {
-  query_is: [['question', 'Question'], ['buying', 'Buying words'], ['comparison', 'Comparison'], ['near_me', 'Near me']],
+  query_is: [['question', 'Question'], ['buying', 'Commercial'], ['comparison', 'Comparison'], ['near_me', 'Near me']],
   branded: [['yes', 'Yes'], ['no', 'No']],
   device: [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']],
   step: [['optimise', 'Optimize'], ['continue', 'Continue']],
@@ -169,11 +169,11 @@ const operatorFor = (on: Field, operator: unknown) => operators(on).find(([o]) =
 // --- one press ----------------------------------------------------------------------------
 
 /** Each with whether it needs Search Console, and what to say of it. */
-const LISTED = 'Told by a fixed list of English words'
+const LISTED = 'Based on a list of English words'
 export const QUICK: { label: string; needs: boolean; filter: Filter; title?: string }[] = [
   { label: 'Questions', needs: true, filter: make('query_is', 'is', 'question'), title: LISTED },
   { label: 'Long searches', needs: true, filter: make('query_words', 'at_least', '5'), title: 'Five words or more' },
-  { label: 'Buying words', needs: true, filter: make('query_is', 'is', 'buying'), title: LISTED },
+  { label: 'Commercial', needs: true, filter: make('query_is', 'is', 'buying'), title: LISTED },
   { label: 'Comparisons', needs: true, filter: make('query_is', 'is', 'comparison'), title: LISTED },
   { label: 'Near me', needs: true, filter: make('query_is', 'is', 'near_me'), title: LISTED },
   { label: 'Branded', needs: true, filter: make('branded', 'is', 'yes'), title: 'With one of this site’s brand words' },
@@ -185,7 +185,7 @@ export const QUICK: { label: string; needs: boolean; filter: Filter; title?: str
   { label: 'Top 3', needs: true, filter: make('position', 'at_most', '3') },
   { label: 'Position 4 to 20', needs: true, filter: make('position', 'between', '4', '20') },
   { label: 'No clicks', needs: true, filter: make('clicks', 'at_most', '0') },
-  { label: 'Not started', needs: false, filter: make('step', 'is', 'optimise') },
+  { label: 'No brief yet', needs: false, filter: make('step', 'is', 'optimise') },
   { label: 'Score under 70', needs: false, filter: make('score', 'at_most', '69') },
   { label: 'Not scored', needs: false, filter: make('score_state', 'is', 'none') },
   { label: 'Old keyword', needs: false, filter: make('score_state', 'is', 'old') },

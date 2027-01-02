@@ -9,12 +9,12 @@ const found = (rank: number, more: Partial<FoundPage> = {}): FoundPage => ({
 const LONG = `https://mine.example/${'a-very-long-address-'.repeat(8)}`
 
 for (const width of [375, 1280]) {
-  test(`at ${width} px addresses are added with the keyboard while the pages are chosen`, async ({ page, api }) => {
+  test(`at ${width} px URLs are added with the keyboard while the pages are chosen`, async ({ page, api }) => {
     api.choosing = [1, 2, 3].map((n) => found(n))
     await page.setViewportSize({ width, height: 800 })
     await page.goto(`/briefs/${BRIEF_ID}`)
     const section = page.getByRole('region', { name: 'Add your own pages' })
-    const box = section.getByRole('textbox', { name: 'Page addresses' })
+    const box = section.getByRole('textbox', { name: 'Page URLs' })
     const build = page.getByRole('button', { name: 'Build brief' })
     await box.focus()
     // One new, one the search listed, and one that is not a public address.
@@ -24,7 +24,7 @@ for (const width of [375, 1280]) {
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
 
-    await expect(section.getByRole('status')).toHaveText('Not a public web address: http://localhost/')
+    await expect(section.getByRole('status')).toHaveText('Not a public web URL: http://localhost/')
     await expect(box).toHaveValue('http://localhost/')
     await expect(section.getByRole('checkbox', { name: /mine\.example · Added by you/ })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: /Page 3/ })).toBeChecked()
@@ -52,7 +52,7 @@ for (const width of [375, 1280]) {
     await expect(section.getByText(/Could not be read \(HTTP 403\)/)).toBeVisible()
 
     await section.getByRole('checkbox', { name: /mine\.example/ }).press('Space')
-    await section.getByRole('textbox', { name: 'Page addresses' }).fill('new.example/guide spare.example')
+    await section.getByRole('textbox', { name: 'Page URLs' }).fill('new.example/guide spare.example')
     await section.getByRole('button', { name: 'Add', exact: true }).press('Enter')
     await expect(section.getByRole('status')).toHaveText('2 added.')
     // Added, then cleared: it is still sent, so it stays in the list.
@@ -75,7 +75,7 @@ for (const width of [375, 1280]) {
     await page.goto(`/briefs/${BRIEF_ID}`)
     const few = page.getByText('The search found only 1 page to read. A brief needs at least 3, so add pages of your own below.')
     await expect(few).toBeVisible()
-    await page.getByRole('textbox', { name: 'Page addresses' }).fill('one.example two.example')
+    await page.getByRole('textbox', { name: 'Page URLs' }).fill('one.example two.example')
     await page.getByRole('button', { name: 'Add', exact: true }).press('Enter')
     await expect(few).toHaveCount(0)
     await expectNoPageOverflow(page)
@@ -83,27 +83,27 @@ for (const width of [375, 1280]) {
   })
 }
 
-test('an extra search waits for an address still in the box', async ({ page, api }) => {
+test('an extra search waits for a URL still in the box', async ({ page, api }) => {
   api.choosing = [1, 2, 3].map((n) => found(n))
   api.choosingWith = { related: ['gutter guard'] }
   await page.goto(`/briefs/${BRIEF_ID}`)
-  const box = page.getByRole('textbox', { name: 'Page addresses' })
+  const box = page.getByRole('textbox', { name: 'Page URLs' })
   await box.fill('mine.example')
   await page.getByRole('button', { name: 'gutter guard' }).click()
   const search = page.getByRole('button', { name: 'Search for 1 more keyword' })
   await expect(search).toBeDisabled()
-  await expect(page.getByText('Add the address you typed below first, or clear it.')).toBeVisible()
+  await expect(page.getByText('Add the URL you typed below first, or clear it.')).toBeVisible()
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await search.click()
   await expect.poll(() => api.choices.map((c) => c.body.added)).toEqual([['https://mine.example/']])
 })
 
-test('an address too long to send is refused when it is added', async ({ page, api }) => {
+test('a URL too long to send is refused when it is added', async ({ page, api }) => {
   api.choosing = [1, 2, 3].map((n) => found(n, { suggested: true }))
   await page.setViewportSize({ width: 375, height: 800 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   const section = page.getByRole('region', { name: 'Add your own pages' })
-  const box = section.getByRole('textbox', { name: 'Page addresses' })
+  const box = section.getByRole('textbox', { name: 'Page URLs' })
   await box.fill(`https://mine.example/${'x'.repeat(2048)}`)
   await section.getByRole('button', { name: 'Add', exact: true }).press('Enter')
   await expect(section.getByRole('status')).toHaveText(/^Too long, at more than 2,048 characters: https:\/\/mine\.example\/x+…$/)

@@ -98,7 +98,7 @@ for (const width of [390, 768, 1100, 1440]) {
   })
 }
 
-test('it is searched, sorted, filtered and paged by the server, and kept in the address', async ({ page, api }) => {
+test('it is searched, sorted, filtered and paged by the server, and kept in the URL', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/pages')
   await page.getByRole('button', { name: 'Impressions' }).click()
@@ -163,7 +163,7 @@ test('a target keyword is picked from the queries or typed, and can be let go', 
   await page.keyboard.press('Enter')
   await expect(button).toHaveAccessibleName(/: clean my gutters, chosen by a person$/)
   await button.click()
-  await dialog.getByRole('button', { name: 'Remove my choice' }).click()
+  await dialog.getByRole('button', { name: 'Use the suggested keyword' }).click()
   await expect(button).toHaveAccessibleName(/: gutter cleaning$/)
 })
 
@@ -333,7 +333,7 @@ test('a page brought in fills the empty SEO fields and slug, and keeps what was 
 
 test('a site that turns reads away says so here, with how to let them in', async ({ page, api }) => {
   Object.assign(api.sites[0]!, { index_status: 'done', index_read: 118, index_refused: 2 })
-  Object.assign(api.sitePages.rows[0]!, { score_error: 'The site turned OpenOptimize away, so this page couldn’t be read.', score_refused: true })
+  Object.assign(api.sitePages.rows[0]!, { score_error: 'The site blocked OpenOptimize, so this page couldn’t be scored.', score_refused: true })
   Object.assign(api.sitePages.rows[1]!, { score_error: 'The search found nothing.' })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sites/s1/pages')

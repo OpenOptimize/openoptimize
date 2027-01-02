@@ -20,8 +20,8 @@ const PLAIN = 'h-7 rounded-lg px-2 text-[12.5px] font-medium text-muted-foregrou
 const STEPPER = 'tool size-7! pointer-coarse:size-9!'
 const GROUPS: { kind: LinkKind; name: string; about: string }[] = [
   { kind: 'good', name: 'Good matches', about: 'Your draft already uses the page’s own words.' },
-  { kind: 'check', name: 'Check the fit', about: 'Your draft uses a term, or a few words, also in the page’s title, main heading or target keyword. They may mean something wider than the page, so read the sentence first.' },
-  { kind: 'none', name: 'No words yet', about: 'The page is related, but your paragraphs have no words for it yet. Write a line about it to link it.' },
+  { kind: 'check', name: 'Check the fit', about: 'Your draft uses a term, or a few words, also in the page’s title, main heading or target keyword. Check the sentence fits the page first.' },
+  { kind: 'none', name: 'Needs a mention', about: 'The page is related, but your paragraphs have no words for it yet. Write a line about it to link it.' },
 ]
 const count = (n: number) => n.toLocaleString('en-AU')
 
@@ -344,7 +344,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   }
   const onUndo = (row: LinkRow) => {
     next.current = { address: row.address, does: 'add' }
-    setSaid(l.undo(row) ? `Link to ${row.title || row.address} taken out.` : 'That link has changed, so nothing was taken out.')
+    setSaid(l.undo(row) ? `Link to ${row.title || row.address} removed.` : 'That link has changed, so nothing was removed.')
   }
   const onSkip = (row: LinkRow) => {
     next.current = { address: neighbor(row.address), does: 'title' }
@@ -488,7 +488,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
               {l.canEdit && (
                 <button
                   type="button" className={`${SMALL} flex-none`} aria-label={`Remove link: ${d.title ?? shortAddress(d.address, home)}`}
-                  onClick={() => { next.current = { address: null, does: '' }; l.remove(d); setSaid('Link taken out.') }}
+                  onClick={() => { next.current = { address: null, does: '' }; l.remove(d); setSaid('Link removed.') }}
                 >Remove</button>
               )}
             </li>

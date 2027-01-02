@@ -91,7 +91,7 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail, canOwn }: { open: 
       setMade(await api.post<MadeInvite>('/invites', { email, role }))
       onMade()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t create the invite. Try again.')
     }
     setBusy(false)
   }
@@ -101,7 +101,7 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail, canOwn }: { open: 
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Invite someone</DialogTitle>
-          <DialogDescription className="text-[13.5px]">Make a link, then send it to them. It lets them join this workspace.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Create an invite link and send it to them.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>
@@ -117,7 +117,7 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail, canOwn }: { open: 
             </label>
             <div className="flex flex-wrap items-center gap-3">
               <RolePicker value={role} onChange={setRole} canOwn={canOwn} label="Role" />
-              <button disabled={busy} className={`ml-auto ${primary}`}>Make invite link</button>
+              <button disabled={busy} className={`ml-auto ${primary}`}>Create invite link</button>
             </div>
             <p className="text-[12.5px] text-muted-foreground">{ROLES.find((r) => r.role === role)?.about}</p>
             {error && <Notice tone="over">{error}</Notice>}
@@ -141,7 +141,7 @@ function ResetDialog({ person, onClose, canEmail }: { person: Person | null; onC
     try {
       setMade(await api.post<MadeLink>(`/people/${person.id}/reset-link`))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t create the link. Try again.')
     }
     setBusy(false)
   }
@@ -180,7 +180,7 @@ export function People() {
       // Their own role changed: the whole app goes by the new one, not only this list.
       if (mine) await signedIn?.refresh().catch(() => undefined)
     } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setProblem(err instanceof ApiError ? err.message : 'Couldn’t save that change. Try again.')
     }
     await reload()
   }

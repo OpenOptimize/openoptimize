@@ -24,7 +24,7 @@ export function RelatedSearches({ related, picked, onPick, busy, typing, onSearc
           {busy ? 'Starting…' : `Search for ${picked.length} more keyword${picked.length === 1 ? '' : 's'}`}
         </button>
       )}
-      {picked.length > 0 && typing && <p className="mt-1.5 text-[12.5px] text-muted-foreground">Add the address you typed below first, or clear it.</p>}
+      {picked.length > 0 && typing && <p className="mt-1.5 text-[12.5px] text-muted-foreground">Add the URL you typed below first, or clear it.</p>}
     </section>
   )
 }

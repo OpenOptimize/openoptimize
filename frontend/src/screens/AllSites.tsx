@@ -139,13 +139,13 @@ function List({ sites }: { sites: Site[] }) {
             {first.error && !text.trim() && <Notice tone="over">What needs attention didn’t load. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void first.reload()}>Try again</button></Notice>}
             {first.data && first.fresh && !text.trim() && <NeedsAttention found={first.data} sites={sites} />}
             {group && data?.total && fresh && <GroupTotal name={group.name} total={data.total} dates={dates} sites={sites} figures={data.sites} />}
-            {manage && dates && sites.length > 1 && !text.trim() && <Link to={`/across${asked.size ? `?${asked}` : ''}`} className="flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground max-sm:min-h-10">Searches and pages across {group ? 'this group' : 'all sites'}<ChevronRight aria-hidden className="size-3.5" /></Link>}
+            {manage && dates && sites.length > 1 && !text.trim() && <Link to={`/across${asked.size ? `?${asked}` : ''}`} className="flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground max-sm:min-h-10">Compare searches and pages across {group ? 'this group' : 'all sites'}<ChevronRight aria-hidden className="size-3.5" /></Link>}
             {dates?.period && !(group && data?.total?.now) && <Legend period={dates.period} before={dates.before} />}
           </div>
           {lines.length === 0 ? <Blank title={text.trim() ? 'No sites match' : group ? 'No sites in this group' : 'Every site is hidden'} />
             : cards && manage ? <ul className="grid gap-3 px-6 pt-3 max-sm:px-4 sm:grid-cols-[repeat(auto-fill,minmax(284px,1fr))]">{lines.map((l) => <Card key={l.site.id} {...row(l)} />)}</ul>
               : <Table rows={lines.map(row)} figures={manage} phone={phone} />}
-          {hidden > 0 && !text.trim() && <button type="button" className="mx-6 mt-3 text-muted-foreground hover:text-foreground max-sm:mx-4 max-sm:min-h-10" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Leave out hidden sites' : `Show ${plural(hidden, 'hidden site')}`}</button>}
+          {hidden > 0 && !text.trim() && <button type="button" className="mx-6 mt-3 text-muted-foreground hover:text-foreground max-sm:mx-4 max-sm:min-h-10" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Hide hidden sites' : `Show ${plural(hidden, 'hidden site')}`}</button>}
         </Uneven>
       </div>
       {moving && <MoveSite site={moving} sites={sites} onClose={() => setMoving(null)} />}
@@ -250,8 +250,8 @@ function Standing({ figures: f }: { figures: Line['figures'] }) {
   if (!f) return line(<Link to="/settings/sites" className={link}>Connect Search Console</Link>)
   if (f.problem) return line(<Link to="/settings/sites" title={f.problem} className={`font-medium text-over ${link}`}>Needs attention</Link>)
   if (f.importing) return line(f.days_total > 0 ? `Importing ${count(f.days_done)} of ${plural(f.days_total, 'day')}` : 'Importing')
-  if (f.state === 'counting') return line('Adding up…')
-  if (f.state !== 'ready') return line('No figures yet')
+  if (f.state === 'counting') return line('Calculating…')
+  if (f.state !== 'ready') return line('No data yet')
   const why = unfairness(f)
   return why ? line(why) : null
 }
@@ -267,8 +267,8 @@ function Options({ line: { site, pinned, hidden }, move, choose }: RowProps) {
       <PopoverTrigger render={<button type="button" aria-label={`Options for ${site.name}`} title="Options" className="tool tool-touch inline-grid" />}><Ellipsis className="size-[18px]" /></PopoverTrigger>
       <PopoverContent align="end" className="w-40 gap-0 p-1 text-[13.5px]">
         <button type="button" className="nav-item max-sm:h-10" onClick={() => set({ pinned: !pinned, hidden: false })}>{pinned ? 'Unpin' : 'Pin to top'}</button>
-        <button type="button" className="nav-item max-sm:h-10" onClick={() => set({ pinned: false, hidden: !hidden })}>{hidden ? 'Stop hiding' : 'Hide'}</button>
-        {move && <button type="button" className="nav-item max-sm:h-10" onClick={() => { setOpen(false); move() }}>This site moved</button>}
+        <button type="button" className="nav-item max-sm:h-10" onClick={() => set({ pinned: false, hidden: !hidden })}>{hidden ? 'Unhide' : 'Hide'}</button>
+        {move && <button type="button" className="nav-item max-sm:h-10" onClick={() => { setOpen(false); move() }}>Record a site move</button>}
       </PopoverContent>
     </Popover>
   )

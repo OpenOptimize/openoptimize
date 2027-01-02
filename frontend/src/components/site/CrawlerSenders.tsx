@@ -60,7 +60,7 @@ export function CrawlerSenders({ site, log, connected }: { site: Site; log: Craw
           <Steps>
             <li>In WordPress, open Plugins, press Add New Plugin, then Upload Plugin.</li>
             <li>Choose the file, install it and activate it.</li>
-            <li>Behind Cloudflare or another proxy, <a className="font-medium text-foreground underline underline-offset-2" href={`${GUIDE}crawlers/#wordpress`} target="_blank" rel="noreferrer">say where the visitor’s address is</a>, or real crawlers are taken for fakes.</li>
+            <li>Behind Cloudflare or another proxy, <a className="font-medium text-foreground underline underline-offset-2" href={`${GUIDE}crawlers/#wordpress`} target="_blank" rel="noreferrer">say where the visitor’s IP address is</a>, or real crawlers will look fake.</li>
           </Steps>
         </>
       )}
@@ -82,7 +82,7 @@ export function CrawlerSenders({ site, log, connected }: { site: Site; log: Craw
           <Copied label="Secret" value={log.secret} />
         </>
       )}
-      {way !== 'other' && <p className="text-[12.5px] text-muted-foreground">The file has this site’s secret in it, so keep it to yourself. Use one way only, or requests are counted twice.</p>}
+      {way !== 'other' && <p className="text-[12.5px] text-muted-foreground">The file has this site’s secret in it, so keep it to yourself. Use only one method, or requests are counted twice.</p>}
     </div>
   )
 }

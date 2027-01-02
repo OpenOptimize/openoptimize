@@ -133,7 +133,7 @@ function Lists({ site }: { site: Site }) {
               </div>
             )}
             {figures && rows.length > 0 && (rising > 0 || falling > 0) && evenly(search) && <p className="tabular-nums text-muted-foreground">{count(rising)} rising and {count(falling)} falling by clicks.</p>}
-            {figures && !page && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">Only searches Google names are counted.</p>}
+            {figures && !page && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">Anonymized queries aren’t counted.</p>}
             {data && figures && rows.length > 0 && data.missing === 0 && data.missing_before > 0 && <p className="text-[12.5px] text-muted-foreground">Not compared, because {plural(data.missing_before, 'day')} of the dates before {data.missing_before === 1 ? 'is' : 'are'} missing.</p>}
             {data && data.missing > 0 && figures && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'is' : 'are'} missing.</p>}
             {suggesting && makes && all.length > 0 && <GroupSuggestions site={site} kind={kind} made={edits} unknown={data?.kind === kind && !search?.period} look={look} />}
@@ -175,7 +175,7 @@ function Lists({ site }: { site: Site }) {
                   <table className="w-full table-fixed text-left" style={{ minWidth: 330 + columns.reduce((n, [, width]) => n + width, 0) }}>
                     <colgroup><col /><col style={{ width: 96 }} />{columns.map(([m, width]) => <col key={m} style={{ width }} />)}</colgroup>
                     <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
-                      <tr>{sorter('name', 'Group')}{sorter('count', total, true, page && figures ? 'Those listed under Pages. Figures also count addresses Google has that aren’t listed there.' : undefined)}{columns.map(([m]) => sorter(m, MEASURES[m], true))}</tr>
+                      <tr>{sorter('name', 'Group')}{sorter('count', total, true, page && figures ? 'Number of pages in the group. Clicks can include URLs that aren’t on the Pages screen.' : undefined)}{columns.map(([m]) => sorter(m, MEASURES[m], true))}</tr>
                     </thead>
                     <tbody>
                       {rows.map((row) => (

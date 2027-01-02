@@ -5,7 +5,7 @@ const guard = make('query', 'contains', 'guard')
 const busy = make('clicks', 'at_least', '10')
 const list = make('address', 'in', ' /a \n\n/b\n/a')
 
-suite('filters in the address', () => {
+suite('filters in the URL', () => {
   it('reads what it writes, groups and lists too', () => {
     const group: Group = { join: 'any', items: [guard, { join: 'all', items: [busy, list] }] }
     expect(JSON.parse(write(group))).toEqual({ any: [guard, { all: [busy, { on: 'address', operator: 'in', values: ['/a', '/b'] }] }] })
@@ -19,7 +19,7 @@ suite('filters in the address', () => {
     expect(write({ join: 'any', items: [make('query'), make('clicks', 'between', '1'), { join: 'all', items: [make('query')] }] })).toBe('')
     expect(write(NONE)).toBe('')
   })
-  it('says when a list is too long for an address', () => {
+  it('says when a list is too long for a URL', () => {
     expect(tooLong(write({ join: 'all', items: [guard] }))).toBe(false)
     expect(tooLong(write({ join: 'all', items: [make('query', 'in', Array.from({ length: 500 }, (_, n) => `query ${n}`).join('\n'))] }))).toBe(true)
   })
@@ -28,7 +28,7 @@ suite('filters in the address', () => {
 suite('filters in words', () => {
   it('names each kind', () => {
     const said = [guard, busy, make('ctr', 'between', '1', '5'), list, make('query_is', 'is_not', 'near_me'), make('query', 'matches', '^how')].map((f) => describe(f))
-    expect(said).toEqual(['Query contains guard', 'Clicks at least 10', 'CTR % 1 to 5', 'URL is in a list of 2', 'Kind of query isn’t Near me', 'Query matches regex ^how'])
+    expect(said).toEqual(['Query contains guard', 'Clicks at least 10', 'CTR % 1 to 5', 'URL is in a list of 2', 'Query intent isn’t Near me', 'Query matches regex ^how'])
     expect(describe({ join: 'any', items: [guard, make('country', 'is', 'aus')] }, { country: [['aus', 'Australia']] })).toBe('Query contains guard or Country: Australia')
   })
   it('leaves those by a change out without dates to compare', () => {

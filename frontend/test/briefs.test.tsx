@@ -45,7 +45,7 @@ it('includes the row details in the brief link’s accessible name', async () =>
 
     const link = host.querySelector('a[href="/briefs/sample"]')
     expect(link?.getAttribute('aria-label')).toBe(
-      'how to make sourdough starter, AU, Draft, Not shared, 41 words, score 8, updated 1 hour ago',
+      'how to make sourdough starter, AU, Draft, No writer, 41 words, score 8, updated 1 hour ago',
     )
   } finally {
     act(() => root.unmount())
@@ -230,7 +230,7 @@ it('keeps the folder and tag filters when their lists fail to load, and lets the
   })
 })
 
-it('drops a deleted folder from the address even while clamping the page', async () => {
+it('drops a deleted folder from the URL even while clamping the page', async () => {
   const lists = { '/folders': [], '/tags': [] }
   await shown('/briefs?folder=gone&page=2', (path) => lists[path as keyof typeof lists] ?? pageOf([], 0), async (_host, asked) => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })

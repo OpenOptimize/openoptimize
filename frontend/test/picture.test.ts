@@ -23,7 +23,7 @@ describe('a picture of a chart', () => {
     }
     for (const [token, color] of Object.entries(PENS)) expect(dark).toContain(`--${token}: ${color};`)
   })
-  it('has the figures, how they moved, and a gap where a day is missing', () => {
+  it('has the data, how they moved, and a gap where a day is missing', () => {
     expect(picture.figures[0]).toEqual({ name: 'Clicks', value: '100', tone: 'brand', change: { by: '20', up: true, better: true, was: '80' } })
     expect(picture.lines[0]!.values).toEqual([4, null])
     expect(picture.lines[0]!.before).toEqual([3, null])
@@ -64,7 +64,7 @@ describe('a picture of a chart', () => {
   it('keeps the dates in the name of a file however long its title is', () => {
     expect(fileName('gutters '.repeat(20), picture, LOOK)).toMatch(/^cafe-example-gutters-.*[a-z]-2026-11-03-to-2026-11-04\.png$/)
   })
-  it('says in words what the picture says of its figures', () => {
+  it('says in words what the picture says of its data', () => {
     const said = spoken('Clicks', searchPicture(subject, { ...figures, measures: ['clicks'], compared: { start: '2026-10-06', end: '2026-10-07' }, changing: 1 }, false), LOOK)
     for (const part of ['compared with 6 Oct to 7 Oct 2026', 'The newest days may still change', 'Google Search Console']) expect(said).toContain(part)
     expect(said).not.toContain('..')
@@ -72,17 +72,17 @@ describe('a picture of a chart', () => {
   it('says when a point is a week, and when one is too low', () => {
     const week = (day: string, end: string, part: boolean): ChartPoint => ({ ...point(day, n(4, 90, 4)), end, part })
     const said = (points: ChartPoint[]) => searchPicture(subject, { ...figures, points, measures: ['clicks'] }, false).notes
-    expect(said([week('2026-11-02', '2026-11-08', false), week('2026-11-09', '2026-11-15', true)])).toEqual(['Each point is a week.', 'Some weeks lack days, so counts are low.'])
+    expect(said([week('2026-11-02', '2026-11-08', false), week('2026-11-09', '2026-11-15', true)])).toEqual(['Each point is a week.', 'Some weeks are missing days, so their totals are low.'])
     expect(said([week('2026-11-02', '2026-11-02', true)])).toEqual([])
-    expect(said(figures.points)).toEqual(['Gaps have no figures.'])
+    expect(said(figures.points)).toEqual(['Gaps have no data.'])
     // Counted back from the newest day, so the first week of a year has one day.
     expect(said([week('2026-11-01', '2026-11-01', true), week('2026-11-02', '2026-11-08', false)])).toHaveLength(2)
     // Or the week it is beside is short.
     expect(said([{ ...week('2026-11-02', '2026-11-08', false), before: n(1, 9, 4), before_start: '2025-11-03', before_end: '2025-11-09', part_before: true }])).toHaveLength(2)
     // An average isn't low for having fewer days, and a day nobody saw has no position.
     const place = [week('2026-11-02', '2026-11-08', true), { ...week('2026-11-09', '2026-11-15', false), now: n(0, 0, null) }]
-    expect(searchPicture(subject, { ...figures, points: place, measures: ['position'] }, false).notes).toEqual(['Each point is a week.', 'Gaps have no figures.', 'Some weeks lack days.'])
-    expect(said([{ ...point('2026-11-03', n(4, 90, 4)), before_start: '2026-10-06', before_end: '2026-10-06' }])).toEqual(['Gaps have no figures.'])
+    expect(searchPicture(subject, { ...figures, points: place, measures: ['position'] }, false).notes).toEqual(['Each point is a week.', 'Gaps have no data.', 'Some weeks are missing days.'])
+    expect(said([{ ...point('2026-11-03', n(4, 90, 4)), before_start: '2026-10-06', before_end: '2026-10-06' }])).toEqual(['Gaps have no data.'])
   })
   it('keeps what was chosen last, and nothing it does not know', () => {
     expect(readLook('{"shape":"tall","mark":false,"theme":"dark"}')).toEqual({ ...LOOK, shape: 'tall', mark: false, theme: 'dark' })

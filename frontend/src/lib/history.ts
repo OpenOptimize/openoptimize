@@ -106,8 +106,8 @@ const facts = (held: Held) => held.ticked.length + held.missing.length
 /** Whether the draft has a post in WordPress, sent or linked by hand. `unknown` when that could not be read. */
 export type InWordPress = 'yes' | 'no' | 'unknown'
 const LEFT_OUT: Record<Exclude<InWordPress, 'no'>, string> = {
-  yes: 'Left out, because this draft is in WordPress, where a new slug can change the page’s address.',
-  unknown: 'Left out, because OpenOptimize couldn’t check whether this draft is in WordPress, where a new slug can change the page’s address.',
+  yes: 'Left out, because this draft is in WordPress, where a new slug can change the page’s URL.',
+  unknown: 'Left out, because OpenOptimize couldn’t check whether this draft is in WordPress, where a new slug can change the page’s URL.',
 }
 
 function detailOf(then: Held, now: Held, part: RestorePart, inWordPress: InWordPress): string {
@@ -148,7 +148,7 @@ export function sameText(same: string[]): string {
 
 /** The score at the time beside today's, in words. */
 export function scoreText(then: number | null, now: number | null, briefChanged: boolean): string {
-  if (now === null) return then === null ? 'Working out the score…' : `Scored ${then} at the time.`
+  if (now === null) return then === null ? 'Calculating the score…' : `Scored ${then} at the time.`
   if (then === null) return `Score ${now} today. It was not scored at the time.`
   if (then === now) return `Score ${now}.`
   return `Scored ${then} at the time. ${briefChanged ? 'The brief has changed since, and it is now' : 'With today’s scoring rules it is'} ${now}.`

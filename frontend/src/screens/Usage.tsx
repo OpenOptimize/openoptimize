@@ -19,7 +19,7 @@ function Split({ cost }: { cost: Cost }) {
 }
 
 function Calls({ cost }: { cost: Cost }) {
-  return <>{cost.calls} {cost.calls === 1 ? 'call' : 'calls'}{cost.cached ? `, ${cost.cached} saved` : ''}</>
+  return <>{cost.calls} {cost.calls === 1 ? 'call' : 'calls'}{cost.cached ? `, ${cost.cached} free (saved result)` : ''}</>
 }
 
 function Rows({ title, empty, rows }: { title: string; empty: string; rows: { key: string; label: ReactNode; cost: Cost }[] }) {
@@ -62,7 +62,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: () => void })
       onSaved()
       setSaid({ tone: 'low', text: budget.usd === null ? 'Budget turned off.' : `Budget set to ${usd(budget.usd)} a month.` })
     } catch (err) {
-      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })
+      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Couldn’t save the budget. Try again.' })
     }
     setBusy(false)
   }
@@ -86,7 +86,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: () => void })
           {data.budget.usd !== null && <button type="button" disabled={busy} className="btn" onClick={() => void save(null)}>Turn off</button>}
         </span>
       </label>
-      <p className="text-[12.5px] text-muted-foreground">If something could go over, people see the estimate first and only an owner or admin can go ahead. Nothing is stopped part way.</p>
+      <p className="text-[12.5px] text-muted-foreground">If a job could go over budget, we show the estimate and ask an owner or admin to approve it. Jobs already running aren’t stopped.</p>
       {said && <Notice tone={said.tone}>{said.text}</Notice>}
     </form>
   )
@@ -102,7 +102,7 @@ export function Usage() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Usage and budget" sub="What searches, AI answers and page reads have cost, in US dollars.">
+      <Head title="Usage and budget" sub="What you’ve spent on searches, AI answers and page reads, in US dollars.">
         {data && months.length > 1 && (
           <select aria-label="Month" value={data.month} onChange={(e) => setMonth(e.target.value)} className="h-8 rounded-[10px] border bg-background px-2.5">
             {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}

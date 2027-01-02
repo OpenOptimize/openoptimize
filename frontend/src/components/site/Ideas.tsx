@@ -72,14 +72,14 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
       if (back && data && ticked.size >= data.dismissed) change({ dismissed: '' })
       else await reload()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t move those ideas. Try again.')
     }
     setBusy(false)
   }
   const box = (row: Idea, look: string) => <input type="checkbox" aria-label={`Select ${row.keyword}`} className={`${look} size-4 flex-none accent-(--brand)`} checked={ticked.has(row.keyword)} onChange={(e) => tick([row.keyword], e.target.checked)} />
   const next = (row: Idea) => (row.brief
     ? <Link to={`/briefs/${row.brief}`} className="btn max-sm:h-10" aria-label={`Open the brief for ${row.keyword}`}>Open brief</Link>
-    : <button className="btn max-sm:h-10" aria-label={`Create brief for ${row.keyword}`} onClick={() => setMaking(row)}>Create brief</button>)
+    : <button className="btn max-sm:h-10" aria-label={`Build brief for ${row.keyword}`} onClick={() => setMaking(row)}>Build brief</button>)
   const page = (row: Idea) => {
     if (!row.address) return <>–</>
     const name = row.title || shortAddress(row.address, site.home)
@@ -129,7 +129,7 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
                 </>
               )}
             </div>
-            <p className="text-[12.5px] text-muted-foreground">Queries you’re shown for below position 20, with no page about them. Google anonymizes rare queries, so there may be more.</p>
+            <p className="text-[12.5px] text-muted-foreground">Queries where you rank below position 20 and have no page on the topic. Google anonymizes rare queries, so there may be more.</p>
           </div>
           <div className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
             {data.rows.length === 0 ? (
@@ -157,7 +157,7 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
                       <th scope="col" className="pl-3"><input type="checkbox" aria-label="Select every idea listed" className="block size-4 accent-(--brand)" checked={data.rows.every((r) => ticked.has(r.keyword))} onChange={(e) => tick(data.rows.map((r) => r.keyword), e.target.checked)} /></th>
                       {sorter('query', 'Query')}
                       <th scope="col"><span className="sr-only">Next step</span></th>
-                      <th scope="col" className="px-3 py-2 font-medium">Page Google shows now</th>
+                      <th scope="col" className="px-3 py-2 font-medium">Current ranking page</th>
                       {sorter('impressions', 'Impressions', true)}{sorter('position', 'Position', true)}
                     </tr>
                   </thead>
@@ -200,7 +200,7 @@ function NewDialog({ site, idea, cost, close }: { site: Site; idea: Idea; cost: 
       const brief = await api.post<BriefFull>('/briefs', { keyword: idea.keyword, ...(market && { country: market.country, language: market.language }), site: site.id })
       navigate(`/briefs/${brief.id}`)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t build the brief. Try again.')
       setBusy(false)
     }
   }
@@ -210,7 +210,7 @@ function NewDialog({ site, idea, cost, close }: { site: Site; idea: Idea; cost: 
         <form onSubmit={(e) => void build(e)} className="contents">
           <DialogHeader>
             <DialogTitle className="wrap-anywhere pr-8 text-[16px] font-semibold leading-snug">Build a brief for “{idea.keyword}”?</DialogTitle>
-            <DialogDescription>{cost ? `Up to ${usd(cost)}.` : 'No extra cost. It was paid for when a page was scored.'}</DialogDescription>
+            <DialogDescription>{cost ? `Up to ${usd(cost)}.` : 'No extra cost. The data was already paid for when you scored a page.'}</DialogDescription>
           </DialogHeader>
           {error && <Notice tone="over">{error}</Notice>}
           <DialogFooter>

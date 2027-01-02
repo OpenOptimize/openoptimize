@@ -11,8 +11,8 @@ export const METRIC_KEYS = Object.keys(METRICS) as VitalsMetric[]
 export const STATES: Record<VitalsState, [string, string]> = {
   passes: ['Passes', 'LCP, INP and CLS are all good for at least three in four visits. INP isn’t needed when Google has none.'],
   fails: ['Doesn’t pass', 'At least one of the three isn’t good.'],
-  unsure: ['Not enough data', 'Google has some figures, but not both LCP and CLS, so it can’t be told.'],
-  none: ['No data', 'Google has no figures, usually because too few people using Chrome visited. It doesn’t mean the page is slow or fast.'],
+  unsure: ['Not enough data', 'Google has some data, but not enough to assess LCP and CLS.'],
+  none: ['No data', 'Google has no data, usually because too few people using Chrome visited. It doesn’t mean the page is slow or fast.'],
   unknown: ['Not checked yet', 'Google hasn’t answered for these yet.'],
 }
 export const STATE_KEYS = Object.keys(STATES) as VitalsState[]
@@ -20,9 +20,9 @@ export const STATE_KEYS = Object.keys(STATES) as VitalsState[]
 export const RATINGS: Record<Exclude<VitalsRating, ''>, [string, string]> = { good: ['Good', 'bg-good'], improve: ['Needs improvement', 'bg-warn'], poor: ['Poor', 'bg-over'] }
 
 export const PROBLEMS: Record<Exclude<VitalsProblem, ''>, string> = {
-  key: 'Google refused this install’s key. Whoever runs it has to check it against the guide.',
-  'api-off': 'The Chrome UX Report API is off in the key’s Google project. Whoever runs this install has to turn it on.',
-  quota: 'Google says its limit is used up for now. Checking goes on by itself.',
+  key: 'Google refused this server’s key. Ask the person who runs this server to check it against the guide.',
+  'api-off': 'The Chrome UX Report API is off in the key’s Google project. Ask the person who runs this server to turn it on.',
+  quota: 'Google’s daily limit is reached. Checks continue automatically.',
   unreachable: 'Google isn’t answering. It is asked again tomorrow.',
 }
 

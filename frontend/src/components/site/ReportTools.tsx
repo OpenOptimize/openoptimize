@@ -61,7 +61,7 @@ function Form({ offered, settings, set }: { offered: ReportSetting[]; settings: 
 
 export function HowWorked({ how, leftOut }: { how: string[]; leftOut: string[] }) {
   return (
-    <Opens label="How it’s worked out" icon={<CircleQuestionMark aria-hidden className="size-3.5" />}>
+    <Opens label="How it’s calculated" icon={<CircleQuestionMark aria-hidden className="size-3.5" />}>
       {() => (
         <>
           <ul className="space-y-2">{how.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -105,7 +105,7 @@ function SaveForm({ site, answer, fresh, saved, done, gone }: Saving) {
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (body.name && !busy && fresh) void (saved ? change() : add()) }}>
       <label className="grid gap-1.5"><span className="font-medium">Name</span><input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} disabled={busy} className={field} /></label>
-      <p className="text-[12.5px] text-muted-foreground">Keeps these settings and dates, for everyone who can see this report.</p>
+      <p className="text-[12.5px] text-muted-foreground">Saves these settings and dates for everyone in the workspace who can see reports.</p>
       {error && <Notice tone="over">{error}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
         {saved && <button type="button" className="btn mr-auto max-sm:h-10!" disabled={busy} onClick={() => void remove()}>Delete</button>}

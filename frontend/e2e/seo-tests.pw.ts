@@ -94,7 +94,7 @@ test('a link to an older test opens its page, and the others can still be reache
   await expect(page.getByText('Page 1 of 2')).toBeVisible()
 })
 
-test('someone without the figures sees that there is a test, not what it found', async ({ page, api }) => {
+test('someone without the data sees that there is a test, not what it found', async ({ page, api }) => {
   api.role = 'member'
   await page.goto('/sites/s1/changes?kind=test&open=t1')
   await expect(page.getByText('Owners and admins see what it did')).toBeVisible()
@@ -111,7 +111,7 @@ test('a live page updated from here can be tested in a click', async ({ page, ap
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Update the live page' }).click()
   await dialog.getByRole('button', { name: 'Start SEO test' }).click()
-  await expect(dialog.getByText('SEO test started. It needs figures up to 5 Jan 2027.')).toBeVisible()
+  await expect(dialog.getByText('SEO test started. It needs data up to 5 Jan 2027.')).toBeVisible()
   expect(api.testsStarted).toEqual([{ name: 'Updated Gutter cleaning', weeks: 4, send: 'a1' }])
   await dialog.getByRole('link', { name: 'See the test' }).click()
   await expect(page).toHaveURL(/\/sites\/s1\/changes\?kind=test&open=t4$/)

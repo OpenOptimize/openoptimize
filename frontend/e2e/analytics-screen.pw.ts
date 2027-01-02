@@ -98,9 +98,9 @@ test('what is unknown or left out is said, and never drawn as nought', async ({ 
   await page.goto('/sites/s1/analytics')
   await expect(page.getByRole('region', { name: 'Visits' }).getByRole('button', { name: 'Revenue' })).toContainText('–')
   await expect(page.getByText('in more than one currency')).toBeVisible()
-  await expect(page.getByText('On 2 days, counting the dates these are compared with, figures came in for only some')).toBeVisible()
-  await page.getByText('Why Google Analytics can show other totals').click()
-  await expect(page.getByText('Google didn’t say which page 12 visits began on')).toBeVisible()
+  await expect(page.getByText('On 2 days, counting the dates these are compared with, data came in for only some')).toBeVisible()
+  await page.getByText('Why totals can differ from Google Analytics').click()
+  await expect(page.getByText('Google didn’t record a landing page for 12 visits began on')).toBeVisible()
 })
 
 test('a newest day that isn’t in breaks the dotted line', async ({ page, api }) => {
@@ -120,13 +120,13 @@ test('beside a page, a list that isn’t in is never shown as nought', async ({ 
   const panel = page.getByRole('complementary')
   await expect(panel.getByText('Google hasn’t given these for these dates.')).toBeVisible()
   await expect(panel.getByText('2 days are missing, so these can be too low.')).toBeVisible()
-  await expect(panel.getByText('None on the days that are in. 3 days are missing.')).toBeVisible()
+  await expect(panel.getByText('None on imported days. 3 days are missing.')).toBeVisible()
 })
 
 test('a list Google won’t give says so', async ({ page, api }) => {
   api.visitTables.countries = visitTable('countries', [], { absent: true, refused: true })
   await page.goto('/sites/s1/analytics?by=countries')
-  await expect(page.getByRole('heading', { name: 'Google won’t split this site’s figures by country' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Google has no breakdown for this site by country' })).toBeVisible()
 })
 
 test('a site without Google Analytics is asked to connect it', async ({ page, api }) => {

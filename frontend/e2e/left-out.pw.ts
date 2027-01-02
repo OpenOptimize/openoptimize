@@ -119,7 +119,7 @@ test('explains the reasons, and Escape closes that before the table', async ({ p
 test('an older brief says to rebuild', async ({ page }) => {
   await openTable(page)
   await tab(page).click()
-  await expect(table(page).getByText('This brief was built before the words it left out were kept. Rebuild it to see them.')).toBeVisible()
+  await expect(table(page).getByText('This brief is from an older version, so excluded words aren’t listed. Rebuild it to see them.')).toBeVisible()
 })
 
 test('a view-only share link sees the words and reasons, with nothing to select', async ({ page, api }) => {

@@ -22,7 +22,7 @@ for (const width of [390, 1440]) {
     // One site alone has nothing to open first.
     await expect(page.getByRole('link', { name: /^emergency roof repair/ })).toHaveAttribute('href', /^\/sites\/s2\//)
     await page.getByRole('button', { name: 'Which are left out?' }).click()
-    await expect(page.getByText('Brightside Tutors: its figures start after these dates do')).toBeVisible()
+    await expect(page.getByText('Brightside Tutors: its data starts after these dates do')).toBeVisible()
     await expectNoPageOverflow(page)
     await page.getByRole('button', { name: 'Competing' }).click()
     await expect(page.getByRole('rowheader', { name: /^roof inspection/ })).toContainText('United States')
@@ -33,7 +33,7 @@ for (const width of [390, 1440]) {
   })
 }
 
-test('what is asked for is in the address', async ({ page, api }) => {
+test('what is asked for is in the URL', async ({ page, api }) => {
   fill(api)
   fillAcross(api)
   await page.goto('/across?page=2')
@@ -56,7 +56,7 @@ test('it says why there is nothing, and when it took too long', async ({ page, a
   await expect(page.getByRole('heading', { name: 'Choose two periods of the same length' })).toBeVisible()
   api.across = { ...api.across, counted: ['s1', 's2'] }
   await page.getByRole('button', { name: 'Competing' }).click()
-  await expect(page.getByRole('heading', { name: 'Your sites only share searches where all are near the top' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your sites only share searches where they all rank in the top 3' })).toBeVisible()
   api.across = null
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('That took too long')

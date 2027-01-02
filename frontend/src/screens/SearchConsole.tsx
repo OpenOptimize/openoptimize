@@ -181,11 +181,11 @@ function Console({ site }: { site: Site }) {
   const whole = !q && !get('band') && !(even && get('show')) && !ofQueries && !byFigures({ join: 'all', items: filtered })
   const hidden = chart && found && fresh && rows.fresh && whole && (by === 'queries' || filtered.length > 0) && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
   const note = apart || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'anonymizes the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
-    : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
-  const rare = !!chart && !chart.absent && chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google anonymizes. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google anonymizes when it splits figures this way.')
+    : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some data out of this list.' : ''
+  const rare = !!chart && !chart.absent && chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google anonymizes. Query filters can’t find anonymized queries.' : 'These totals leave out searches Google anonymizes when it splits data this way.')
   const about = !chart || chart.absent ? [] : [
     rare,
-    byFigures(used(filters.group, even)) && 'Filters on figures change the list, not the chart.',
+    byFigures(used(filters.group, even)) && 'Metric filters only change the table, not the chart.',
   ].filter((said) => typeof said === 'string')
   /** What a picture says the figures are narrowed to. With the site hidden, words typed into a filter could still name it. */
   const chosen = [type !== 'web' && TYPES[type].name, get('country') && country(data?.countries.find(([code]) => code === get('country'))?.[1] ?? ''), lists.includes('devices') && DEVICES.find(([d]) => d === get('device'))?.[1]].filter((a): a is string => !!a)
@@ -196,7 +196,7 @@ function Console({ site }: { site: Site }) {
   const hiddenPictured = drawn.items.length ? [...chosen, every(drawn).some((f) => f.on !== 'country' && f.on !== 'device') ? 'Filtered' : describe(drawn, given)] : chosen
   const waiting = (what: string) => (importing ? `${what} still importing` : `Google hasn’t given ${what.replace(/^./, (c) => c.toLowerCase()).replace(/ are$/, '')}`)
   const undated = chart?.absent && !splits ? noFigures(importing) : ''
-  const what = filtered.length ? 'Figures for these filters are' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
+  const what = filtered.length ? 'Data for these filters is' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
   // What narrows the list and isn't one of the filters, as a link can't keep to it.
   const besides = [
@@ -261,8 +261,8 @@ function Console({ site }: { site: Site }) {
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
-                ) : found.absent ? <Blank title={undated || waiting(what)}>{splits && <button className="btn" onClick={() => { filters.reset(); change({ country: '', device: '', filters: '' }) }}>Show everything</button>}</Blank>
-                  : found.rows.length === 0 ? <Blank title={narrowed ? `No ${by} match` : 'No figures for these dates'}>{narrowed && <button className="btn" onClick={() => { reset(); change({ ...own, filters: '' }) }}>Clear</button>}</Blank>
+                ) : found.absent ? <Blank title={undated || waiting(what)}>{splits && <button className="btn" onClick={() => { filters.reset(); change({ country: '', device: '', filters: '' }) }}>Clear filters</button>}</Blank>
+                  : found.rows.length === 0 ? <Blank title={narrowed ? `No ${by} match` : 'No data for these dates'}>{narrowed && <button className="btn" onClick={() => { reset(); change({ ...own, filters: '' }) }}>Clear</button>}</Blank>
                     : list ? (
                       <ul className="divide-y">
                         {found.rows.map((row) => (

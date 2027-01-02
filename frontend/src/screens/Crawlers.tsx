@@ -22,17 +22,17 @@ import { useLoad } from '@/lib/useLoad'
 function lacking(v: AiReads['visits']): string {
   if (v.complete) return ''
   const said = [
-    v.missing > 0 && `${plural(v.missing, 'day')} of its figures ${v.missing === 1 ? 'is' : 'are'} missing.`,
+    v.missing > 0 && `${plural(v.missing, 'day')} of its data ${v.missing === 1 ? 'is' : 'are'} missing.`,
     v.unfinished > 0 && `Google may not have finished counting ${plural(v.unfinished, 'day')}.`,
-    v.sampled > 0 && `Google worked out ${plural(v.sampled, 'day')} from a sample.`,
-    v.held_back > 0 && `Google held back small figures on ${plural(v.held_back, 'day')}.`,
+    v.sampled > 0 && `Google estimated ${plural(v.sampled, 'day')} from a sample.`,
+    v.held_back > 0 && `Google held back small data on ${plural(v.held_back, 'day')}.`,
     v.rolled_up > 0 && `Google put its smallest rows together on ${plural(v.rolled_up, 'day')}.`,
   ].filter(Boolean)
-  return ` ${said.join(' ')} So a dash is a page with none found, not a page with none.`
+  return ` ${said.join(' ')} A dash means none were found, but there may be some.`
 }
 
-const LISTS = { crawlers: 'Crawlers', pages: 'Pages', statuses: 'Status codes', missed: 'Not visited', ai: 'Read by AI', unknown: 'Not found' } as const
-const STEPS: Record<AiStep, string> = { read: 'Read', asked: 'Asked for, not given', never: 'Not asked for' }
+const LISTS = { crawlers: 'Crawlers', pages: 'Pages', statuses: 'Status codes', missed: 'Not crawled', ai: 'AI crawling', unknown: 'Not found' } as const
+const STEPS: Record<AiStep, string> = { read: 'Crawled', asked: 'Request failed', never: 'Not crawled' }
 type List = keyof typeof LISTS
 type Sort = 'requests' | 'reads' | 'visits' | 'last' | 'crawlers' | 'address'
 const SORTS: Record<Sort, string> = { requests: 'Requests', reads: 'Times read', visits: 'Visits from AI', last: 'Last visit', crawlers: 'Crawlers', address: 'Page' }
@@ -48,13 +48,13 @@ const Was = ({ n }: { n: number | null }) => (n === null ? null : <span classNam
 /** How many of a crawler's requests came from it, as far as anyone can tell. */
 function Checked({ checks, fakes }: { checks: CrawlerRow['checks']; fakes: () => void }) {
   const all = checks.verified + checks.failed + checks.none
-  const said = [checks.verified && `${count(checks.verified)} verified`, checks.failed && `${count(checks.failed)} not from it`, checks.none && `${count(checks.none)} can’t be checked`].filter(Boolean).join(', ')
+  const said = [checks.verified && `${count(checks.verified)} verified`, checks.failed && `${count(checks.failed)} fake`, checks.none && `${count(checks.none)} can’t be checked`].filter(Boolean).join(', ')
   if (!all) return <span className="text-muted-foreground">–</span>
-  if (checks.none === all) return <span className="text-muted-foreground" title="Its maker gives no way to check, or the log had no address to check.">Can’t be checked</span>
+  if (checks.none === all) return <span className="text-muted-foreground" title="Its maker gives no way to check, or the log had no IP address to check.">Can’t be checked</span>
   // Never rounded up to all of them, or down to none.
   const part = (100 * checks.verified) / all
   const percent = checks.verified === all ? 100 : checks.verified ? Math.min(99, Math.max(1, Math.round(part))) : 0
-  return <span title={said}>{percent}% verified{checks.failed > 0 && <button className="block text-[12.5px] text-over hover:underline" title="Pages asked for by someone else in its name" onClick={fakes}>{count(checks.failed)} not from it</button>}</span>
+  return <span title={said}>{percent}% verified{checks.failed > 0 && <button className="block text-[12.5px] text-over hover:underline" title="Requests that faked this crawler’s name" onClick={fakes}>{count(checks.failed)} fake</button>}</span>
 }
 
 function Screen({ site }: { site: Site }) {
@@ -188,10 +188,10 @@ function Screen({ site }: { site: Site }) {
     if (!data) return null
     // Every list would be empty, or every page not visited, for want of a log and not of crawlers.
     // Google Analytics can still have visits on dates the log has nothing for.
-    if (!data.chart?.now && !(list === 'ai' && (!found || ai?.visits.state === 'held'))) return <Blank title="Nothing came in on these dates" />
+    if (!data.chart?.now && !(list === 'ai' && (!found || ai?.visits.state === 'held'))) return <Blank title="No log data for these dates" />
     if (list === 'crawlers') {
       if (!data.crawlers.length) return noted(narrowed ? 'No crawlers match' : 'No crawler came on these dates')
-      return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, checked(c), plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : drawn([110, 150, 90, 90, 170], <>{plain('Crawler', false)}{plain('Requests')}{plain('Checked', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>,
+      return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, checked(c), plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : drawn([110, 150, 90, 90, 170], <>{plain('Crawler', false)}{plain('Requests')}{plain('Verified', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>,
           data.crawlers.map((c) => (
             <tr key={c.id} className="hover:bg-muted">
               <td>{crawler(c)}</td><td className="text-right">{count(c.now)}<Was n={c.before} /></td><td>{checked(c)}</td><td className="text-right">{count(c.pages)}</td>
@@ -221,7 +221,7 @@ function Screen({ site }: { site: Site }) {
           )))
     }
     if (unknown) {
-      if (!unknown.rows.length) return noted(narrowed ? 'No addresses match' : 'No crawler asked for a page that was never there')
+      if (!unknown.rows.length) return noted(narrowed ? 'No URLs match' : 'No crawler asked for a missing page')
       const near = (r: UnknownAddresses['rows'][number]) => r.closest && <button className="block min-w-0 max-w-full truncate text-left hover:underline" title={r.closest.address} aria-expanded={open === r.closest.page} onClick={(e) => show(r.closest!.page, nameOf(r.closest!.address, r.closest!.title), e.currentTarget)}>{nameOf(r.closest.address, r.closest.title)}</button>
       return narrow ? <ul className="divide-y">{unknown.rows.map((r) => line(r.at, name(`at:${r.at}`, r.address, ''), [plural(r.now, 'request'), r.before !== null && `was ${count(r.before)}`, who(r), <Answer key="s" status={r.status} />, `last ${momentName(r.last)} UTC`, r.closest && <span key="c" className="flex min-w-0 gap-1">closest: {near(r)}</span>]))}</ul> : drawn(beside ? [220, 100] : [220, 100, 200, 170], <>{heading('address')}{plain('Closest page', false)}{heading('requests', true)}{!beside && heading('crawlers')}{!beside && heading('last', true)}</>,
           unknown.rows.map((r) => (
@@ -235,12 +235,12 @@ function Screen({ site }: { site: Site }) {
       if (!ai.rows.length) return ai.steps && !(ai.steps.read + ai.steps.asked + ai.steps.never) ? <Blank title="This site has no pages yet"><Link to="/settings/sites" className="btn">Find its pages</Link></Blank> : noted('No pages match')
       // One it wasn't always given says how often it asked.
       const asks = (r: AiReads['rows'][number]) => (r.asks ?? 0) > (r.reads ?? 0) && `asked ${plural(r.asks ?? 0, 'time')}`
-      const came = ai.visits.state !== 'none', unsure = ai.visits.state === 'held' ? 'None found, but Google’s figures for these dates aren’t whole' : 'Not known'
+      const came = ai.visits.state !== 'none', unsure = ai.visits.state === 'held' ? 'None found, but Google’s data for these dates isn’t whole' : 'Not known'
       return narrow ? <ul className="divide-y">{ai.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.step === 'unknown' ? null : r.step === 'read' ? `read ${plural(r.reads ?? 0, 'time')}` : STEPS[r.step], asks(r), r.visits !== null && `${plural(r.visits, 'visit')} from AI`, who(r), r.status !== null && <Answer key="s" status={r.status} />, r.last && `last ${momentName(r.last)} UTC`]))}</ul> : drawn([170, ...(came ? [130] : []), ...(beside ? [] : [220, 170, 80])], <>{heading('address')}{heading('reads')}{came && heading('visits', true)}{!beside && plain('Crawlers', false)}{!beside && heading('last', true)}{!beside && plain('Answer')}</>,
           ai.rows.map((r) => (
             <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}>
               <td>{name(r.page, r.address, r.title)}</td>
-              <td>{r.step === 'unknown' ? <span title="Not known: no log came in on these dates">–</span> : r.step === 'read' ? count(r.reads ?? 0) : <span className={r.step === 'asked' ? 'text-over' : 'text-muted-foreground'}>{STEPS[r.step]}</span>}{asks(r) && <span className="block text-[12.5px] text-muted-foreground">{asks(r)}</span>}</td>
+              <td>{r.step === 'unknown' ? <span title="No log data for these dates">–</span> : r.step === 'read' ? count(r.reads ?? 0) : <span className={r.step === 'asked' ? 'text-over' : 'text-muted-foreground'}>{STEPS[r.step]}</span>}{asks(r) && <span className="block text-[12.5px] text-muted-foreground">{asks(r)}</span>}</td>
               {came && <td className="text-right">{r.visits === null ? <span title={unsure}>–</span> : count(r.visits)}</td>}
               {!beside && <td title={who(r)}><span className="line-clamp-2">{who(r) || '–'}</span></td>}{!beside && <td className="text-right">{r.last ? momentName(r.last) : '–'}</td>}{!beside && <td className="text-right">{r.status === null ? '–' : <Answer status={r.status} />}</td>}
             </tr>
@@ -260,7 +260,7 @@ function Screen({ site }: { site: Site }) {
     all: `${whose}, and others using their names, were given`,
   }[get('check')] ?? `${whose} were given`
   const save = <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/${list === 'ai' || list === 'unknown' ? `crawlers/${list}.csv?` : `crawlers.csv?by=${list}&`}${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
-  const add = <button className="btn max-sm:h-10" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add data</button>
+  const add = <button className="btn max-sm:h-10" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add log data</button>
   const shown = pages ?? missed ?? ai ?? unknown
   return (
     <div className="card flex h-full flex-col overflow-hidden">
@@ -270,9 +270,9 @@ function Screen({ site }: { site: Site }) {
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : !data.chart ? (
         <Blank title={data.state === 'none' ? 'See which search engines and AI tools read this site' : 'Nothing from a crawler yet'}>
-          <p className="max-w-[460px] text-muted-foreground">{data.state === 'none' ? 'It comes from your server’s log, as most crawlers never run a script on the page.' : 'This screen fills in by itself once a crawler’s visit comes in.'}</p>
-          {data.lost > 0 && <p className="text-muted-foreground">{plural(data.lost, 'request')} came in and couldn’t be counted.</p>}
-          <button className={primary} onClick={() => setAdding(true)}>{data.state === 'none' ? 'Add data' : 'See what has arrived'}</button>
+          <p className="max-w-[460px] text-muted-foreground">{data.state === 'none' ? 'Uses your server logs, because most crawlers don’t run JavaScript. Connect Cloudflare or WordPress, or upload a log file.' : 'This screen fills in automatically when a crawler’s visit arrives.'}</p>
+          {data.lost > 0 && <p className="text-muted-foreground">{plural(data.lost, 'request')} arrived and couldn’t be counted.</p>}
+          <button className={primary} onClick={() => setAdding(true)}>{data.state === 'none' ? 'Add log data' : 'See what has arrived'}</button>
         </Blank>
       ) : (
         <div className="flex min-h-0 flex-1">
@@ -280,7 +280,7 @@ function Screen({ site }: { site: Site }) {
             <div className="@container min-h-0 flex-1 overflow-auto">
               <div className="sticky left-0 space-y-4 px-6 pb-4 max-sm:px-4">
                 {error && <Notice tone="over">{error.message}</Notice>}
-                {data.suspect && <Notice>Nearly every check on who sent these failed. The log probably has the address of a proxy in front of the site, and not the visitor’s.{get('check') !== 'all' && <button className="ml-2 font-semibold underline underline-offset-2" onClick={() => change({ check: 'all', open: '' })}>Show every request</button>}</Notice>}
+                {data.suspect && <Notice>Almost no requests could be verified. Your log is probably recording your proxy’s IP address instead of the crawler’s.{get('check') !== 'all' && <button className="ml-2 font-semibold underline underline-offset-2" onClick={() => change({ check: 'all', open: '' })}>Show every request</button>}</Notice>}
                 <div className="flex flex-wrap items-center gap-2">
                   <Pick label="Kind" value={get('kind')} set={(v) => change({ kind: v, crawler: '', open: '' })} options={list === 'ai' ? [['ai', 'AI, both kinds'], ...kindsOf('ai').map((k): [string, string] => [k.id, k.label])] : [['', 'All kinds'], ['search', 'Search'], ['ai', 'AI, both kinds'], ...KINDS.slice(1).map((k): [string, string] => [k.id, k.label])]} />
                   <Pick label="Crawler" value={get('crawler')} set={(v) => change({ crawler: v, open: '' })} className="max-w-[200px]" options={[['', 'All crawlers'], ...data.known.filter((c) => kindsOf(get('kind')).some((k) => k.id === c.kind)).map((c): [string, string] => [c.id, c.name])]} />
@@ -307,17 +307,17 @@ function Screen({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">{given} {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
-                {ai && !ai.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">No log came in on these dates, so what AI crawlers read isn’t known.</p>}
+                {ai && !ai.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">No log data for these dates, so what AI crawlers read isn’t known.</p>}
                 {ai && (ai.total > 0 || ai.visits.state === 'held') && <p className="text-[12.5px] text-muted-foreground">
                   {ai.visits.state === 'none' ? <><Link to="/settings/sites" className="font-semibold underline underline-offset-2">Connect Google Analytics</Link> to see which pages people came to from AI tools.</>
-                    : ai.visits.state === 'absent' ? 'Google Analytics has no figures for visits from AI tools on these dates.'
+                    : ai.visits.state === 'absent' ? 'Google Analytics has no data for visits from AI tools on these dates.'
                       : <><Link to={`/sites/${site.id}/analytics?cut=ai`} className="font-semibold underline underline-offset-2">Links in AI tools</Link> brought {plural(ai.visits.sessions, 'visit')} to {plural(ai.visits.pages, 'page')}, by Google Analytics. The real number is higher, as many arrive with no source.{lacking(ai.visits)}</>}
                 </p>}
-                {searched && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals{(list === 'ai' || list === 'missed') && ', so a page here may have been asked for'}.</p>}
-                {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t pages of this site. Redirect one to its closest page if that is what was meant.</p>}
-                {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}
+                {searched && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for URLs beyond the list limit {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals{(list === 'ai' || list === 'missed') && ', so a page here may have been asked for'}.</p>}
+                {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">URLs that crawlers asked for and never existed. Redirect any that are close to a real page.</p>}
+                {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These numbers go up until it’s done.</p>}
                 {data.dates && gaps(data.dates) && <p className="text-[12.5px] text-muted-foreground">{gaps(data.dates)}</p>}
-                {data.lost > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.lost, 'request')} came in and couldn’t be counted.</p>}
+                {data.lost > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.lost, 'request')} arrived and couldn’t be counted.</p>}
               </div>
               <div className={(searched ? rows.fresh : fresh) ? '' : 'opacity-60'} aria-busy={searched ? !rows.fresh : !fresh}>{body()}</div>
             </div>

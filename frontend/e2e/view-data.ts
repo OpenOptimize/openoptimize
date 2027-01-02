@@ -35,7 +35,7 @@ export function fill(api: MockApi) {
   }
   const chart = SCREEN.chart!
   api.viewScreens = {
-    chart: { now: chart.now, before: chart.before, points: chart.points.map((p) => ({ ...p, part_before: false })), changing: [{ day: '2026-12-01', now: numbers(2, 60, 5) }], absent: false, notes: ['12 Nov 2026 is missing, so figures can be too low.'] } as SharedChart,
+    chart: { now: chart.now, before: chart.before, points: chart.points.map((p) => ({ ...p, part_before: false })), changing: [{ day: '2026-12-01', now: numbers(2, 60, 5) }], absent: false, notes: ['12 Nov 2026 is missing, so totals may be low.'] } as SharedChart,
     queries: { ...rows([['gutter cleaning', ''], ['how to clean gutters without a ladder', ''], ['gutter guard', '']]), notes: ['Google leaves rare searches out, so these rows add up to less than the site’s total.'] },
     pages: rows([['https://www.example.com/guides/gutters/', 'How to look after your gutters'], ['https://www.example.com/shop/', '']]),
   }
@@ -59,7 +59,7 @@ export function fillReports(api: MockApi) {
   api.siteReports = {
     reports: [siteReport()],
     sections: [
-      kind('totals', 'Headline figures'), kind('chart', 'Totals and chart'), kind('queries', 'Top queries', named, true), kind('pages', 'Top pages', all, true),
+      kind('totals', 'Headline metrics'), kind('chart', 'Totals and chart'), kind('queries', 'Top queries', named, true), kind('pages', 'Top pages', all, true),
       kind('queries_up', 'Queries that rose', named, true, true), kind('queries_down', 'Queries that fell', named, true, true), kind('published', 'What was published'), kind('notes', 'Notes'),
     ],
     types: api.siteLinks.types, countries: api.siteLinks.countries,
@@ -71,7 +71,7 @@ export function fillReports(api: MockApi) {
   api.reportSeen = {
     title: 'November in search', site, home, measures, type, country, device, only, period, before, mark, brand: null, kept: '2026-12-01T01:00:00Z',
     sections: [
-      part('totals', 'totals', 'Headline figures', { now: chart.now, before: chart.before, absent: false, notes: [] } satisfies SharedTotals),
+      part('totals', 'totals', 'Headline metrics', { now: chart.now, before: chart.before, absent: false, notes: [] } satisfies SharedTotals),
       part('notes', 'notes', 'What happened', null, '', NOTE),
       part('chart', 'chart', 'Clicks and impressions', chart),
       part('queries', 'table', 'Top queries', { ...queries, rows: [...queries.rows, ...Array.from({ length: 17 }, (_, n) => ({ ...queries.rows[n % 3]!, name: `gutter question ${n + 1}` }))], page_size: 20 } satisfies SharedTable, 'queries'),

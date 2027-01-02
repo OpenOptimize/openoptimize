@@ -37,7 +37,7 @@ function Opened({ from }: { from: string }) {
   for (const key of ['range', 'compare']) if (params.get(key)) chosen.set(key, params.get(key)!)
   const dates = chosen.toString()
   const { data, error, fresh, reload } = useLoad(() => api.get<SharedView>(`${from}?${dates}`), [from, dates])
-  useTitle(data?.site ? `${data.site} on Google` : 'Shared figures')
+  useTitle(data?.site ? `${data.site} on Google` : 'Shared report')
   // A list or a chart asked for the new dates must not be drawn under the old ones.
   const [shown, setShown] = useState('')
   if (fresh && shown !== dates) setShown(dates)
@@ -69,7 +69,7 @@ function Opened({ from }: { from: string }) {
               : data.period && <p className="text-right tabular-nums max-sm:w-full max-sm:text-left"><span className="block font-medium">{daysName(data.period.start, data.period.end)}</span>{data.before && <span className="block text-[12.5px] text-muted-foreground">compared with {daysName(data.before.start, data.before.end)}</span>}</p>}
           </header>
           {error && <Notice tone="over">{error.message}</Notice>}
-          {!data.period ? <Notice>There are no figures for these dates.</Notice> : (
+          {!data.period ? <Notice>There is no data for these dates.</Notice> : (
             <>
               {data.screens.filter((s) => s.kind !== 'table').map((s) => draw(s.id, s.kind))}
               {list && (
@@ -132,7 +132,7 @@ function Unlock({ from, opened }: { from: string; opened: () => Promise<boolean>
       await api.post(`${from}/unlock`, { password })
       await opened()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t check the password. Try again.')
     }
     setBusy(false)
   }

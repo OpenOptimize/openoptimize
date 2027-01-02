@@ -40,13 +40,13 @@ function Reports({ site }: { site: Site }) {
   return (
     <Frame site={site} title="Built reports" side={data && data.reports.length > 0 && add}>
       {!data ? <Failed error={error} reload={reload} />
-        : data.reports.length === 0 ? <Blank title="No reports yet"><p className="max-w-[44ch] text-muted-foreground">Put figures, lists and your own notes on one page, then send it as a link or save it as a PDF.</p>{add}</Blank>
+        : data.reports.length === 0 ? <Blank title="No reports yet"><p className="max-w-[44ch] text-muted-foreground">Put data, lists and your own notes on one page, then send it as a link or save it as a PDF.</p>{add}</Blank>
         : (
           <ul className="divide-y">
             {data.reports.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                 <Link to={`${home(site)}/${r.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline max-sm:basis-full">{r.title}</Link>
-                <span className="tag" title={r.fixed ? 'Its figures stay as they were' : 'Its figures follow the dates'}>{r.fixed ? 'Fixed' : 'Live'}</span>
+                <span className="tag" title={r.fixed ? 'Numbers don’t change' : 'Numbers refresh each time it’s opened'}>{r.fixed ? 'Snapshot' : 'Live'}</span>
                 <span className="w-[80px] text-muted-foreground">{r.links ? plural(r.links, 'link') : 'Not shared'}</span>
                 <span className="text-muted-foreground sm:w-[180px] sm:text-right">{ago(r.updated)}{r.made_by && ` by ${r.made_by}`}</span>
               </li>
@@ -80,7 +80,7 @@ function Reading({ site, id }: { site: Site; id: string }) {
       </>
     )}>
       {seen ? <div className="mx-auto max-w-[812px] @container"><Report said={seen} /></div>
-        : <Notice tone="over">{problem || (report.about ? 'This report’s figures were kept in a way this version can’t read. Edit and save it to work them out again.' : 'This report was kept in a way this version can’t read. You can delete it and build another.')}</Notice>}
+        : <Notice tone="over">{problem || (report.about ? 'This snapshot was saved by a different version of OpenOptimize. Edit and save the report to update it.' : 'This report was kept in a way this version can’t read. You can delete it and build another.')}</Notice>}
       <Dialog open={open === 'share'} onOpenChange={(o) => setOpen(o ? 'share' : '')}>
         {open === 'share' && <LinkDialog site={site} report={report} saved={() => void reload()} />}
       </Dialog>
@@ -152,7 +152,7 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
   const changes = about.compare !== 'none' && about.measures.includes('clicks')
   const why = (s: ReportSection) => {
     const of = known[s.kind]
-    return !of ? 'This is no longer in OpenOptimize, so it isn’t shown.' : !of.types.includes(kind.id) ? 'Google doesn’t give this for this search type.' : of.change && !changes ? 'This needs clicks, and dates to compare with.' : ''
+    return !of ? 'This is no longer in OpenOptimize, so it isn’t shown.' : !of.types.includes(kind.id) ? 'Google doesn’t give this for this search type.' : of.change && !changes ? 'Needs the Clicks metric and a comparison period.' : ''
   }
   // Pressing a button that then goes, or can't be pressed any more, must not lose the keyboard's place.
   const list = useRef<HTMLDivElement>(null)
@@ -188,7 +188,7 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
   }
   const sent = tidy(about, kind, usable.some((s) => s.id === 'queries'))
   const bad = sections.find((s) => why(s))
-  const missing = !title.trim() ? 'Give the report a title.' : sections.length === 0 ? 'Add at least one section.' : bad ? `Take out “${known[bad.kind]?.name ?? bad.kind}”, or change what the report is about.` : sections.some((s) => s.kind === 'notes' && !s.text.trim()) ? 'Write the note, or take it out.' : lacks(sent)
+  const missing = !title.trim() ? 'Give the report a title.' : sections.length === 0 ? 'Add at least one section.' : bad ? `Take out “${known[bad.kind]?.name ?? bad.kind}”, or change the metrics, dates or filters.` : sections.some((s) => s.kind === 'notes' && !s.text.trim()) ? 'Write the note, or take it out.' : lacks(sent)
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -210,7 +210,7 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
     <form onSubmit={(e) => void save(e)} className="grid max-w-[1000px] items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid gap-4">
         <label className="grid gap-1.5">
-          <span className="font-medium">Title</span>
+          <span className="font-medium">Report title</span>
           <Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="November in search" className="h-9 max-sm:h-10" />
         </label>
         <div ref={list} className="grid gap-2">
@@ -246,12 +246,12 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
       </div>
       <div className="grid gap-4">
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 font-medium">Figures from</legend>
-          <span role="group" aria-label="Figures from" className="seg justify-self-start">
+          <legend className="mb-1.5 font-medium">Data</legend>
+          <span role="group" aria-label="Data" className="seg justify-self-start">
             <button type="button" aria-pressed={!fixed} onClick={() => setFixed(false)}>Live</button>
-            <button type="button" aria-pressed={fixed} onClick={() => setFixed(true)}>Fixed</button>
+            <button type="button" aria-pressed={fixed} onClick={() => setFixed(true)}>Snapshot</button>
           </span>
-          <p className="text-[12.5px] text-muted-foreground">{fixed ? 'They stay as they are when you save. Changing the dates or limits works them out again.' : 'They are worked out each time someone opens it, and follow the dates.'}</p>
+          <p className="text-[12.5px] text-muted-foreground">{fixed ? 'Frozen when you save. Changing the dates or filters updates them.' : 'Always up to date. Numbers refresh each time the report is opened.'}</p>
         </fieldset>
         <AboutFields about={about} set={(more: Partial<About>) => setAbout({ ...about, ...more })} offered={offered} kind={kind} queries={usable.some((s) => s.id === 'queries')} left={start.left} />
         <Tick on={about.mark} set={(mark) => setAbout({ ...about, mark })}>Show “Made with OpenOptimize”</Tick>

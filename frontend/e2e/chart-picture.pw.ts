@@ -13,7 +13,7 @@ test.beforeEach(({ api }) => {
 
 const open = async (page: Page, name: string, from = '/sites/s1/search-console') => {
   await page.goto(from)
-  await page.getByRole('button', { name: `Make a picture of ${name}` }).click()
+  await page.getByRole('button', { name: `Save ${name} as image` }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('canvas')).toHaveAttribute('data-ready', 'true')
   return dialog
@@ -61,11 +61,11 @@ test('hiding the site takes its name and the query out of the picture', async ({
   await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Our best query\./)
 })
 
-test('a picture names the filters its figures follow, and none that could name a hidden site', async ({ page }) => {
+test('a picture names the filters its data follow, and none that could name a hidden site', async ({ page }) => {
   const filters = JSON.stringify([{ on: 'address', operator: 'contains', value: 'example-page' }, { on: 'clicks', operator: 'at_least', value: '1' }])
   await page.goto(`/sites/s1/search-console?country=aus&open=gutter%20cleaning&filters=${encodeURIComponent(filters)}`)
   for (const [name, from] of [['gutter cleaning', 'gutter cleaning'], ['Google Search performance', 'Google Search performance']] as const) {
-    await page.getByRole('button', { name: `Make a picture of ${name}` }).click()
+    await page.getByRole('button', { name: `Save ${name} as image` }).click()
     const picture = page.getByRole('dialog').getByRole('img')
     await expect(picture).toHaveAttribute('aria-label', new RegExp(`^Example\\. ${from}\\. Australia\\. URL contains example-page\\. 3 Nov`))
     await page.getByRole('switch', { name: 'Hide the site' }).click()
@@ -94,7 +94,7 @@ test('it draws the lines that are on, narrowed as the screen is', async ({ page 
   await page.goto('/sites/s1/search-console?country=aus&device=mobile&type=web-ai')
   await page.getByRole('button', { name: 'Total impressions' }).click()
   await page.getByRole('button', { name: 'Make a picture of Google Search performance' }).click()
-  await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026, compared with 6 Oct to 2 Nov 2026. Clicks 100, was 80. The newest days may still change. Google Search Console. Gaps have no figures.')
+  await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026, compared with 6 Oct to 2 Nov 2026. Clicks 100, was 80. The newest days may still change. Google Search Console. Gaps have no data.')
 })
 
 test('it names no device where there are none to choose, and says which days are missing', async ({ page, api }) => {
@@ -110,7 +110,7 @@ test('a page is asked for over the very dates its picture says', async ({ page, 
   await expect.poll(() => api.pageAsked.at(-1)).toEqual({ range: '2026-11-03_2026-11-30', compare: '2026-10-06_2026-11-02' })
 })
 
-test('no picture is made while its figures are those of an earlier choice', async ({ page }) => {
+test('no picture is made while its data is those of an earlier choice', async ({ page }) => {
   await page.goto('/sites/s1/search-console')
   const make = page.getByRole('button', { name: 'Make a picture of Google Search performance' })
   await expect(make).toBeEnabled()
