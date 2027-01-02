@@ -31,7 +31,21 @@ from sites.addresses import page_key
 from sites.limits import Limits
 from sites.models import DismissedIdea, PageUrl, SiteScope
 
-from .test_performance_screen import BEFORE, D2, DAY, GUIDE, asked_never, fake, get, own_page, site  # noqa: F401 - fixtures
+from .test_google_connection import connect
+from .test_performance_screen import (  # noqa: F401 - fixtures
+    BEFORE,
+    D2,
+    DAY,
+    DAYS,
+    FIRST,
+    GUIDE,
+    asked_never,
+    fake,
+    get,
+    own_page,
+    site,
+)
+from .test_search_console import WWW, fetch, site_for, use
 from .test_site_links import make, screen
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -283,12 +297,19 @@ def test_dates_nothing_came_in_for_are_empty_and_not_0(owner, site):  # noqa: F8
 
 
 @pytest.mark.django_db(transaction=True)
-def test_dates_nothing_came_in_for_are_unknown_on_the_screens_too(owner, site):  # noqa: F811
+def test_dates_nothing_came_in_for_are_unknown_on_the_screens_too(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    # Leave room for a gap even when the latest import looks back 31 days.
+    older = BEFORE - DAY * 7
+    fake.add(WWW, {FIRST: DAYS[FIRST], older: DAYS[BEFORE], D2: DAYS[D2]})
+    site = site_for(owner)  # noqa: F811
+    use(owner, site, WWW)
+    fetch(owner, site, 3)
     page = own_page(site, GUIDE)
     # The import that reached these stopped short, and the one after it went back a month only.
     Property.objects.update(unbroken_since=None)
-    early = datetime.combine(BEFORE + DAY * 3, time(20), UTC)
-    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=early)
+    early = datetime.combine(older + DAY * 3, time(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=older).update(imported=early)
     gone = sorted(asked_never(site, "web"))
     unknown, known = f"{gone[0]}_{gone[-1]}", f"{D2 - (gone[-1] - gone[0])}_{D2}"
     then = {"range": known, "compare": unknown}
