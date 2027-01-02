@@ -213,7 +213,7 @@ function Status({ data }: { data: BingPerformance }) {
       {search.importing && (
         <Notice>Importing from Bing{search.days_total > 0 && `: ${count(search.days_done)} of ${plural(search.days_total, 'request')}`}.</Notice>
       )}
-      {search.state === 'waiting' && !search.problem && <Notice>No Bing figures have been imported for this site yet.<Link to="/settings/sites" className={act}>Import</Link></Notice>}
+      {search.state === 'waiting' && !search.problem && <Notice>No Bing figures have been imported for this site yet.</Notice>}
       {!search.importing && search.missing && <Notice>Bing gave no total for {plural(search.missing.days, 'day')} between {daysName(search.missing.first, search.missing.last).replace(' to ', ' and ')}.</Notice>}
       {covers_more && <Notice>These figures are for all of {url}, which takes in more than this site.</Notice>}
     </>
