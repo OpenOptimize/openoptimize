@@ -118,9 +118,14 @@ def overlaps(pattern: str, where: Place) -> bool:
     begins, ours = _plain(path.removesuffix("*")), [_plain(p) for p in where.paths]
     if begins is None or None in ours:
         return True
-    if path.endswith("*"):
-        return any(our.startswith(begins) or begins.startswith(our) for our in ours)
-    return any(begins.startswith(our) for our in ours)
+    # Both as they are and with accents joined to their letters: joining alone would hide that `/cafe*` gets
+    # a path whose accent is a letter of its own.
+    for same in (str, lambda text: unicodedata.normalize("NFC", text)):
+        start = same(begins)
+        for our in map(same, ours):
+            if start.startswith(our) or (path.endswith("*") and our.startswith(start)):
+                return True
+    return False
 
 
 def _plain(path: str) -> str | None:
@@ -130,7 +135,7 @@ def _plain(path: str) -> str | None:
         plain = unquote(path, errors="strict")
     except UnicodeDecodeError:
         return None
-    return None if re.search("%[0-9A-Fa-f]{2}", plain) else unicodedata.normalize("NFC", plain)
+    return None if re.search("%[0-9A-Fa-f]{2}", plain) else plain
 
 
 def worker_name(site: Site, origin: str) -> str:
@@ -159,6 +164,10 @@ class Look:
     note: str = ""
 
 
+def _in_use(zone: dict) -> bool:
+    return zone.get("status") == "active" and not zone.get("paused")
+
+
 def _zone(cf: Cloudflare, host: str) -> dict:
     """The zone with the longest name that the host is in."""
     labels = host.split(".")
@@ -166,7 +175,7 @@ def _zone(cf: Cloudflare, host: str) -> dict:
     for n in range(len(labels) - 1):
         name = ".".join(labels[n:])
         for zone in cf.zones(name):
-            if zone.get("status") == "active" and not zone.get("paused"):
+            if _in_use(zone):
                 return zone
             idle = idle or name
     if idle:
@@ -532,34 +541,45 @@ def forget(workspace: Workspace, user_id, site_id) -> None:
 
 def _remove(cf: Cloudflare, log: CrawlerLog) -> None:
     name = log.cloudflare_worker
-    zone = next(iter(cf.zones(log.cloudflare_zone)), None)
-    if zone is None:
+    # A domain that moved accounts can be in both for a while. Ours may be in either, so each is looked in
+    # before anything is changed or forgotten.
+    zones = sorted(cf.zones(log.cloudflare_zone), key=_in_use, reverse=True)
+    if not zones:
         raise Problem(
-            f"This token can’t see {log.cloudflare_zone} in Cloudflare. Check it covers that "
-            "domain. If the domain has "
-            "left Cloudflare, or you deleted the Worker there, press I’ve deleted it myself.",
+            f"This token can’t see {log.cloudflare_zone} in Cloudflare. Check it covers that domain. If the "
+            "domain has left Cloudflare, or you deleted the Worker there, press I’ve deleted it myself.",
             400,
         )
-    account = zone["account"]["id"]
-    worker = cf.worker(account, name)
-    if worker is not None and not _is_ours(worker, name):
-        raise Problem(
-            f"The Worker {name} no longer has OpenOptimize’s tag, so it was left alone. Delete it in "
-            "Cloudflare."
-        )
     # By the Worker's name, which only this site's has. A route left behind with no Worker is ours as well.
-    routes = [route for route in cf.routes(zone["id"]) if route.get("script") == name]
-    gone = 0
-    try:
-        for route in routes:
-            cf.delete_route(zone["id"], route["id"])
-            gone += 1
+    routes = [(z["id"], r) for z in zones for r in cf.routes(z["id"]) if r.get("script") == name]
+    workers = []
+    for account in dict.fromkeys(zone["account"]["id"] for zone in zones):
+        worker = cf.worker(account, name)
+        if worker is not None and not _is_ours(worker, name):
+            raise Problem(
+                f"The Worker {name} no longer has OpenOptimize’s tag, so it was left alone. Delete it in "
+                "Cloudflare."
+            )
         if worker is not None:
-            cf.delete_worker(account, worker["id"])
+            workers.append((account, worker["id"]))
+    if not routes and not workers and not _in_use(zones[0]):
+        raise Problem(
+            f"{log.cloudflare_zone} isn’t active in the account this token is for, and "
+            "the Worker isn’t there. "
+            "Use a token for the account the domain is in now. If you deleted the Worker, press I’ve deleted "
+            "it myself."
+        )
+    left = [f"the route {_short(route['pattern'])}" for _, route in routes]
+    left += [f"the Worker {name}" for _ in workers]
+    try:
+        for zone_id, route in routes:
+            cf.delete_route(zone_id, route["id"])
+            left.pop(0)
+        for account, worker_id in workers:
+            cf.delete_worker(account, worker_id)
+            left.pop(0)
+    except cloudflare.Missing:
+        raise Problem("Something in Cloudflare changed meanwhile. Try again to finish.") from None
     except CloudflareError as e:
-        if isinstance(e, cloudflare.Missing):
-            raise Problem("Something in Cloudflare changed meanwhile. Try again to finish.") from None
         why = _said(e)
-        left = [f"the route {_short(route['pattern'])}" for route in routes[gone:]]
-        left += [f"the Worker {name}"] if worker is not None else []
         raise Problem(f"{why} Still in Cloudflare: {' and '.join(left)}.", why.status) from None

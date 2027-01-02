@@ -504,6 +504,13 @@ def test_an_encoded_path_meets_the_same_one_written_out(owner, fake, path, their
     assert not fake.changes()
 
 
+@pytest.mark.parametrize("pattern", ["/cafe*", "/caf%C3%A9*", "/cafe%CC%81/*"])
+def test_an_accent_that_is_a_letter_of_its_own_hides_nothing(pattern):
+    where = Place("www.example.com", ("/cafe%CC%81/",))
+    assert overlaps(f"www.example.com{pattern}", where)
+    assert not overlaps("www.example.com/cafes*", where)
+
+
 def test_two_sites_and_two_installs_have_workers_of_their_own(owner, site):
     other = make_site(owner, name="Other", home="https://www.example.com/nz/")
     one, two = Site.objects.get(id=site["id"]), Site.objects.get(id=other["id"])
@@ -623,7 +630,11 @@ def test_only_one_at_a_time_and_a_dead_one_lets_go(owner, site, fake):
 
 def test_tries_are_limited(owner, site, fake, settings):
     settings.CLOUDFLARE_TRIES_PER_SITE = 2
+    path = f"/api/sites/{site['id']}/crawler-log/cloudflare"
+    # Letting go of a Worker asks nothing of Cloudflare, so it is no try.
+    assert [send(owner, "delete", path).status_code for _ in range(3)] == [200] * 3
     assert [connect(owner, site, "bad").status_code for _ in range(3)] == [400, 400, 429]
+    assert send(owner, "delete", path).status_code == 200
 
 
 # --- the site changing after ------------------------------------------------------------------------
@@ -737,6 +748,38 @@ def test_removing_what_was_deleted_by_hand_only_forgets_it(owner, site, fake):
     fake.workers.clear()
     fake.routes.clear()
     assert connect(owner, site, tail="/remove").json()["log"]["cloudflare"] is None
+
+
+@pytest.mark.parametrize("old_first", [True, False])
+@pytest.mark.parametrize("ours_in_old", [True, False])
+def test_a_domain_in_two_accounts_is_looked_for_in_both(
+    owner, site, fake, monkeypatch, old_first, ours_in_old
+):
+    assert connect(owner, site).status_code == 200
+    now = fake.zones[0]
+    old = {**now, "id": "zone-old", "status": "moved", "account": {"id": "account2"}}
+    ours = old if ours_in_old else now
+    fake.zones = [old, now] if old_first else [now, old]
+    routes, workers = fake.on_routes, fake.on_workers
+    monkeypatch.setattr(
+        fake, "on_routes", lambda m, p, *a: routes(m, p, *a) if f"/{ours['id']}/" in p else []
+    )
+    monkeypatch.setattr(
+        fake,
+        "on_workers",
+        lambda m, p, *a: workers(m, p, *a) if f"/{ours['account']['id']}/" in p else fake.no(404),
+    )
+    assert connect(owner, site, tail="/remove").json()["log"]["cloudflare"] is None
+    assert not fake.routes and not fake.workers
+
+
+def test_an_account_the_domain_has_left_says_nothing_about_the_worker(owner, site, fake):
+    assert connect(owner, site).status_code == 200
+    fake.zones[0]["status"] = "moved"
+    fake.routes.clear()
+    fake.workers.clear()
+    refused(connect(owner, site, tail="/remove"), 409, "account the domain is in now")
+    assert log_of(site).cloudflare_worker
 
 
 def test_removing_that_stops_part_way_says_what_is_left(owner, site, fake):

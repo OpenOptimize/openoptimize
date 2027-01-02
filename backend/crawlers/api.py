@@ -281,10 +281,13 @@ def turn_off(request: HttpRequest, site_id: UUID):
     return _change(request, site_id, logs.turn_off)
 
 
-def _at_cloudflare(request: HttpRequest, site_id: UUID, do: Callable[[Workspace], str]) -> dict:
+def _at_cloudflare(
+    request: HttpRequest, site_id: UUID, do: Callable[[Workspace], str], asks: bool = True
+) -> dict:
     workspace = allowed(request, Action.MANAGE).workspace
     _site(workspace, site_id)
-    limits.by_cloudflare(site_id)
+    if asks:
+        limits.by_cloudflare(site_id)
     try:
         note = do(workspace)
     except connecting.Problem as e:
@@ -329,7 +332,7 @@ def forget_cloudflare(request: HttpRequest, site_id: UUID):
         connecting.forget(workspace, request.user.pk, site_id)
         return ""
 
-    return _at_cloudflare(request, site_id, do)
+    return _at_cloudflare(request, site_id, do, asks=False)
 
 
 @router.put("/sites/{site_id}/crawler-log/files", response={201: UploadOut})

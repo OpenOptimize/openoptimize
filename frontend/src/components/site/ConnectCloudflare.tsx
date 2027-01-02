@@ -48,8 +48,9 @@ function TokenForm({ label, working, send, focus, children }: { label: string; f
 }
 
 export function ConnectCloudflare({ site, log, done, focus = false }: { site: Site; log: CrawlerLog; done: (said: CrawlersConnected) => void; focus?: boolean }) {
-  const [asking, setAsking] = useState<'again' | 'remove' | ''>('')
+  const [asking, setAsking] = useState<'again' | 'remove' | 'forget' | ''>('')
   const [error, setError] = useState('')
+  const [forgetting, setForgetting] = useState(false)
   const at = log.cloudflare
   const send = (tail: string) => async (token: string) => {
     setError('')
@@ -62,12 +63,14 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
   }
   const forget = async () => {
     setError('')
+    setForgetting(true)
     try {
       done(await api.delete<CrawlersConnected>(`/sites/${site.id}/crawler-log/cloudflare`))
       setAsking('')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
     }
+    setForgetting(false)
   }
   const makeToken = (
     <>
@@ -98,6 +101,12 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
           <button type="button" className="btn max-sm:h-10" onClick={() => setAsking('again')}>Connect again</button>
           <button type="button" className="btn max-sm:h-10" onClick={() => setAsking('remove')}>Remove from Cloudflare</button>
         </div>
+      ) : asking === 'forget' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto">OpenOptimize forgets the Worker and changes nothing in Cloudflare. If it is still there, it goes on running, and you have to delete it there yourself.</span>
+          <button type="button" className="btn max-sm:h-10" disabled={forgetting} onClick={() => { setAsking('remove'); setError('') }}>Cancel</button>
+          <button type="button" className={primary} disabled={forgetting} onClick={() => void forget()}>Forget it</button>
+        </div>
       ) : (
         <>
           {asking === 'again' && <p>This brings the same Worker up to date, such as after you make a new secret or change the paths the site covers.</p>}
@@ -105,7 +114,7 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
           {!at && <p className="text-muted-foreground">OpenOptimize adds the Worker and its route for you. It changes nothing else, and stops if another Worker is there.</p>}
           {makeToken}
           {asking === 'remove'
-            ? <TokenForm key="remove" focus label="Remove" working="Removing…" send={send('/remove')}><button type="button" className="btn max-sm:h-10" onClick={() => void forget()}>I’ve deleted it myself</button><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button></TokenForm>
+            ? <TokenForm key="remove" focus label="Remove" working="Removing…" send={send('/remove')}><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking('forget'); setError('') }}>I’ve deleted it myself</button><button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button></TokenForm>
             : <TokenForm key="connect" focus={focus || !!asking} label="Connect" working="Connecting…" send={send('')}>{at && <button type="button" className="btn max-sm:h-10" onClick={() => { setAsking(''); setError('') }}>Cancel</button>}</TokenForm>}
         </>
       )}

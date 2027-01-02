@@ -120,7 +120,7 @@ Press **Add data**, then **Remove from Cloudflare**, and paste a new token with 
 permissions. The Worker and its routes are deleted.
 
 If the domain has left Cloudflare, or you deleted the Worker there yourself, press
-**I've deleted it myself** instead. OpenOptimize then forgets it, with no token and nothing
+**I've deleted it myself**, then **Forget it**, instead. OpenOptimize then forgets it, with no token and nothing
 changed in Cloudflare.
 
 **Stop taking data**, or deleting the site or its workspace, leaves the Worker in
