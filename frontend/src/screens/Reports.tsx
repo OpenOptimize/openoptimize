@@ -36,7 +36,7 @@ function All({ site }: { site: Site }) {
   const reports = data?.reports.filter(made) ?? []
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Reports">{ready && <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>}</SiteHead>
+      <SiteHead site={site} title="Reports">{ready && <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>}<Link to={`/sites/${site.id}/site-reports`} className="btn max-sm:h-10">Built reports</Link></SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
