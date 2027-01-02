@@ -626,7 +626,7 @@ def list_missed(request: HttpRequest, site_id: UUID, given: Query[MissedIn]):
     summary="See how far each page of a site gets with AI tools",
 )
 def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
-    """Whether an AI crawler was given each page in the site's sitemaps, was turned away, or never asked."""
+    """Whether an AI crawler was given each page in the site's sitemaps, was blocked, or never asked."""
     _only_known(request, given)
     with _answering():
         stand = _stand(*_held(request, site_id), given)

@@ -171,7 +171,8 @@ def test_a_rule_in_words():
     )
     worse = Rule(metric="position", test="fell", unit="number", amount=3, against="last_year")
     assert (
-        sentence(worse) == "Average position got worse by at least 3 places in 7 days, compared to a year earlier"
+        sentence(worse)
+        == "Average position got worse by at least 3 places in 7 days, compared to a year earlier"
     )
     assert sentence(Rule(metric="position", test="over", amount=10)) == (
         "Average position worse than 10 in 7 days"

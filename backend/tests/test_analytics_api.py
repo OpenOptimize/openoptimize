@@ -100,7 +100,7 @@ def test_nothing_chosen_or_not_an_admin(ask, site):  # noqa: F811
     assert "no Google Analytics property" in ask(status=404)["detail"]
     Held(site, days=[1])
     AnalyticsPart.objects.all().delete()
-    assert "have been imported" in ask(status=404)["detail"]
+    assert "has been imported" in ask(status=404)["detail"]
     ask(status=404, at="0" * 32)
     Membership.objects.update(role="member")
     # A token does no more than its maker still can.

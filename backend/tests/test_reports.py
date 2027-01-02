@@ -389,7 +389,10 @@ def test_nothing_read_yet_isnt_nothing_found(fixture_site, address):  # noqa: F8
     SearchPart.objects.bulk_create([SearchPart(**own, day=day, imported=timezone.now()) for day in days])
     Property._base_manager.update(status="importing")
     said = get(client, site)
-    assert (said["card"]["value"], said["card"]["sentence"]) == (None, "Search Console data is still importing.")
+    assert (said["card"]["value"], said["card"]["sentence"]) == (
+        None,
+        "Search Console data is still importing.",
+    )
     assert get(client, site, f"/{CLOSE}/card") == said["card"]
     # What has come in is still listed.
     assert [r["name"] for r in said["rows"]] == ["flights"]

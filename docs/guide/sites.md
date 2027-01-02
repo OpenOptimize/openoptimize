@@ -119,7 +119,7 @@ and paid for at most once a day. A run never pays more than the most it showed
 when it started; if the site has grown since, the extra pages are left unread
 until the next run. Before reading starts, OpenOptimize asks first if it could
 take the month over its budget. While pages are being read, finding them waits,
-and the other way round. If a site turns reads away, see
+and the other way round. If a site blocks OpenOptimize, see
 [Let OpenOptimize read your site](read-your-site.md).
 
 Most sites end every page title the same way, such as "| Example". OpenOptimize

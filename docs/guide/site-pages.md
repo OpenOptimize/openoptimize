@@ -57,7 +57,7 @@ you only pay to read the page.
 - Rest the pointer on a score, or open the page, to see when it was measured.
 - **Old keyword** means the target keyword has changed since. Select the dial beside it to score the page again.
 - **Couldn't score** means the last try failed. Open the page to see why. The other pages continue.
-  If your site turned OpenOptimize away, [let it read your site](read-your-site.md).
+  If your site blocked OpenOptimize, [let it read your site](read-your-site.md).
 
 A score doesn't change when you edit the page on your site. Score it again after a change.
 

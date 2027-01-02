@@ -380,7 +380,11 @@ def test_a_sign_in_that_ended_is_said_at_once_and_a_failed_import_only_after_a_w
     assert made.look("imports") == []
     said[made.prop.id] = upkeep.RECONNECT
     (found,) = made.look("imports")
-    assert (found.title, found.severity, found.what) == ("Reconnect your Google account", LOOK, upkeep.RECONNECT)
+    assert (found.title, found.severity, found.what) == (
+        "Reconnect your Google account",
+        LOOK,
+        upkeep.RECONNECT,
+    )
     assert found.items[0].name == WWW
     said[made.prop.id] = "Google didn't answer."
     assert made.look("imports") == []

@@ -110,8 +110,7 @@ def test_dates_it_has_not_are_refused_or_said(filled, read):  # noqa: F811
     _, made = filled
     id_ = made["id"]
     assert (
-        "only data from"
-        in read(id_, "groups/figures", 400, start="2020-01-01", end="2020-02-01")["detail"]
+        "only data from" in read(id_, "groups/figures", 400, start="2020-01-01", end="2020-02-01")["detail"]
     )
     assert "after the last" in read(id_, "branded", 400, start="2026-12-02", end="2026-12-01")["detail"]
     said = read(id_, "groups/figures", start="2020-01-01")

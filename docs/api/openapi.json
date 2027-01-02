@@ -222,7 +222,7 @@
                 "type": "null"
               }
             ],
-            "description": "True when left out, but for `URL`.",
+            "description": "True when left out, but for `address`.",
             "title": "Descending"
           },
           "end": {
@@ -3957,7 +3957,7 @@
                 "type": "null"
               }
             ],
-            "description": "True when left out, but for `URL`.",
+            "description": "True when left out, but for `address`.",
             "title": "Descending"
           },
           "end": {
@@ -12229,7 +12229,7 @@
                 "type": "null"
               }
             ],
-            "description": "True when left out, but for `URL`.",
+            "description": "True when left out, but for `address`.",
             "title": "Descending"
           },
           "end": {
@@ -16565,7 +16565,7 @@
     },
     "/api/v1/sites/{site_id}/crawlers/ai": {
       "get": {
-        "description": "Whether an AI crawler was given each page in the site's sitemaps, was turned away, or never asked.",
+        "description": "Whether an AI crawler was given each page in the site's sitemaps, was blocked, or never asked.",
         "operationId": "publicapi_crawlerdata_list_ai",
         "parameters": [
           {
@@ -16689,7 +16689,7 @@
             }
           },
           {
-            "description": "True when left out, but for `URL`.",
+            "description": "True when left out, but for `address`.",
             "in": "query",
             "name": "descending",
             "required": false,
@@ -16702,7 +16702,7 @@
                   "type": "null"
                 }
               ],
-              "description": "True when left out, but for `URL`.",
+              "description": "True when left out, but for `address`.",
               "title": "Descending"
             }
           },
@@ -16996,7 +16996,7 @@
             }
           },
           {
-            "description": "True when left out, but for `URL`.",
+            "description": "True when left out, but for `address`.",
             "in": "query",
             "name": "descending",
             "required": false,
@@ -17009,7 +17009,7 @@
                   "type": "null"
                 }
               ],
-              "description": "True when left out, but for `URL`.",
+              "description": "True when left out, but for `address`.",
               "title": "Descending"
             }
           },
@@ -17494,7 +17494,7 @@
             }
           },
           {
-            "description": "True when left out, but for `URL`.",
+            "description": "True when left out, but for `address`.",
             "in": "query",
             "name": "descending",
             "required": false,
@@ -17507,7 +17507,7 @@
                   "type": "null"
                 }
               ],
-              "description": "True when left out, but for `URL`.",
+              "description": "True when left out, but for `address`.",
               "title": "Descending"
             }
           },

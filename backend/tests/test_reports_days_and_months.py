@@ -92,8 +92,7 @@ def test_too_few_weeks_say_so(fixture_site):  # noqa: F811
     hold(site, SITE, weekly(27))
     said = get(client, site, DAYS)
     assert (
-        said["card"]["value"] is None
-        and said["card"]["sentence"] == "This needs at least 28 days of data."
+        said["card"]["value"] is None and said["card"]["sentence"] == "This needs at least 28 days of data."
     )
     assert said["rows"] == [] and said["over"] == "" and "28 days" in said["empty"]
 

@@ -78,7 +78,7 @@ def _card(built: linkreport.Built, which: str, total: int) -> Card:
         return Card(None, many, "The home page wasn’t read, so clicks from it aren’t known.")
     said = f"From the links on {cover.read:,} of {counted(cover.listed, 'page')}."
     if which in ("broken", "redirected") and built.unchecked:
-        said += f" {counted(built.unchecked, 'address', 'addresses')} not checked."
+        said += f" {counted(built.unchecked, 'URL', 'URLs')} not checked."
     return Card(total, one if total == 1 else many, said)
 
 

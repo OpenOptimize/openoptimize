@@ -47,9 +47,9 @@ Search, filter, sort, **Titles** and [content scores](site-pages.md#score-your-p
 **Content ideas** lists queries Google already shows your site for, but below position 20 and with no page of yours about them.
 Those shown most come first, with the page Google shows now.
 
-![Content ideas in Opportunities: each query with a Create brief or Open brief button, the page Google shows now, impressions and position.](./images/site-ideas.webp)
+![Content ideas in Opportunities: each query with a Build brief or Open brief button, the page Google shows now, impressions and position.](./images/site-ideas.webp)
 
-- **Create brief** builds a brief for a new page, for this site and its main country. The most it can cost is shown first.
+- **Build brief** builds a brief for a new page, for this site and its main country. The most it can cost is shown first.
   Select several to build them together.
 - **Open brief** means the site has a brief for it already.
 - **Dismiss** takes an idea off the list, and you can bring it back.

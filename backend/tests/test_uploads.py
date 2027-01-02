@@ -179,7 +179,7 @@ def test_one_brief_cannot_hold_more_than_the_install_allows(owner, brief_id, set
     assert put(owner, path).status_code == 201
     assert put(owner, path).status_code == 201
     full = put(owner, path)
-    assert full.status_code == 413 and "this install allows" in full.json()["detail"]
+    assert full.status_code == 413 and "this server allows" in full.json()["detail"]
 
 
 def test_an_upload_needs_a_sign_in_and_a_request_without_a_file_is_refused(owner, brief_id):

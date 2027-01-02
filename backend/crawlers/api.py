@@ -271,7 +271,7 @@ def turn_on(request: HttpRequest, site_id: UUID):
 
 @router.post("/sites/{site_id}/crawler-log/secret", response=LogOut)
 def replace_secret(request: HttpRequest, site_id: UUID):
-    """Make a new secret. Whatever still sends the one before is turned away."""
+    """Make a new secret. Whatever still sends the one before is blocked."""
     return _change(request, site_id, logs.replace)
 
 

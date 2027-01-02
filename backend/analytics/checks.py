@@ -302,7 +302,7 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
         had_stopped = bool(days_in([_span(day - YEAR, WEEK)]) & out_then)
         notes = ["A usual week is the median of the full weeks among the four before the drop."]
         if had_stopped:
-            notes.append("There’s no data from this time last year, so this could be seasonal.")
+            notes.append("Counting had stopped at this time last year, so this could be seasonal.")
         elif last_year is None or then is None or then[0] < limits.least:
             notes.append("There is too little data for last year to tell whether it falls every year.")
         elif then[0] - last_year >= CHANCE * sqrt(then[0]):

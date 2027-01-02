@@ -57,7 +57,7 @@ def test_other_dates_than_those_asked_for_are_said_or_refused(owner, read):
     first = LAST - DAY * 55
     said = read("all-sites", start=str(first - DAY * 9), end=str(LAST))
     assert said["start"] == str(first)
-    assert any(f"these are for {first} to {LAST}" in note for note in said["notes"])
+    assert any(f"this is for {first} to {LAST}" in note for note in said["notes"])
     assert "compared with nothing" in " ".join(said["notes"])
     said = read("all-sites", compare="last_year")
     assert "compared with the days just before instead" in " ".join(said["notes"])
