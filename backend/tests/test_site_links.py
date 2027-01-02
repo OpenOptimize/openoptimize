@@ -28,6 +28,7 @@ from .test_performance_screen import (  # noqa: F401 - fixtures
     D2,
     DAY,
     DAYS,
+    FIRST,
     GUIDE,
     SHOP,
     asked_never,
@@ -544,13 +545,15 @@ def test_the_calendar_marks_the_days_of_its_own_kind_of_search(owner, site):  # 
 
 def test_dates_that_never_came_in_are_unknown_and_not_0(owner, fake):  # noqa: F811
     connect(owner, fake)
-    fake.add(WWW, DAYS)
+    # Leave room for a gap even when the latest import looks back 31 days.
+    older = BEFORE - DAY * 7
+    fake.add(WWW, {FIRST: DAYS[FIRST], older: DAYS[BEFORE], D2: DAYS[D2]})
     at = site_for(owner)
     use(owner, at, WWW)
     fetch(owner, at, 3)
     Property.objects.update(unbroken_since=None)
-    then = datetime.combine(BEFORE + DAY * 3, clock(20), UTC)
-    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=then)
+    then = datetime.combine(older + DAY * 3, clock(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=older).update(imported=then)
     gone = sorted(asked_never(at, "web"))
     unknown = f"{gone[0]}_{gone[-1]}"
     known = f"{D2 - (gone[-1] - gone[0])}_{D2}"
