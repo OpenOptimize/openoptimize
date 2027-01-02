@@ -158,8 +158,9 @@ class VisitsAboutOut(Schema):
     measures: list[Measure]
     currency: str
     revenue_unknown: Literal["", "hidden", "currencies"]
-    # Days of the period it has no figures for.
+    # Days of the period with no figures, and with only some of the site's properties.
     missing: int
+    short: int
     # Whether it has every day of both periods, so that they can be compared.
     compared: bool
 
@@ -387,6 +388,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
             "currency": beside.pay.currency,
             "revenue_unknown": beside.pay.why,
             "missing": beside.missing,
+            "short": beside.short,
             "compared": beside.compared,
         }
         if beside

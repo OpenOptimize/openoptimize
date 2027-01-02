@@ -62,6 +62,8 @@ def visit(path: str = "/", host: str = "www.example.com", **more) -> dict:
         "countryId": "AU",
         "deviceCategory": "mobile",
         "eventName": "sign_up",
+        "pageTitle": "A page",
+        "pageReferrer": "",
         "sessions": 1,
         "keyEvents": 0,
         "totalRevenue": 0,
@@ -148,11 +150,17 @@ class FakeAnalytics(FakeGoogle):
             return error(400, "INVALID_ARGUMENT")
         assert dims == ["date"] or span["startDate"] == span["endDate"]
         assert body["returnPropertyQuota"] is True
+        titled = body.get("dimensionFilter")
+        words = (
+            [e["filter"]["stringFilter"]["value"] for e in titled["orGroup"]["expressions"]] if titled else []
+        )
         totals: dict[tuple, dict] = {}
         for day, visits in self.days[number].items():
             if not span["startDate"] <= day.isoformat() <= span["endDate"]:
                 continue
             for v in visits:
+                if titled and not any(w.casefold() in v["pageTitle"].casefold() for w in words):
+                    continue
                 key = tuple(day.strftime("%Y%m%d") if d == "date" else v[d] for d in dims)
                 row = totals.setdefault(key, dict.fromkeys(names, 0))
                 for name in names:
@@ -380,6 +388,11 @@ def test_what_an_import_asks_for():
     assert ask(day, None)
     # Asked for by this very import.
     assert not ask(day, now)
+    # Unless Google was still counting the day then, and isn't now.
+    long, over = now - timedelta(days=4), (now - timedelta(days=3)).date()
+    half = importing.Held(now - timedelta(days=2))
+    assert importing.wanted(over, half, now.date(), long, UTC, daily=True, sees=True)
+    assert not importing.wanted(over, importing.Held(now), now.date(), long, UTC, daily=True, sees=True)
     # An automatic one reads the newest days each time, and the rest once a day.
     assert ask((now - timedelta(days=2)).date(), now - timedelta(hours=6))
     assert not ask(day, now - timedelta(hours=6))
@@ -619,7 +632,9 @@ def test_anonymized_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(
     assert set(TotalDay.objects.values_list("revenue", flat=True)) == {None}
     assert TotalDay.objects.get(day=ago(1)).key_events == 1
     [said] = owner.get(path(site)).json()["properties"]
-    assert {p["revenue_hidden"] for p in said["parts"] if p["kind"] not in ("page", "event")} == {2}
+    assert {
+        p["revenue_hidden"] for p in said["parts"] if p["kind"] not in ("page", "event", "not-found")
+    } == {2}
     # Asking again with the same account would only be told the same.
     fake.asked.clear()
     again(owner, site)

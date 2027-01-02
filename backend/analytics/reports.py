@@ -126,8 +126,10 @@ def report(
     metrics: tuple[str, ...],
     alive: Callable[[], None],
     more_than_none: str = "",
+    titles: list[str] | None = None,
 ) -> Answer:
-    """Every row Google gives. With `more_than_none`, only those with some of that figure."""
+    """Every row Google gives. With `more_than_none`, only those with some of that figure, and with
+    `titles`, only those with one of these in the page's title."""
     body: dict = {
         "dateRanges": [{"startDate": first.isoformat(), "endDate": last.isoformat()}],
         "dimensions": [{"name": d} for d in dimensions],
@@ -142,6 +144,20 @@ def report(
             "filter": {
                 "fieldName": more_than_none,
                 "numericFilter": {"operation": "GREATER_THAN", "value": {"doubleValue": 0}},
+            }
+        }
+    if titles is not None:
+        body["dimensionFilter"] = {
+            "orGroup": {
+                "expressions": [
+                    {
+                        "filter": {
+                            "fieldName": "pageTitle",
+                            "stringFilter": {"matchType": "CONTAINS", "value": t, "caseSensitive": False},
+                        }
+                    }
+                    for t in titles
+                ]
             }
         }
     found = Answer()

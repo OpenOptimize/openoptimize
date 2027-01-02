@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
 import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
+import { registerAnalytics } from './analytics.ts'
 import { registerBing } from './bing.ts'
 import { registerLinks } from './links.ts'
 import { markdownToBlocks } from './markdown.ts'
@@ -457,6 +458,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
 
   registerLinks(server, api)
   registerSearchConsole(server, api)
+  registerAnalytics(server, api)
   registerReports(server, api)
   registerChanges(server, api)
   registerCrawlers(server, api)

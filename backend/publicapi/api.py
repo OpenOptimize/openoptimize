@@ -76,6 +76,7 @@ from usage.api import CostOut, brief_cost
 from . import webhooks
 from .alertsdata import router as alerts_router
 from .allsites import router as all_sites_router
+from .analyticsdata import router as analytics_router
 from .bingdata import router as bing_router
 from .changes import router as changes_router
 from .crawlerdata import router as crawler_router
@@ -126,6 +127,7 @@ v1 = NinjaAPI(
     openapi_url="/openapi.json",
 )
 v1.add_router("", search_router)
+v1.add_router("", analytics_router)
 v1.add_router("", reports_router)
 v1.add_router("", crawler_router)
 v1.add_router("", links_router)

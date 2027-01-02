@@ -20,6 +20,7 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs, schedules
 from googledata import connections, google
 from googledata.models import Connection
@@ -39,11 +40,13 @@ from googledata.properties import (
 from sites.models import Site
 
 from . import kinds, reports
-from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, SiteAnalytics
+from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, NotFoundTitles, SiteAnalytics
 
 __all__ = ["BeingDeleted", "Changed", "Gone", "NotConfirmed", "NotReadable"]
 
 IMPORT_JOB = "import_analytics"
+# What the checks for alerts know Google Analytics by (docs/decisions/0210).
+SOURCE = "analytics"
 # The schedule that has it come round, and what deletes the history of one.
 CHECK_JOB = "check_analytics"
 REMOVE_JOB = "remove_analytics"
@@ -69,6 +72,12 @@ def in_use(workspace) -> list[AnalyticsProperty]:
     links = SiteAnalytics.objects.in_workspace(workspace)
     rows = AnalyticsProperty.objects.in_workspace(workspace).filter(id__in=links.values("property_id"))
     return list(rows.order_by("name", "number"))
+
+
+def users_of(workspace, ids) -> list[UUID]:
+    """The sites that use any of these properties."""
+    links = SiteAnalytics.objects.in_workspace(workspace).filter(property__in=ids)
+    return sorted(set(links.values_list("site_id", flat=True)), key=str)
 
 
 def user_counts(workspace, ids) -> dict[UUID, int]:
@@ -317,6 +326,8 @@ def choose(workspace: Workspace, user_id, site_id, wanted: list[str], seen: list
         _unlink(
             workspace, [linked[p.id] for p in rows.values() if p.id in linked and p.number not in numbers]
         )
+        if numbers != set(now):
+            alerts.again(workspace, site.id, [SOURCE])
 
 
 def _unlink(workspace: Workspace, link_ids: list) -> None:
@@ -345,6 +356,8 @@ def _unlink(workspace: Workspace, link_ids: list) -> None:
 def leave(workspace: Workspace, site: Site) -> None:
     """Take a site that is being deleted off its properties. The caller holds the site, and took its
     turn (`take_turns`) before that."""
+    words = NotFoundTitles.objects.in_workspace(workspace).filter(site=site)
+    words._raw_delete(words.db)
     _unlink(workspace, list(_linked(workspace, site).values()))
 
 
@@ -398,6 +411,8 @@ def set_automatic(workspace: Workspace, user_id, site_id, property_id: UUID, on:
         schedules.switch(workspace, CHECK_JOB, row.id, on)
         if not on and row.by_itself and row.status in BUSY:
             _halt(workspace, [row.id])
+        # Nothing else would look at them again, now that no import comes round by itself.
+        alerts.queue(workspace, users_of(workspace.id, [row.id]), SOURCE, brought=False)
 
 
 def erase(workspace: Workspace, user_id, property_id: UUID, name: str, seen: dict) -> None:

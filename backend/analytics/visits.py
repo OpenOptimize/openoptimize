@@ -173,6 +173,7 @@ def coverage(workspace, site_id, kind: Kind, periods: list[Period]) -> dict:
         "missing": [day for day in gaps if day >= begins],
         # One property is in and another isn't.
         "short": len(short),
+        "partly": short,
         **{flag: len(days) for flag, days in flags.items()},
     }
 
@@ -540,16 +541,22 @@ class ByPage:
     pages: dict[UUID, dict]
     # What a page nobody began a visit on has: nothing, or None when no day is held.
     none: dict
+    # Those Google can't tell from another page: it leaves out what follows a "?" in an address.
+    apart: frozenset[UUID]
     # Whether every day of both periods is held, so that they can be compared.
     compared: bool
+    # Days with no figures, and with only some of the site's properties.
     missing: int
+    short: int
     pay: Money
 
     def at(self, page_id: UUID) -> dict:
+        if page_id in self.apart:
+            return {"now": None, "before": None}
         return self.pages.get(page_id, self.none)
 
 
-def _whole(cover: list[dict]) -> bool:
+def whole(cover: list[dict]) -> bool:
     """Whether periods can be compared. With days missing from either, one would look like a gain."""
     return len(cover) > 1 and not any(each["gaps"] or each["short"] for each in cover)
 
@@ -561,7 +568,8 @@ def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
         return None
     pay = money(workspace, site_id, periods)
     cover = [coverage(workspace, site_id, Kind.LANDING, [period]) for period in periods]
-    page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
+    urls = list(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
+    page_of = {key: page_id for key, page_id in urls if "?" not in key}
     sums: dict[UUID, list[dict]] = {}
     for n, period in enumerate(periods):
         rows = _rows(workspace, site_id, Kind.LANDING, period, Asked(periods)).order_by()
@@ -572,7 +580,7 @@ def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
             have = sums.setdefault(page_id, [{} for _ in periods])[n]
             for name, value in row.items():
                 have[name] = have.get(name, 0) + (value or 0)
-    compared = _whole(cover)
+    compared = whole(cover)
 
     def said(each: list[dict]) -> dict:
         now, *rest = (
@@ -586,8 +594,10 @@ def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
     return ByPage(
         {page_id: said(each) for page_id, each in sums.items()},
         said([{} for _ in periods]),
+        frozenset({page_id for _key, page_id in urls} - set(page_of.values())),
         compared,
         len(cover[0]["gaps"]),
+        cover[0]["short"],
         pay,
     )
 
@@ -609,7 +619,7 @@ def beside(
         return None
     pay = money(workspace, site_id, periods)
     cover = [coverage(workspace, site_id, Kind.LANDING, [period]) for period in periods]
-    if len(periods) > 1 and not _whole(cover):
+    if len(periods) > 1 and not whole(cover):
         periods, pay = periods[:1], money(workspace, site_id, periods[:1])
     asked = Asked(periods, pages=keys or ())
     newest = sorted(sitepages.days_in([after]) - {after[0]}) if after else []
@@ -628,5 +638,6 @@ def beside(
         "currency": pay.currency,
         "revenue_unknown": pay.why,
         "missing": len(cover[0]["gaps"]),
+        "short": cover[0]["short"],
         "absent": absent,
     }

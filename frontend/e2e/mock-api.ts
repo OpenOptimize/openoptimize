@@ -11,6 +11,7 @@ import type { ChartPoint, Linkers, PageLinks, ReportAnswer, ReportDays, ReportLi
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { AcrossSites, AllSites, Attention, GroupOfSites, MoveReport, OverviewLayout, SiteChoice, SiteMove } from '../src/lib/types.ts'
 import type { AiReads, Crawled, CrawledAddresses, CrawlerLog, LogFile, MissedPages, OneCrawled, PageVisits, UnknownAddresses, VisitList, VisitScreen, VisitTable, VisitsBeside } from '../src/lib/types.ts'
+import type { NotFoundList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 import type { Joined, Move, MoveList, PageChangeDetail, PageChangeList, Rereading, SearchUpdates, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult } from '../src/lib/types.ts'
 
@@ -527,6 +528,8 @@ export class MockApi {
   visitTables: Partial<Record<VisitList, VisitTable>> = {}
   pageVisits: PageVisits | null = null
   visitsAsked: Record<string, string>[] = []
+  notFound: NotFoundList | null = null
+  notFoundAsked: Record<string, string>[] = []
   /** Google Analytics beside a Search Console chart or page (decision 0144). */
   visitsBeside: VisitsBeside | null = null
   besideAsked: Record<string, string>[] = []
@@ -1124,6 +1127,15 @@ export class MockApi {
       const type = (asked.type ?? 'web') as Performance['type']
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    if (/^\/sites\/[^/]+\/not-found(\/titles)?$/.test(path) && this.notFound) {
+      if (method === 'PUT') {
+        const { titles } = request.postDataJSON() as { titles: string[] | null }
+        Object.assign(this.notFound, { titles: titles ?? ['page not found'], usual: !titles })
+        return json({ titles: this.notFound.titles, usual: this.notFound.usual })
+      }
+      this.notFoundAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.notFound)
     }
     const visits = method === 'GET' ? /^\/sites\/[^/]+\/visits(\/table|\/page|\/beside)?$/.exec(path) : null
     if (visits) {

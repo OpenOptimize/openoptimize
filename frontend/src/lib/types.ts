@@ -607,8 +607,8 @@ export type SitePageList = {
   analytics?: boolean
   visits?: VisitsAbout | null
 }
-/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is in days. */
-export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; compared: boolean }
+/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is the days with none, and `short` those with only some of the site's properties. */
+export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; short: number; compared: boolean }
 export type Reason = 'losing' | 'close'
 /** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
 export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
@@ -999,14 +999,50 @@ export type PageVisits = {
   /** The lists that are short of some days of these dates, or have none of them. */
   lacks: { by: VisitList; absent: boolean; missing: number }[]
 }
+/** An address people landed on that the site has no page at (decision 0146). */
+export type NotFoundRow = {
+  name: string
+  address: string
+  title: string
+  views: number
+  before: number | null
+  /** A host and a path. Empty when Google doesn't know. */
+  came: { source: string; views: number }[]
+  more: number
+  /** The AI tools that led people there. */
+  ai: { source: string; views: number }[]
+  made_up: boolean
+  was_page: boolean
+  nearest: { id: string; address: string; title: string } | null
+}
+export type NotFoundTitles = { titles: string[]; usual: boolean }
+export type NotFoundList = NotFoundTitles & {
+  search: SiteSearch
+  rows: NotFoundRow[]
+  total: number
+  views: number
+  page: number
+  page_size: number
+  absent: boolean
+  refused: boolean
+  /** An import is under way that could bring what is absent. */
+  coming: boolean
+  missing: number
+  compared: boolean
+  /** Google estimated some of it, or left small numbers out. */
+  partial: boolean
+}
 /** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
 export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
   connected: boolean
+  /** The page's address is told from another only by what follows its "?". */
+  queried?: boolean
   now: Visits | null
   changing: VisitDay[]
   revenue_unknown: '' | 'hidden' | 'currencies'
-  /** Days of the period with no figures. */
+  /** Days of the period with no figures, and with only some of the site's properties. */
   missing: number
+  short: number
 }
 export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
 export type Linkers = { state: 'no_site' | 'no_words' | 'not_listed' | 'ready'; matches: Linker[]; read: number; listed: number }

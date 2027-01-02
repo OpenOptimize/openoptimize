@@ -9,10 +9,10 @@ const PERIOD = SCREEN.search.period!
 
 test.beforeEach(({ api }) => {
   fill(api)
-  api.visitsBeside = { ...api.pageVisits!, connected: true, now: chart!.now, before: chart!.before, changing: chart!.changing, revenue_unknown: '', missing: 0 }
+  api.visitsBeside = { ...api.pageVisits!, connected: true, now: chart!.now, before: chart!.before, changing: chart!.changing, revenue_unknown: '', missing: 0, short: 0 }
   api.sitePages = {
     ...api.sitePages, total: 2, all: 2, search: structuredClone(SCREEN.search), analytics: true,
-    visits: { measures: ['sessions', 'key_events', 'revenue'], currency: 'AUD', revenue_unknown: '', missing: 0, compared: true },
+    visits: { measures: ['sessions', 'key_events', 'revenue'], currency: 'AUD', revenue_unknown: '', missing: 0, short: 0, compared: true },
     rows: [
       { ...api.visitTables.pages!.rows[0]!.page!, visits: visits(480, { key_events: 40 }), visits_before: visits(390) },
       { ...api.visitTables.pages!.rows[0]!.page!, id: 'page-2', address: 'https://www.example.com/second/', title: 'Second page', visits: null, visits_before: null },

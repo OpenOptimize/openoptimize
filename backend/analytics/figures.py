@@ -26,11 +26,12 @@ from .models import (
     Kind,
     LandingDay,
     LandingFigures,
+    NotFoundDay,
     PageViewDay,
 )
 from .properties import of_site
 
-Placed = type[LandingFigures] | type[PageViewDay] | type[KeyEventDay]
+Placed = type[LandingFigures] | type[PageViewDay] | type[KeyEventDay] | type[NotFoundDay]
 # The first and last day, both included.
 Span = tuple[date, date]
 SUMMARY_DAYS = 28

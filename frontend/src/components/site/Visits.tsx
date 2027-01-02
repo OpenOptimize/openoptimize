@@ -120,10 +120,11 @@ function PageVisitsBody({ data, period, compared }: { data: Pick<PageVisits, 'no
 }
 
 /** What the figures beside search leave out, or nothing. */
-export function VisitsLack({ about, period, compared, revenue }: { about: Pick<VisitsAbout, 'missing' | 'revenue_unknown'> & { compared: boolean }; period: DayRange; compared: boolean; revenue: boolean }) {
+export function VisitsLack({ about, period, compared, revenue }: { about: Pick<VisitsAbout, 'missing' | 'short' | 'revenue_unknown'> & { compared: boolean }; period: DayRange; compared: boolean; revenue: boolean }) {
   const all = about.missing >= lengthOf(period)
   const said = [
     all ? 'Google Analytics has no figures for these dates.' : about.missing > 0 && `Google Analytics has no figures for ${plural(about.missing, 'day')} of these dates, so its figures can be too low.`,
+    !all && about.short > 0 && `On ${plural(about.short, 'day')} only some of the site’s properties are in, so figures can be too low.`,
     !all && compared && !about.compared && 'It hasn’t every day of both dates, so its figures aren’t compared.',
     !all && revenue && about.revenue_unknown && (about.revenue_unknown === 'hidden' ? 'The Google account can’t see revenue.' : 'Revenue came in more than one currency, so it isn’t added up.'),
   ].filter(Boolean)
@@ -148,7 +149,7 @@ export function PageBeside({ site, page, period, before }: Dates & { site: Site;
         <h3 className="font-medium">Google Analytics</h3>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">Visits that began on this page, from everywhere. Google doesn’t say which query a visit or a key event came from.</p>
       </div>
-      {error ? <Failed error={error} again={() => void reload()} /> : !data || !fresh ? <p className="text-muted-foreground">Loading…</p> : (
+      {error ? <Failed error={error} again={() => void reload()} /> : !data || !fresh ? <p className="text-muted-foreground">Loading…</p> : data.queried ? <p className="text-muted-foreground">Google Analytics leaves out what follows the “?” in an address, so this page’s visits can’t be told from another’s.</p> : (
         <>
           <VisitsLack about={{ ...data, compared: !!data.before }} period={period} compared={!!before} revenue={data.measures.includes('revenue')} />
           {data.now && <PageVisitsBody data={{ ...data, now: data.now }} period={period} compared={data.before && before} />}

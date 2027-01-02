@@ -43,6 +43,8 @@ from analytics.models import (
     LandingDay,
     LandingDeviceDay,
     LandingSourceDay,
+    NotFoundDay,
+    NotFoundTitles,
     PageViewDay,
     SiteAnalytics,
     TotalDay,
@@ -226,6 +228,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     LandingDeviceDay: "analytics-landing-device-days.json",
     PageViewDay: "analytics-page-days.json",
     KeyEventDay: "analytics-key-event-days.json",
+    NotFoundTitles: "analytics-not-found-titles.json",
+    NotFoundDay: "analytics-not-found-days.json",
     Schedule: "schedules.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
@@ -865,6 +869,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (LandingDeviceDay, ("property", "place"), ("device",)),
             (PageViewDay, ("property", "place"), ()),
             (KeyEventDay, ("property", "place"), ()),
+            (NotFoundTitles, ("site",), ()),
+            (NotFoundDay, ("property", "place"), ()),
             (Schedule, (), ("kind",)),
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)

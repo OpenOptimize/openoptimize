@@ -45,6 +45,8 @@ from analytics.models import (
     LandingDay,
     LandingDeviceDay,
     LandingSourceDay,
+    NotFoundDay,
+    NotFoundTitles,
     PageViewDay,
     SiteAnalytics,
     TotalDay,
@@ -650,6 +652,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         workspace=workspace, number="123456789", name=f"{tag} visits", status="done", blind=["a grant"]
     )
     SiteAnalytics.objects.create(workspace=workspace, site=site, property=visited)
+    NotFoundTitles.objects.create(workspace=workspace, site=site, titles=["page not found"])
     of_visited = {"workspace": workspace, "property": visited}
     AnalyticsPart.objects.create(
         **of_visited, kind="landing", day=when.date(), imported=when, asked=when, revenue_hidden=True
@@ -677,6 +680,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         **of_visited, day=when.date(), place=place, views=9, people=5, seconds=90, scrolled=2, key_events=1
     )
     KeyEventDay.objects.create(**of_visited, day=when.date(), place=place, event="sign_up", key_events=1)
+    NotFoundDay.objects.create(
+        **of_visited,
+        day=when.date(),
+        place=place,
+        title="Page not found",
+        came=f"{tag}.example/",
+        views=2,
+        people=1,
+    )
     bing_key = _fill_bing(workspace, site, tag, when)
     return {
         "brief": brief,

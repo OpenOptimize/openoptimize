@@ -274,6 +274,24 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
+export type MissingQuestion = { start?: string; end?: string; compare?: 'previous' | 'last_year'; q?: string; limit?: number; offset?: number }
+export type AnalyticsQuestion = MissingQuestion & {
+  what?: 'dates' | 'channels' | 'sources' | 'ai' | 'pages' | 'countries' | 'devices' | 'events'
+  only?: 'channel' | 'source' | 'ai' | 'country' | 'device' | 'event'
+  value?: string
+  page?: string
+  sort?: 'name' | 'sessions' | 'new_people' | 'engagement' | 'key_events' | 'revenue'
+  descending?: boolean
+}
+/** Null is unknown, or not said of this split. */
+export type VisitFigures = { sessions: number | null; new_people: number | null; engagement: number | null; time: number | null; key_events: number | null; revenue: number | null }
+type Answered = { start: string; end: string; compared_with: { start: string; end: string } | null; total_rows: number; notes: string[] }
+export type AnalyticsAnswer = Answered & { currency: string; total: VisitFigures; total_before: VisitFigures | null; rows: { name: string; now: VisitFigures; before: VisitFigures | null }[] }
+export type MissingAnswer = Answered & {
+  titles: string[]
+  rows: { address: string; title: string; views: number; before: number | null; came_from: { source: string; views: number }[]; ai_tools: { source: string; views: number }[]; likely_made_up: boolean; was_a_page: boolean; closest_page: string | null }[]
+}
+
 /** Filters for a list. One with several values is sent once for each. */
 type Asked = Record<string, string | number | string[] | undefined>
 
@@ -824,6 +842,8 @@ function detailOf(body: unknown): string {
     .join('; ')
 }
 
+const asked = (question: object) => new URLSearchParams(Object.entries(question).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])))
+
 function searchOf(asked: Record<string, unknown>): string {
   const given = Object.entries(asked).filter(([, value]) => value !== undefined)
   return given.length ? `?${new URLSearchParams(given.map(([key, value]) => [key, String(value)]))}` : ''
@@ -944,6 +964,14 @@ export class OpenOptimizeApi {
 
   querySearchConsole(siteId: string, question: SearchQuestion): Promise<SearchAnswer> {
     return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/search-console/query`, question)
+  }
+
+  analyticsData(siteId: string, question: AnalyticsQuestion): Promise<AnalyticsAnswer> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/analytics?${asked(question)}`)
+  }
+
+  missingPages(siteId: string, question: MissingQuestion): Promise<MissingAnswer> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/analytics/not-found?${asked(question)}`)
   }
 
   listReports(siteId: string): Promise<ReportSummary[]> {

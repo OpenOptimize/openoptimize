@@ -134,7 +134,7 @@ function Screen({ site }: { site: Site }) {
 
   return (
     <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Analytics">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+      <SiteHead site={site} title="Analytics">{chart && <Link to={`/sites/${site.id}/analytics/not-found`} className="btn max-sm:h-10">Pages not found</Link>}{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -158,7 +158,7 @@ function Screen({ site }: { site: Site }) {
                 </div>
                 <LeftOut data={data} importing={importing} />
                 <div className="max-w-full overflow-x-auto">
-                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split({ by: l })}>{LISTS[l].many}</button>)}</span>
+                  <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split({ by: l })}>{LISTS[l].many}</button>)}</span>
                 </div>
                 <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {words && (
