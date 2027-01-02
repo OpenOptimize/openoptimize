@@ -21,7 +21,7 @@ from analytics.models import (
     LandingDay,
 )
 from briefs.models import Job
-from sites.models import Site
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .test_analytics_import import NUMBER, connect, fake, use, visit, work  # noqa: F401
 from .test_analytics_screen import HOST, LANDING, Held, ago, site  # noqa: F401
@@ -191,7 +191,14 @@ def test_a_tag_lost_for_good_is_one_alert_that_ends(owner, site):  # noqa: F811
 def test_coming_back_with_less_is_a_fall(owner, site, gone):  # noqa: F811
     # Nothing for so many days, and then under a third of what there was for good.
     back = 20
-    Made(site, days=range(1, 200)).fill(lambda n: 12 if n < back else 0 if n < back + gone else 40)
+    held = Made(site, days=range(1, 200))
+    held.fill(lambda n: 12 if n < back else 0 if n < back + gone else 40)
+    now = timezone.now()
+    guide = Page.objects.create(
+        workspace=held.ws, address=f"https://{HOST}/guide", first_seen=now, last_seen=now
+    )
+    PageUrl.objects.create(workspace=held.ws, page=guide, key=f"{HOST}/guide", host=HOST, path="/guide")
+    SitePage.objects.create(workspace=held.ws, site_id=site, page=guide)
     assert found(site, STOPPED) is None
     # Held back for as long as the newest week has a day without counting in it.
     assert found(site, VISITS, back=back - 1) is None and found(site, VISITS, back=back - 6) is None
@@ -200,8 +207,11 @@ def test_coming_back_with_less_is_a_fall(owner, site, gone):  # noqa: F811
     # What fell is measured from before counting stopped, as the headline is.
     [channel] = [note for note in said.notes if "channels that fell" in note]
     assert "Organic Search from 280 to 84" in channel
-    assert checks._between((ago(back + gone + 6), ago(back + gone))) in channel
+    # Whole weeks back from the newest one, past those with a day it had stopped on.
+    newest_whole = back + -(-gone // 7) * 7
+    assert checks._between((ago(newest_whole + 6), ago(newest_whole))) in channel
     [page] = said.items
+    assert page.page == guide.id
     assert (page.figures[0].now, page.figures[0].before) == (84, 280)
 
 
