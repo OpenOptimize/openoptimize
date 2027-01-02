@@ -15,6 +15,7 @@ const SECTIONS = [
   { slug: 'workspace', label: 'Workspace', heading: 'Workspace' },
   { slug: 'scoring', label: 'Scoring', heading: 'Scoring' },
   { slug: 'sites', label: 'Sites', heading: 'Sites' },
+  { slug: 'branding', label: 'Branding', heading: 'Branding' },
   { slug: 'people', label: 'People', heading: 'People' },
   { slug: 'integrations', label: 'Integrations', heading: 'Integrations' },
   { slug: 'api', label: 'API and webhooks', heading: 'API and webhooks' },

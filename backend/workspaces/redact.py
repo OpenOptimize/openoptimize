@@ -42,6 +42,9 @@ REDACTED = "redacted"
 # The app's own links that carry a token in the path, on any host:
 # share links, the shared API, invites and password resets.
 _LINK = re.compile(r"(/(?:s|api/shared|invite|reset|access/invite|access/reset)/)([A-Za-z0-9_-]{16,})")
+# A link to a site's figures (decision 0232). Only at a token's exact length: other websites have
+# pages under /view/ too.
+_VIEW = re.compile(r"(/view/)([A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])")
 # Access tokens and webhook secrets have their own prefixes (decision 0033). No word
 # boundary before them: a token pasted straight after `_` or a letter is still a token.
 _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
@@ -143,7 +146,7 @@ class Redactor:
     def _spans(self, text: str, *, name: bool = False) -> list[tuple[int, int]]:
         """Where the secrets in `text` are, as sorted ranges to replace, merged where
         they overlap. In a name, short install keys are not looked for."""
-        found = [m.span(2) for m in _LINK.finditer(text)]
+        found = [m.span(2) for pattern in (_LINK, _VIEW) for m in pattern.finditer(text)]
         found += [(m.end(1), m.end()) for m in _KEY.finditer(text)]
         keys = self.long_keys if name else self.every_key
         if keys is not None:

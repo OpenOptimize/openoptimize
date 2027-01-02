@@ -110,13 +110,12 @@ describe('narrow-window layout', () => {
     vi.spyOn(api, 'get').mockResolvedValueOnce([
       { id: 'l1', brief_id: 'b1', keyword: 'How to clean gutters', label: 'Alex', token: 't1', can_edit: true, can_edit_brief: false, created: '2026-12-01T00:00:00Z', last_used: null, revoked: null },
       { id: 'l2', brief_id: 'b2', keyword: 'How to clean windows', label: 'Alex', token: 't2', can_edit: true, can_edit_brief: false, created: '2026-12-01T00:00:00Z', last_used: null, revoked: null },
-    ])
+    ]).mockResolvedValueOnce([])
     const host = await mount(<MemoryRouter><SharedLinks /></MemoryRouter>)
-    const wrapper = host.querySelector('[role="region"][aria-label="Shared links"] > div')
-    expect(wrapper?.className).toContain('min-w-[1052px]')
     const links = [...host.querySelectorAll('a')]
     expect(links.map((a) => a.textContent)).toEqual(['How to clean gutters', 'How to clean windows'])
-    for (const a of links) expect(a.className).toContain('min-w-[200px]')
+    // A line of its own where a row can't be one line.
+    for (const a of links) expect(a.className).toMatch(/basis-full.*:min-w-\[160px\]/)
   })
 
   it('wraps autosave failure status below the header row at phone widths so actions stay reachable', async () => {

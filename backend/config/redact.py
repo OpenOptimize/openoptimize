@@ -10,7 +10,9 @@ from __future__ import annotations
 import logging
 import re
 
-_TOKEN = re.compile(r"(/(?:api/shared|api/access/invite|api/access/reset|s|invite|reset)/)[A-Za-z0-9_-]{16,}")
+_TOKEN = re.compile(
+    r"(/(?:api/shared|api/view|api/access/invite|api/access/reset|s|view|invite|reset)/)[A-Za-z0-9_-]{16,}"
+)
 # An image's address outside the app ends in its key, and a writer's copy in the link and its key
 # (0041). All that follows the image's id is hidden, whatever form the id is written in.
 _IMAGE_KEY = re.compile(r"(/api/uploads/[^\s\"?#/]+/)[^\s\"?#]+")

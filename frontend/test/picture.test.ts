@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { searchPicture } from '../src/components/site/ChartPicture'
+import { narrowedTo } from '../src/components/view/narrowed'
 import { fileName, LOOK, PALETTES, PENS, place, readLook, spoken, titleFor, wrap, type PictureFigure } from '../src/lib/picture'
 import type { ChartPoint, Numbers } from '../src/lib/types'
 
@@ -50,6 +51,15 @@ describe('a picture of a chart', () => {
       expect(said).not.toMatch(/example|caf|gutter/i)
     }
     expect(fileName(titleFor(picture, false), picture, LOOK)).toBe('cafe-example-gutter-cleaning-by-example-2026-11-03-to-2026-11-04.png')
+  })
+  it('says a filter was on, and not what it was, once the site is hidden', () => {
+    const view = { type: 'web', country: 'AU', device: '', only: [{ on: 'page', operator: 'contains', value: 'https://example.com/blog' }, { on: 'page', operator: 'contains', value: 'guides' }, { on: 'query', operator: 'notContains', value: 'café example' }] } as const
+    const filtered = searchPicture({ ...subject, about: narrowedTo({ ...view, only: [...view.only] }), hiddenAbout: narrowedTo({ ...view, only: [...view.only] }, true), notes: ['12 Nov 2026 is missing.'] }, { ...figures, measures: ['clicks'] }, false)
+    expect(spoken('', filtered, LOOK)).toContain('https://example.com/blog')
+    const said = spoken(titleFor(filtered, true), filtered, { ...LOOK, hide: true })
+    expect(said).toContain('Australia. Some URLs only. Some queries left out')
+    expect(said).toContain('12 Nov 2026 is missing')
+    expect(said.toLowerCase()).not.toMatch(/example|café|guides/)
   })
   it('keeps the dates in the name of a file however long its title is', () => {
     expect(fileName('gutters '.repeat(20), picture, LOOK)).toMatch(/^cafe-example-gutters-.*[a-z]-2026-11-03-to-2026-11-04\.png$/)

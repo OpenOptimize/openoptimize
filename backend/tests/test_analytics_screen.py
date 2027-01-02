@@ -124,6 +124,9 @@ def test_nothing_connected_and_nothing_imported_are_told_apart(owner, site):
     AnalyticsProperty.objects.filter(id=held.p.id).update(status="importing", imported_at=None, days_total=9)
     said = get(owner, site)["search"]
     assert (said["state"], said["importing"], said["days_total"]) == ("importing", True, 9)
+    AnalyticsProperty.objects.filter(id=held.p.id).update(imported_at=timezone.now())
+    said = get(owner, site)["search"]
+    assert (said["importing"], said["updating"]) == (False, True)
 
 
 def test_totals_are_worked_out_after_adding_up(owner, site):

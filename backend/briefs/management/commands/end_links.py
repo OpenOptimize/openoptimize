@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from accounts.models import Workspace
 from briefs.models import ShareLink
+from sharing.models import SiteLink
 
 
 class Command(BaseCommand):
@@ -25,17 +26,20 @@ class Command(BaseCommand):
     def handle(self, *args, **options) -> None:
         now, ended = timezone.now(), 0
         for workspace in Workspace.objects.all():
-            links = ShareLink.objects.in_workspace(workspace)
-            with transaction.atomic():
-                # Lock the links in id order, as deleting a brief does (docs/decisions/0038).
-                # A plain update locks them in whatever order it finds them, and could deadlock
-                # with a delete that holds one link and waits for another.
-                ids = list(
-                    links.select_for_update()
-                    .filter(revoked__isnull=True)
-                    .order_by("id")
-                    .values_list("id", flat=True)
-                )
-                ended += links.filter(id__in=ids).update(revoked=now)
+            for links in (
+                ShareLink.objects.in_workspace(workspace),
+                SiteLink.objects.in_workspace(workspace),
+            ):
+                with transaction.atomic():
+                    # Lock the links in id order, as deleting a brief does (docs/decisions/0038).
+                    # A plain update locks them in whatever order it finds them, and could deadlock
+                    # with a delete that holds one link and waits for another.
+                    ids = list(
+                        links.select_for_update()
+                        .filter(revoked__isnull=True)
+                        .order_by("id")
+                        .values_list("id", flat=True)
+                    )
+                    ended += links.filter(id__in=ids).update(revoked=now)
         plural = "" if ended == 1 else "s"
         self.stdout.write(f"Ended {ended} share link{plural}. Make new ones to send again.")

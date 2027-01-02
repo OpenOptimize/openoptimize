@@ -356,6 +356,92 @@ export type UnsavedKept = { id: string | null; saved: boolean }
 /** The draft once a version is back in it. `kept` is the version holding what it replaced, for Undo. */
 export type Restored = DraftState & { kept: string }
 
+/** What a link to a site's figures shows (decision 0232). */
+/** Which of Google's figures a link or a report is about. */
+export type About = {
+  measures: (keyof Numbers)[]
+  type: SearchType
+  range: string
+  compare: string
+  country: string
+  device: '' | 'desktop' | 'mobile' | 'tablet'
+  only: { on: 'query' | 'page'; operator: 'contains' | 'not_contains'; value: string }[]
+  mark: boolean
+}
+export type LinkShows = About & { screens: string[]; choose_dates: boolean }
+export type SiteLink = {
+  id: string
+  token: string | null
+  name: string
+  site_id: string
+  site: string
+  /** Null when another version kept it in a way this one can't read. It opens nothing. */
+  shows: LinkShows | null
+  /** For a link to a report, which has nothing of its own to show. */
+  report_id: string | null
+  report: string
+  has_password: boolean
+  ends: string | null
+  made_by: string
+  created: string
+  revoked: string | null
+  last_used: string | null
+  /** Who a link to a report is sent to, and when. */
+  email: LinkEmail | null
+}
+export type LinkEmail = { to: string[]; every: 'week' | 'month'; day: number; next_on: string; sent_at: string | null; stopped: number; trouble: string }
+export type SiteLinks = {
+  links: SiteLink[]
+  types: { id: SearchType; screens: { id: string; name: string }[]; position: boolean; devices: boolean }[]
+  countries: [string, string][]
+}
+export type ReportSection = { kind: string; heading: string; rows: number; text: string }
+export type ReportSetup = { title: string; about: About; sections: ReportSection[]; fixed: boolean }
+/** `about` is null when another version kept it in a way this one can't read. */
+export type SiteReport = Omit<ReportSetup, 'about'> & { id: string; site_id: string; about: About | null; kept_at: string | null; made_by: string; updated: string; links: number }
+export type SiteReports = {
+  reports: SiteReport[]
+  /** What a report can be built from. */
+  sections: { id: string; name: string; listed: boolean; change: boolean; types: string[] }[]
+  types: { id: SearchType; position: boolean; devices: boolean }[]
+  countries: [string, string][]
+}
+/** A part of a report as it is read: `draws` says what shape `answer` has. */
+export type ReportPart = { kind: string; draws: string; list: string; heading: string; text: string; answer: unknown }
+export type Brand = { name: string; accent: string; logo: string; logo_light: boolean }
+export type ReportSeen = Pick<SharedView, 'brand' | 'site' | 'home' | 'measures' | 'type' | 'country' | 'device' | 'only' | 'period' | 'before' | 'mark'> & { title: string; kept: string | null; sections: ReportPart[] }
+export type SharedTotals = { now: SomeNumbers | null; before: SomeNumbers | null; absent: boolean; notes: string[] }
+export type SharedPublished = { rows: { title: string; address: string; day: string; updated: boolean }[]; total: number; notes: string[] }
+/** Only the figures the link shows are there. */
+export type SomeNumbers = Partial<Numbers>
+export type SharedView = {
+  locked: boolean
+  /** Whose link it is, as they set it. */
+  brand: Brand | null
+  /** A link to a report, which is asked for apart. */
+  report: boolean
+  site: string
+  home: string
+  screens: { id: string; name: string; kind: string }[]
+  measures: (keyof Numbers)[]
+  type: SearchType
+  country: string
+  device: string
+  only: LinkShows['only']
+  period: DayRange | null
+  before: DayRange | null
+  dates: { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; empty: string[] } | null
+  mark: boolean
+}
+export type SharedChart = {
+  now: SomeNumbers | null
+  before: SomeNumbers | null
+  points: (Omit<ChartPoint, 'now' | 'before'> & { now: SomeNumbers | null; before: SomeNumbers | null })[]
+  changing: { day: string; now: SomeNumbers }[]
+  absent: boolean
+  notes: string[]
+}
+export type SharedTable = { rows: { name: string; title: string; now: SomeNumbers; before: SomeNumbers | null }[]; total: number; page: number; page_size: number; absent: boolean; notes: string[] }
 export type ShareLink = {
   id: string
   /** Null for an ended link, and when the server's link key changed since the link was made: it still opens, but cannot be copied. */
@@ -367,6 +453,8 @@ export type ShareLink = {
   created: string
   revoked: string | null
   last_used: string | null
+  /** Empty once their account is gone. */
+  made_by: string
   brief_id: string
   keyword: string
 }
@@ -540,6 +628,8 @@ export type DayRange = { start: string; end: string }
 export type SiteSearch = {
   state: 'connect' | 'importing' | 'waiting' | 'ready'
   importing: boolean
+  /** An import is under way that nothing on the screen has to wait for. */
+  updating?: boolean
   days_done: number
   days_total: number
   problem: string
@@ -801,7 +891,7 @@ export type Performance = {
 }
 /** What people call a site. `suggested` is from its name and address, and used only once added. */
 export type BrandWords = { words: string[]; never: string[]; suggested: string[] }
-export type BrandPreview = { first: string | null; last: string | null; total: number; clicks: number; rows: { query: string; clicks: number; impressions: number; misspelled: boolean }[] }
+export type BrandPreview = { first: string | null; last: string | null; total: number; clicks: number | null; rows: { query: string; clicks: number; impressions: number; misspelled: boolean }[] }
 type PerformanceTotals = NonNullable<Performance['chart']>
 /** One way of telling branded searches apart (decision 0162). Without `branded`, `why` says why. */
 export type BrandSplit = {

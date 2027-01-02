@@ -111,6 +111,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | See what rose and fell across sites | `GET /api/v1/all-sites/across` |
 | List the sites that moved | `GET /api/v1/site-moves` |
 | See how a move went | `GET /api/v1/site-moves/{id}` |
+| List the reports built on a site | `GET /api/v1/sites/{id}/site-reports` |
+| Read what one says | `GET /api/v1/site-reports/{id}`, as [below](#read-a-report-you-built) |
+| List the links that share a site | `GET /api/v1/sites/{id}/links` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -574,7 +577,8 @@ has to be made by an owner or admin.
   nothing for some of the days, `notes` names it: its pages can look as if they gained or lost clicks.
 - `notes` says all of this in words.
 - `matched` adds up every row that matches, not only those given. It is empty by `appearance`, because one
-  result can have several.
+  result can have several, and when nothing came in for the dates: that is unknown, not 0. `previous` is empty when
+  nothing came in for the dates compared with.
 
 Google doesn't give every combination: hours go with pages and nothing else, for example. A question
 with no answer gets a 400 that lists the splits there are. So does one for a split Google refused
@@ -838,6 +842,23 @@ two can cover the same pages.
 
 All but the lists come with `notes`, which say in words what the figures leave out.
 
+## Read a report you built
+
+`GET /api/v1/site-reports/{id}` gives what a [report](share-figures.md#build-a-report) says now, or said when its
+figures were fixed, section by section. Each section has a `kind`, a `heading` and an `answer`:
+
+- `totals` and `chart` have the figures for the dates in `now`, and for the dates compared with in `before`.
+- Lists have `rows`, each with a `name`, `now` and `before`, and the `total` number of rows there are.
+- `published` has `rows` with a `title`, `address` and `day`.
+- `notes` has no answer. What was written is in `text`.
+
+Read the answer's `notes` first: they say what its figures leave out. A figure that is `null` isn't known,
+so don't count it as 0. When there are no figures for the dates, `period` is `null`.
+
+The list of links says who each is for, whether it still opens and when it was last opened. It leaves out the
+links' addresses, as anyone with one can open it, and who they are emailed to. Reports and links are made and
+changed only in the app. All of this needs a token made by an owner or an admin.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
@@ -875,6 +896,8 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "Read last month's report and tell me what changed since."
+- "Who still has a link to this site, and when did they last open it?"
 - "Run the low CTR report and suggest a better title for the first five pages."
 - "What changed on our site before clicks fell in November?"
 - "Did the new titles work?"

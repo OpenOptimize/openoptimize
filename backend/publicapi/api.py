@@ -86,6 +86,7 @@ from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, has
 from .reports import router as reports_router
 from .searchdata import router as search_router
 from .shapes import attempt_out, bearer_properties, full, publication_out, summary
+from .sharingdata import router as sharing_router
 from .sitegroups import router as groups_router
 
 MAX_PAGE_SIZE = 200
@@ -115,9 +116,9 @@ v1 = NinjaAPI(
     version="1",
     description=(
         "Create briefs, read them, score drafts against them, send drafts to WordPress, query the "
-        "Search Console figures of your sites, read what changed on them, and see which of their pages "
-        "are indexed, how fast people find them and which crawlers read them. Every request carries an "
-        "access token made by a "
+        "Search Console figures of your sites, read the reports built on them and what changed, and see "
+        "which of their pages are indexed, how fast people find them and which crawlers read them. Every "
+        "request carries an access token made by a "
         "workspace owner or admin. A token acts inside its workspace only, and can do only what the "
         "person who made it can do there now."
     ),
@@ -137,6 +138,7 @@ v1.add_router("", bing_router)
 v1.add_router("", alerts_router)
 v1.add_router("", all_sites_router)
 v1.add_router("", changes_router)
+v1.add_router("", sharing_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,

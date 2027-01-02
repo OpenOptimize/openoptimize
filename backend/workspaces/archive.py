@@ -133,6 +133,7 @@ from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import FollowedSearch, SavedReport, SearchCount
+from sharing.models import Brand, LinkEmail, SiteLink, SiteReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -243,6 +244,10 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SavedReport: "saved-reports.json",
     FollowedSearch: "followed-searches.json",
     PageScore: "page-scores.json",
+    SiteLink: "site-links.json",
+    LinkEmail: "site-link-emails.json",
+    Brand: "brand.json",
+    SiteReport: "site-reports.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     SiteChoice: "site-choices.json",
@@ -386,12 +391,13 @@ def share_token_hashes(workspace: Workspace) -> list[str]:
     unsealed is looked for by its stored hash, as written.
     """
     found = []
-    for link in ShareLink.objects.in_workspace(workspace).iterator(chunk_size=500):
-        token = link.token
-        if token:
-            found.append(hash_share_token(token.lower()))
-        elif stored := getattr(link, "token_hash", ""):
-            found.append(stored)
+    for model in (ShareLink, SiteLink):
+        for link in model.objects.in_workspace(workspace).iterator(chunk_size=500):
+            token = link.token
+            if token:
+                found.append(hash_share_token(token.lower()))
+            elif stored := getattr(link, "token_hash", ""):
+                found.append(stored)
     return found
 
 
@@ -951,6 +957,33 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             links.add(_row(link), _named(ShareLink))
             counts["share_links"] = counts.get("share_links", 0) + 1
         links.close()
+
+        shared = _JsonList(archive, path("site-links.json"), redactor)
+        for row in (
+            SiteLink.objects.in_workspace(workspace).filter(site__workspace=workspace).order_by("created")
+        ):
+            shared.add(_row(row), _named(SiteLink))
+        shared.close()
+
+        emailed = _JsonList(archive, path("site-link-emails.json"), redactor)
+        for row in LinkEmail.objects.in_workspace(workspace).filter(link__workspace=workspace).order_by("id"):
+            emailed.add(_row(row), _named(LinkEmail))
+        emailed.close()
+
+        brand = _JsonList(archive, path("brand.json"), redactor)
+        for row in Brand.objects.in_workspace(workspace):
+            brand.add(_row(row), _named(Brand, "logo"))
+        brand.close()
+
+        written = _JsonList(archive, path("site-reports.json"), redactor)
+        for row in (
+            SiteReport.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("created")
+            .iterator(chunk_size=50)
+        ):
+            written.add(_row(row), _named(SiteReport))
+        written.close()
 
         # What was paid for, call by call (decision 0050). The keywords and addresses in
         # `what` are text people chose, so they are checked like any other.

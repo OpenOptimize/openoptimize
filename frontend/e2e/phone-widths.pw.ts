@@ -124,3 +124,17 @@ test.describe('on a touch screen', () => {
     for (const name of ['Social title', 'Social description']) await expect(page.getByRole('textbox', { name })).toHaveCSS('font-size', '16px')
   })
 })
+
+for (const width of [...PHONES, 640, 1024]) {
+  test(`at ${width} px every shared link shows all it says and can be copied and ended`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 })
+    await page.goto('/links')
+    const list = page.getByRole('region', { name: 'Shared links' })
+    await expect(list.getByRole('button', { name: 'Copy link' }).first()).toBeVisible()
+    await expectNoPageOverflow(page)
+    expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    for (const part of [list.getByText('Last opened:').locator('visible=true').first(), list.getByRole('button', { name: 'End', exact: true }).first()]) {
+      expect(await sidewaysShown(part), 'it runs off the side').toBe(true)
+    }
+  })
+}

@@ -23,6 +23,7 @@ from accounts.api import allowed
 from accounts.models import Workspace
 from googledata import keywords, query, sitepages, sitepages_api
 from googledata.sitepages_api import PAGE_SIZE, Compare, PeriodOut, Range, RowOut, SearchOut
+from sharing import tables
 from sites import scoring
 from sites.models import Site
 from usage import budget
@@ -707,7 +708,7 @@ def _csv(name: str, head: list[str], rows: Iterable[list[Any]]) -> HttpResponse:
     out = io.StringIO()
     table = csv.writer(out)
     table.writerow(head)
-    table.writerows([sitepages_api._safe(c) if isinstance(c, str) else c for c in row] for row in rows)
+    table.writerows([tables.safe(c) if isinstance(c, str) else c for c in row] for row in rows)
     # The mark tells a spreadsheet it is UTF-8.
     response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{name}.csv"'

@@ -8,15 +8,31 @@ picks which of the stored splits can answer, and says with every answer what it 
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Set
+from collections.abc import Iterator, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import DataError, OperationalError, connection, transaction
-from django.db.models import Count, F, FloatField, Q, QuerySet, Sum
+from django.db.models import (
+    BigIntegerField,
+    BooleanField,
+    Case,
+    Count,
+    F,
+    FloatField,
+    Func,
+    IntegerField,
+    Max,
+    Q,
+    QuerySet,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Cast, Coalesce, NullIf, TruncMonth, TruncWeek
 from psycopg.pq import TransactionStatus
 
@@ -103,6 +119,10 @@ class Filter:
     operator: str
     # Any one of them. For an operator that starts with `not_`, none of them.
     values: list[str]
+    # Addresses it is also true of, where the text alone can't tell. With these it can have no text.
+    also: Sequence[int] | None = None
+    # And those it isn't true of, whatever their text.
+    never: Sequence[int] = ()
 
 
 @dataclass(frozen=True)
@@ -125,6 +145,21 @@ class Narrow:
     # Which rows of the answer are given, by `at_` figures and what they are grouped by.
     shown: Q = field(default_factory=Q)
     metrics: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Reach:
+    """What there is anything to say of. What isn't known is never 0, nor a change."""
+
+    # The dates, then those they are compared with.
+    known: list[bool]
+    # The same by property, when some of the site's properties are known and others aren't. A row
+    # that only the others have isn't known either.
+    known_by: list[set[UUID]] | None = None
+
+    @property
+    def fair(self) -> bool:
+        return all(self.known[1:])
 
 
 @dataclass(frozen=True)
@@ -257,7 +292,7 @@ def _checked(q: Question) -> set[str]:
     needed = {d for d in q.by if d not in ("day", "week", "month")} | {f.dimension for f in q.filters}
     needed |= q.narrow.needs
     for f in q.filters:
-        if not f.values or not all(_clean(v) for v in f.values):
+        if (not f.values and f.also is None) or not all(_clean(v) for v in f.values):
             raise Refused(f"The filter on {f.dimension} has no value.")
     if "appearance" in needed and "appearance" not in q.by:
         one = [f for f in q.filters if f.dimension == "appearance" and f.operator == "equals"]
@@ -305,6 +340,18 @@ def _clean(value: str) -> str:
     return value.replace("\x00", "").encode("utf-8", "replace").decode()
 
 
+class _AnyOf(Func):
+    """In a list sent as one value, as it can be too long to write out."""
+
+    template = "(%(expressions)s))"
+    arg_joiner = " = ANY("
+    output_field = BooleanField()
+
+
+def _one_of(addresses: Sequence[int]) -> Q:
+    return Q(_AnyOf(F("address_id"), Value(list(addresses), ArrayField(BigIntegerField()))))
+
+
 def _where(q: Question) -> Q:
     """The filters, all of which a row has to pass."""
     all_ = q.narrow.rows
@@ -317,6 +364,11 @@ def _where(q: Question) -> Q:
         for value in f.values:
             value = _clean(value)
             any_ |= Q((f"{at}__{lookup}", value.lower() if plain else value))
+        # With no text there is nothing for them to be taken from.
+        if f.never and f.values:
+            any_ &= ~_one_of(f.never)
+        if f.also or not f.values:
+            any_ |= _one_of(f.also or ())
         all_ &= ~any_ if negative else any_
     return all_
 
@@ -334,6 +386,7 @@ class _Known:
     periods: list[tuple[date, date]]
     found: SiteFigures
     kind: Kind
+    days: dict[UUID, set[date]]
     listed: set[date]
     held: set[date]
     missing: set[date]
@@ -397,6 +450,7 @@ def _known(workspace, site_id, q: Question) -> _Known:
         periods,
         found,
         kind,
+        days,
         listed,
         cover.held,
         missing,
@@ -420,7 +474,27 @@ def _final(workspace, site_id, q: Question) -> dict:
         if total.counted == Counted.PAGE and kind != Kind.PAGE_TOTAL:
             cut |= figures.coverage(workspace, used, q.source, Kind.PAGE_TOTAL, periods).cut
     short = total.partial or lacking
-    answer = _grouped(rows, q, periods)
+    # One of the site's properties can lack a day that another has, and then something is known of it.
+    held = (known.held - unknown) | _days_of(found.rows, unknown)
+    lost = missing | gone | unasked | unknown
+    late = figures.unfinished(known.days, periods) - held
+    come = [figures.knows(held, lost - held - late, late, period) for period in periods]
+    reach = Reach(come)
+    if q.by and len(used) > 1 and any(come):
+        by = figures.known_by(workspace, used, q.source, kind, known.days, periods)
+        if any(len(each) < len(used) for each in by):
+            reach = Reach(come, by)
+    whole = None
+    if not come[0]:
+        answer = {"matched": None, "total_rows": 0, "rows": []}
+    else:
+        answer = _grouped(rows, q, periods, reach)
+        if needed:
+            whole = {
+                "counted": total.counted.value,
+                "partial": short,
+                **_answers(_sum(total.rows, periods), periods, reach.fair),
+            }
     return {
         "source": q.source.value,
         "start": periods[0][0],
@@ -436,22 +510,32 @@ def _final(workspace, site_id, q: Question) -> dict:
             "cut_short": sorted(cut),
             "last_final": max(listed),
             "still_changing": [],
+            # Those a property may only have been quiet on, or not be up to yet.
+            "unsure": sorted({day for a in absent for day in a.unsure}),
+            # Those there is nothing to say of. Another property can have a day one is missing.
+            "blank": sorted((lost | late) - held),
+            # Whether anything came in for the dates, and for those they are compared with.
+            "reach": reach,
+            # How many of the days with anything to say of are missing, for each.
+            "gaps": [_gap(period, lost, held) for period in periods],
         },
         # The days any of the properties has it for, though another can lack them.
-        "known": (known.held - unknown) | _days_of(found.rows, unknown),
-        "whole": {
-            "counted": total.counted.value,
-            "partial": short,
-            **_answers(_sum(total.rows, periods), periods),
-        }
-        if needed
-        else None,
+        "known": held,
+        "whole": whole,
         **answer,
         "notes": [
+            *([] if come[0] else ["Nothing came in for these dates, so their figures are unknown, not 0."]),
+            *([] if reach.fair else ["Nothing came in for the dates compared with, so no change is given."]),
             *_notes(q, found, kind, periods, listed),
             *_short(short, needed, periods, missing, cut, unknown, absent, unasked),
         ],
     }
+
+
+def _gap(period: tuple[date, date], lost: set[date], held: set[date]) -> float:
+    first, last = period
+    gone, have = ({day for day in days if first <= day <= last} for days in (lost, held))
+    return len(gone) / len(gone | have) if gone else 0.0
 
 
 def rows_of(workspace, site_id, q: Question) -> QuerySet:
@@ -470,13 +554,16 @@ def figures_of(workspace, site_id, q: Question) -> SiteFigures:
     return replace(found, rows=found.rows.filter(_where(q)))
 
 
-def spread(workspace, site_id, q: Question, metric: str, edges: list[tuple[float, float]]) -> list[int]:
+def spread(
+    workspace, site_id, q: Question, metric: str, edges: list[tuple[float, float]], reach: Reach
+) -> list[int]:
     """How many of the answer's rows have a figure from each lower edge up to, and not including, the
-    upper one."""
+    upper one. `reach` is as the answer gives it."""
     with answering():
         rows = rows_of(workspace, site_id, q)
         periods = _periods(q, figures.listed_days(workspace, of_site(workspace, site_id), q.source))
-        groups = _groups(rows, q, periods).annotate(spread=Cast(_sortable(periods)[metric], FloatField()))
+        sorts = _sortable(periods, reach)
+        groups = _groups(rows, q, periods, reach).annotate(spread=Cast(sorts[metric], FloatField()))
         counts = {
             f"n_{n}": Count("spread", filter=Q(spread__gte=low, spread__lt=high))
             for n, (low, high) in enumerate(edges)
@@ -596,9 +683,10 @@ def _figures(row: dict, n: int) -> dict:
     }
 
 
-def _answers(row: dict, periods) -> dict:
+def _answers(row: dict, periods, fair: bool = True) -> dict:
+    """With nothing to compare with when none of those dates ever came in: that isn't 0."""
     now = _figures(row, 0)
-    if len(periods) == 1:
+    if len(periods) == 1 or not fair:
         return {**now, "previous": None, "change": None}
     before = _figures(row, 1)
     both = now["position"] is not None and before["position"] is not None
@@ -614,7 +702,7 @@ def _answers(row: dict, periods) -> dict:
     }
 
 
-def _sortable(periods) -> dict[str, Any]:
+def _sortable(periods, reach: Reach) -> dict[str, Any]:
     def real(name: str) -> Cast:
         return Cast(F(name), FloatField())
 
@@ -628,14 +716,25 @@ def _sortable(periods) -> dict[str, Any]:
         found["clicks_change"] = F("clicks_0") - F("clicks_1")
         found["impressions_change"] = F("impressions_0") - F("impressions_1")
         found["position_change"] = found["position"] - F("weighted_1") / NullIf(real("placed_1"), 0.0)
+        # A change from what isn't known is within no limit.
+        if not reach.fair:
+            found.update(dict.fromkeys(CHANGES, Value(None, output_field=FloatField())))
+        elif reach.known_by:
+            for name in CHANGES:
+                found[name] = Case(When(fair=1, then=Cast(found[name], FloatField())), default=None)
     return found
 
 
-def _groups(rows: QuerySet, q: Question, periods) -> QuerySet:
+def _groups(rows: QuerySet, q: Question, periods, reach: Reach) -> QuerySet:
     """A row for each of what is asked for, that is within the limits."""
     names = {f"by_{d}": _FIELDS[d] for d in q.by}
     groups = rows.order_by().values(**names).annotate(**_measures(periods))
-    sorts = _sortable(periods)
+    if reach.known_by:
+        now, *then = (_any_of(ids) for ids in reach.known_by)
+        groups = groups.annotate(now_known=now).filter(now_known=1)
+        if then:
+            groups = groups.annotate(fair=then[0])
+    sorts = _sortable(periods, reach)
     limited = _limited_by(q)
     # As they are, or half a click would be rounded to none.
     groups = groups.annotate(**{f"at_{m}": Cast(sorts[m], FloatField()) for m in limited})
@@ -649,15 +748,20 @@ def _groups(rows: QuerySet, q: Question, periods) -> QuerySet:
     return groups.filter(q.narrow.shown)
 
 
-def _grouped(rows: QuerySet, q: Question, periods) -> dict:
+def _any_of(properties: set[UUID]) -> Max:
+    """1 where any of a row's figures come from one of them."""
+    return Max(Case(When(property_id__in=properties, then=1), default=0, output_field=IntegerField()))
+
+
+def _grouped(rows: QuerySet, q: Question, periods, reach: Reach) -> dict:
     if not q.by:
-        return {"matched": _answers(_sum(rows, periods), periods), "total_rows": 0, "rows": []}
+        return {"matched": _answers(_sum(rows, periods), periods, reach.fair), "total_rows": 0, "rows": []}
     names = {f"by_{d}": _FIELDS[d] for d in q.by}
-    groups, sorts = _groups(rows, q, periods), _sortable(periods)
+    groups, sorts = _groups(rows, q, periods, reach), _sortable(periods, reach)
     sums = {name: Sum(name) for name in _measures(periods)}
     all_ = groups.aggregate(**{f"all_{k}": v for k, v in sums.items()}, count=Count("*"))
     time_ = next((d for d in q.by if d in TIMES), None)
-    if q.sort:
+    if q.sort and (reach.fair or q.sort not in CHANGES):
         key = F(f"by_{q.sort}") if q.sort in q.by else sorts[q.sort]
         # Time runs forward unless asked otherwise.
         down = q.descending is True if q.sort in TIMES else q.descending is not False
@@ -665,15 +769,22 @@ def _grouped(rows: QuerySet, q: Question, periods) -> dict:
     elif time_:
         order = [_ordered(F(f"by_{time_}"), q.descending is True), sorts["clicks"].desc()]
     else:
-        down = q.descending is not False
+        down = q.descending is not False or bool(q.sort)
         order = [_ordered(sorts["clicks"], down), _ordered(sorts["impressions"], down)]
     # The rest settle ties, or a row could be on two pages of the answer and another on none.
     page = groups.order_by(*order, *names)[q.offset : q.offset + q.limit]
+    whole = {k: all_[f"all_{k}"] for k in sums}
     return {
         # Appearances overlap, so all of them together is nothing.
-        "matched": None if "appearance" in q.by else _answers({k: all_[f"all_{k}"] for k in sums}, periods),
+        "matched": None if "appearance" in q.by else _answers(whole, periods, reach.fair),
         "total_rows": all_["count"],
-        "rows": [{**{d: _said(row[f"by_{d}"], d) for d in q.by}, **_answers(row, periods)} for row in page],
+        "rows": [
+            {
+                **{d: _said(row[f"by_{d}"], d) for d in q.by},
+                **_answers(row, periods, reach.fair and row.get("fair", 1) == 1),
+            }
+            for row in page
+        ],
     }
 
 
@@ -712,7 +823,7 @@ def _newest(workspace, site_id, q: Question) -> dict:
         raise Refused("There are no newer days than the final ones right now.")
     periods = [(days[0], days[-1])]
     listed = figures.listed_days(workspace, properties, q.source)
-    answer = _grouped(found.rows.filter(_where(q), day__in=days), q, periods)
+    answer = _grouped(found.rows.filter(_where(q), day__in=days), q, periods, Reach([True]))
     return {
         "source": q.source.value,
         "start": days[0],

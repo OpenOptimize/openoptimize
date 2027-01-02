@@ -85,7 +85,7 @@ If any days are missing, a note above the list says which.
   Google showed for at least one such query on these dates.
 - Select a heading to sort by it, and again to turn it around.
 - **Columns** hides what you don't need. This browser remembers.
-- **Export as CSV**, under the three dots, gives you the list as you've filtered it.
+- **Export to Excel** or **CSV**, under the three dots, gives you [every page that matches](share-figures.md#export-a-list).
 
 The filters are in the page's address, so you can bookmark a list or send it to someone.
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router'
-import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plug, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
+import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Palette, Plug, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { BingKeys } from '@/components/BingKeys'
+import { BrandSettings } from '@/components/BrandSettings'
 import { GoogleConnection } from '@/components/GoogleConnection'
 import { Sites } from '@/components/Sites'
 import { WordPressConnections } from '@/components/WordPressConnections'
@@ -78,6 +79,7 @@ export const SECTIONS: { slug: string; label: string; icon: typeof Building2; ne
   { slug: 'workspace', label: 'Workspace', icon: Building2, need: 'manage' },
   { slug: 'scoring', label: 'Scoring', icon: SlidersHorizontal, need: 'manage' },
   { slug: 'sites', label: 'Sites', icon: Globe, need: 'manage' },
+  { slug: 'branding', label: 'Branding', icon: Palette, need: 'manage' },
   { slug: 'people', label: 'People', icon: Users, need: 'manage' },
   { slug: 'integrations', label: 'Integrations', icon: Plug, need: 'manage' },
   { slug: 'api', label: 'API and webhooks', icon: Webhook, need: 'manage' },
@@ -374,6 +376,7 @@ const BODIES: Record<string, (d: Draft) => ReactNode> = {
   workspace: () => <WorkspaceSection />,
   scoring: (d) => <ScoringSection {...d} />,
   sites: () => <SitesSection />,
+  branding: () => <Panel title="Branding"><BrandSettings /></Panel>,
   people: () => <People />,
   integrations: () => <IntegrationsSection />,
   api: () => <Automation />,

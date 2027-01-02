@@ -29,10 +29,10 @@ from googledata.sitepages_api import (
     RowOut,
     SearchOut,
     _row,
-    _safe,
     market,
 )
 from googledata.sites_api import GONE
+from sharing import tables
 from sites import scoring
 from sites.models import Site
 from usage import budget
@@ -203,7 +203,7 @@ def _search(stand: visits.Standing, dates: sitepages.Dates | None) -> dict:
     return {
         **{
             name: getattr(stand, name)
-            for name in ("state", "importing", "days_done", "days_total", "problem")
+            for name in ("state", "importing", "updating", "days_done", "days_total", "problem")
         },
         "range": dates.range if dates else "",
         "compare": dates.compare if dates else "",
@@ -357,7 +357,7 @@ def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
     writer.writerow([HEADS[given.by], *names.values(), *before])
     for row in found["rows"]:
         name = _address(site, row["name"]) if given.by == "pages" else row["name"]
-        cells = [_safe(name), *(row["now"][m] for m in names)]
+        cells = [tables.safe(name), *(row["now"][m] for m in names)]
         if compared:
             cells += [(row["before"] or {}).get(m) for m in names]
         writer.writerow(cells)

@@ -47,6 +47,7 @@ from googleindex import checking as google_index
 from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteMove
 from publishing import holds as publish_holds
 from reports.models import FollowedSearch, SavedReport, SearchCount
+from sharing.models import LinkEmail, SiteLink, SiteReport
 from webvitals import reading as web_vitals
 from workspaces.delete import Mixed, check_constraints
 
@@ -566,6 +567,11 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
+        # A link before its emails, as when one is changed. Deleted as they were locked.
+        links = SiteLink.objects.in_workspace(workspace).filter(site=site)
+        held = list(links.select_for_update().order_by("id").values_list("id", flat=True))
+        for rows in (LinkEmail.objects.in_workspace(workspace).filter(link__in=held), links):
+            rows._raw_delete(rows.db)
         for model in (
             SiteScope,
             SiteMarket,
@@ -575,6 +581,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             PageScore,
             DismissedPage,
             DismissedIdea,
+            SiteReport,
             SavedReport,
             FollowedSearch,
             SearchCount,

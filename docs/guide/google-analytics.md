@@ -122,7 +122,8 @@ can't be filtered the same way.
 
 From the first import on, OpenOptimize looks for new days every six hours. Google
 can change a day for up to 12 days, so the last three are fetched again each time,
-and the others once a day. You can press **Import** at any time to do it now.
+and the others once a day. You can press **Import** at any time to do it now,
+here or on the site's **Analytics** screen.
 
 To turn this off for a property, clear **Import new days automatically** in the
 window. If other sites use the property, it changes there too.

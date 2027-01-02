@@ -128,6 +128,7 @@ function Words({ site, now, close, saved }: { site: Site; now: BrandWords; close
               {found.error ? <p className="text-over">{found.error.message}</p>
                 : !found.data ? <p className="text-muted-foreground">Looking…</p>
                   : found.data.first === null ? <p className="text-muted-foreground">There are no searches to look in yet.</p>
+                    : found.data.clicks === null ? <p className="text-muted-foreground">Searches for the last 28 days aren’t in yet.</p>
                     : found.data.rows.length === 0 ? <p className="text-muted-foreground">No searches in the last 28 days have these.</p>
                       : (
                         <>

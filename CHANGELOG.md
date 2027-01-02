@@ -16,6 +16,21 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 - **Connect Cloudflare.** Paste a Cloudflare token and OpenOptimize adds the Worker that counts crawlers, and its route, to your site. The token is used once
   and never stored, and a Worker or route of yours is never changed (decision 0240).
+- **Reports in the API and for AI agents.** Read a site's reports and list its shared links through the API and the MCP server. See [the guide](docs/guide/api.md#read-a-report-you-built) and decision 0236.
+- **Put your name, logo and color on what you share.** Set them in **Settings**, **Branding**, and they are on every link to a site's figures and every report. A color too faint to read is
+  made darker or lighter where it needs to be. See [the guide](docs/guide/share-figures.md#add-your-own-name-logo-and-color) and decision 0235.
+- **Email a report on a schedule.** A live report's link can go to up to 10 people every week or month. The email holds the link and none of the figures, and each person can stop theirs.
+  Needs mail settings. See [the guide](docs/guide/share-figures.md#email-it-on-a-schedule) and decision 0234.
+- **Build a report on a site.** Put headline figures, a chart, top lists, what rose and fell, what was published and your own notes in any order. Its figures can follow the dates, or
+  stay as they were. Send it as a link, or print it to PDF. For owners and admins. See [the guide](docs/guide/share-figures.md#build-a-report) and decision 0233.
+- **Send a client a link to a site's figures.** You choose the lists, figures, dates and filters, and can add a password and an end date. No account is needed, and nothing you
+  didn't choose is sent. **Shared links** now lists every link with who made it and when it was last opened. For owners and admins. See
+  [the guide](docs/guide/share-figures.md#send-a-link) and decision 0232.
+- **Export every Sites list to Excel or CSV**: Search Console's five tables, Pages, Opportunities, Content ideas and one page's queries. Every row that matches is there, with the
+  dates, the comparison, your filters and what is missing. CSV files now say this under the rows, after an empty line. Text that a spreadsheet would run as a formula
+  can't (decision 0231).
+- Dates that Search Console figures never came in for are shown as not known, instead of as 0, on the
+  Search Console, Pages and Opportunities screens and in their files.
 - **Read Google Analytics through the API and MCP server.** Visits by date, channel, source, AI tool, landing page, country, device or key event, and
   missing pages people land on, with what the figures leave out (decision 0148).
 - **Alerts can look at Google Analytics.** Visits or key events that fell, tracking that stopped, and figures that stopped coming in (decision 0147).

@@ -51,7 +51,8 @@ class ChooseIn(Schema):
 
 
 class ImportIn(Schema):
-    months: int = Field(ge=1, le=properties.MONTHS_MAX)
+    # Nothing keeps to how far back each property already goes.
+    months: int | None = Field(None, ge=1, le=properties.MONTHS_MAX)
 
 
 class PartOut(Schema):

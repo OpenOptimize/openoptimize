@@ -14,7 +14,8 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 
 from accounts.models import Workspace
-from googledata.sitepages_api import Compare, NumbersOut, PointOut, Range, SearchOut, _safe
+from googledata.sitepages_api import Compare, NumbersOut, PointOut, Range, SearchOut
+from sharing import tables
 from sites.models import Site
 
 from . import beside, crawl, linking, screen, state
@@ -233,7 +234,7 @@ def export(request: HttpRequest, site_id: UUID, given: Query[ListedIn]):
     writer = csv.writer(out)
     writer.writerow(["Query" if given.by == "queries" else "Page", *names.values(), *before])
     for row in rows:
-        cells = [_safe(row["name"]), *(row["now"][m] for m in names)]
+        cells = [tables.safe(row["name"]), *(row["now"][m] for m in names)]
         if compared:
             cells += [(row["before"] or {}).get(m) for m in names]
         writer.writerow(cells)

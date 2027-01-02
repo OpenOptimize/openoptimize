@@ -14,6 +14,7 @@ import type { AiReads, AtCloudflare, Crawled, CrawledAddresses, CrawlerLog, Craw
 import type { NotFoundList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 import type { Joined, Move, MoveList, PageChangeDetail, PageChangeList, Rereading, SearchUpdates, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult } from '../src/lib/types.ts'
+import type { Brand, LinkEmail, ReportSeen, ReportSetup, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, SiteReport, SiteReports } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -187,6 +188,7 @@ export function shareLinks(count: number): ShareLink[] {
     created: WHEN,
     revoked: null,
     last_used: i % 4 === 0 ? WHEN : null,
+    made_by: 'Sam',
     brief_id: BRIEF_ID,
     keyword: `how to clean gutters ${i + 1}`,
   }))
@@ -526,6 +528,24 @@ export class MockApi {
   optimizeCost: OptimizeCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
   guestPeople = 0
   performance: Performance | null = null
+  /** Links to a site's figures, what one can show, and each thing sent about them (decision 0232). */
+  siteLinks: SiteLinks = { links: [], types: [], countries: [] }
+  siteReports: SiteReports = { reports: [], sections: [], types: [], countries: [] }
+  brand: Brand = { name: '', accent: '', logo: '', logo_light: false }
+  /** Why links can't be emailed from here, or nothing. */
+  cannotEmail = ''
+  stopped: string[] = []
+  /** What a report says, here and through a link. */
+  reportSeen: ReportSeen | null = null
+  /** Why a report says nothing now. */
+  reportProblem = ''
+  siteReportsSent: [string, string, unknown][] = []
+  siteLinksSent: [string, string, unknown][] = []
+  /** What a visitor with a link sees, and the password it takes. */
+  view: SharedView | null = null
+  viewPassword = ''
+  viewScreens: Record<string, SharedChart | SharedTable> = {}
+  viewAsked: [string, Record<string, string>][] = []
   performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
   queryDetail: QueryDetail | null = null
   performanceAsked: Record<string, string>[] = []
@@ -904,6 +924,60 @@ export class MockApi {
       return json(made, 201)
     }
     if (method === 'GET' && path === '/links') return json(this.links)
+    if (path === '/brand') {
+      if (method === 'PUT') this.brand = { ...this.brand, ...(route.request().postDataJSON() as Partial<Brand>) }
+      return json(this.brand)
+    }
+    if (path === '/site-links/email') return json({ why_not: this.cannotEmail })
+    if (path === '/stop-emails') {
+      const { token } = route.request().postDataJSON() as { token: string }
+      this.stopped.push(token)
+      return token === 'mail-token' ? route.fulfill({ status: 204 }) : json({ detail: 'That address doesn’t work. Copy all of it from the email.' }, 404)
+    }
+    if (method === 'GET' && path === '/site-links') return json(this.siteLinks.links)
+    if (method === 'GET' && /^\/sites\/[^/]+\/links$/.test(path)) return json(this.siteLinks)
+    if (/^\/(sites\/[^/]+\/links|site-links\/[^/]+)$/.test(path)) {
+      const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as Pick<SiteLink, 'name' | 'shows' | 'ends'> & { password?: string; email?: Pick<LinkEmail, 'to' | 'every' | 'day'> | null })
+      this.siteLinksSent.push([method, path, sent])
+      const id = path.split('/')[2]!
+      const was = this.siteLinks.links.find((l) => l.id === id)
+      if (method === 'DELETE') {
+        this.siteLinks.links = this.siteLinks.links.map((l) => (l.id === id ? { ...l, revoked: WHEN, token: null } : l))
+        return route.fulfill({ status: 204 })
+      }
+      const { password, email, ...given } = sent!
+      const made: SiteLink = { id: 'v-new', token: 'view-token', site_id: 's1', site: 'Example', made_by: 'Sam', created: WHEN, revoked: null, last_used: null, report_id: null, report: '', ...(was as Partial<SiteLink>), ...given, email: email === undefined ? (was?.email ?? null) : email && { ...email, next_on: '2027-01-04', sent_at: null, stopped: 0, trouble: '' }, has_password: password === undefined ? (was?.has_password ?? false) : password !== '' }
+      this.siteLinks.links = [made, ...this.siteLinks.links.filter((l) => l !== was)]
+      return json(made, was ? 200 : 201)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/site-reports$/.test(path)) return json(this.siteReports)
+    if (/^\/(sites\/[^/]+\/site-reports|site-reports\/[^/]+)$/.test(path)) {
+      const id = path.split('/')[2]!
+      const was = this.siteReports.reports.find((r) => r.id === id)
+      if (method === 'GET') return was ? json({ report: was, seen: this.reportSeen, problem: this.reportProblem }) : json({ detail: 'That report is no longer here.' }, 404)
+      const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as ReportSetup)
+      this.siteReportsSent.push([method, path, sent])
+      this.siteReports.reports = this.siteReports.reports.filter((r) => r !== was)
+      if (!sent) return route.fulfill({ status: 204 })
+      const made: SiteReport = { id: was?.id ?? 'r-new', site_id: 's1', kept_at: sent.fixed ? WHEN : null, made_by: 'Sam', updated: WHEN, links: was?.links ?? 0, ...sent }
+      this.siteReports.reports = [made, ...this.siteReports.reports]
+      return json(made, was ? 200 : 201)
+    }
+    if (path.startsWith('/view/')) {
+      const [, , , what, id] = path.split('/')
+      if (!this.view) return json({ detail: 'This link is no longer active' }, 404)
+      if (what === 'unlock') {
+        if ((route.request().postDataJSON() as { password: string }).password !== this.viewPassword) return json({ detail: 'That isn’t the password.' }, 403)
+        this.viewPassword = ''
+        return route.fulfill({ status: 204 })
+      }
+      this.viewAsked.push([id ?? what ?? '', Object.fromEntries(url.searchParams)])
+      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, brand: null, report: false, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
+      if (what === 'site-icons') return json({ icons: {}, waiting: false })
+      if (what === 'report') return this.reportSeen ? json(this.reportSeen) : json({ detail: 'This link doesn’t show that.' }, 404)
+      if (what === 'screens') return this.viewScreens[id!] ? json(this.viewScreens[id!]) : json({ detail: 'This link doesn’t show that.' }, 404)
+      return json(this.view)
+    }
     const end = /^\/links\/([^/]+)$/.exec(path)
     if (method === 'DELETE' && end) {
       this.ended.push(end[1]!)

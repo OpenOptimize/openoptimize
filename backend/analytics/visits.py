@@ -99,6 +99,7 @@ class Standing:
 
     state: str
     importing: bool = False
+    updating: bool = False
     days_done: int = 0
     days_total: int = 0
     problem: str = ""
@@ -126,7 +127,8 @@ def standing(workspace, site_id) -> Standing:
         # Once an import has found nothing, a look for new days is no reason to wait.
         "ready" if held else "importing" if any(p.imported_at is None for p in busy) else "waiting",
         # A look at the newest days takes a moment, and nothing on the screen waits for it.
-        importing=any(p.status in BUSY and p.imported_at is None for p in found),
+        importing=any(p.imported_at is None for p in busy),
+        updating=bool(busy),
         days_done=sum(p.days_done for p in busy),
         days_total=sum(p.days_total for p in busy),
         problem=next((text for text, stops in said.values() if stops), ""),

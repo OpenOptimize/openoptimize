@@ -70,7 +70,8 @@ class PreviewOut(Schema):
     first: date | None
     last: date | None
     total: int
-    clicks: int
+    # None when what was searched on those days isn't in, which isn't none of it.
+    clicks: int | None
     rows: list[FoundOut]
 
 
@@ -171,7 +172,7 @@ def preview(request: HttpRequest, site_id: UUID, payload: WordsIn):
         "first": first,
         "last": last,
         "total": said["total_rows"],
-        "clicks": said["matched"]["clicks"],
+        "clicks": said["matched"] and said["matched"]["clicks"],
         "rows": [
             {**row, "misspelled": not (exact and exact.search(brands.small(row["query"])))}
             for row in said["rows"]
@@ -273,14 +274,14 @@ def _sides(
             asked.narrow, needs=asked.narrow.needs | extra.needs, rows=asked.narrow.rows & extra.rows
         )
         found = performance.chart(workspace, site_id, replace(asked, narrow=narrow))
-        if found["missing"]:
+        if found["lacking"]:
             # Fewer days in either would look like a rise or a fall.
             found["previous"] = None
         return _drawn({**found, "changing": []})
 
     branded, other = chart(side(True)), chart(side(False))
     days = sitepages.days_in(asked.periods[:1])
-    missing = [d for d in branded["missing"] if d in days]
+    missing = [d for d in branded["lacking"] if d in days]
     return {
         "branded": branded,
         "other": other,

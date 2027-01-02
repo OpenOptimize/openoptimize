@@ -3,8 +3,6 @@ owners and admins (docs/decisions/0071)."""
 
 from __future__ import annotations
 
-import csv
-import io
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -22,11 +20,14 @@ from accounts.api import allowed
 from accounts.models import Workspace
 from filters import kept, tree
 from filters.sql import Compiler, Split, split
+from sharing import tables
+from sharing.tables import Column
 from sites import scoring
 from usage import budget
 
-from . import keywords, performance, properties, query, sitepages
+from . import exports, keywords, performance, properties, query, sitepages
 from .countries import two_letters
+from .figures import Counted
 from .models import Source
 from .sitepages_api import (
     PAGE_SIZE,
@@ -37,7 +38,6 @@ from .sitepages_api import (
     RowOut,
     SearchOut,
     _row,
-    _safe,
     _search,
     market,
 )
@@ -54,6 +54,14 @@ HEADS = {
     "devices": "Device",
     "dates": "Date",
 }
+TITLES = {
+    "queries": "Queries",
+    "pages": "Pages",
+    "countries": "Countries",
+    "devices": "Devices",
+    "dates": "Dates",
+}
+BANDED = {"3": "1 to 3", "10": "4 to 10", "20": "11 to 20", "more": "Past 20"}
 
 
 class PerformanceIn(Schema):
@@ -178,12 +186,18 @@ def _dates(
 def _filters(
     workspace: Workspace, site_id: UUID, given: PerformanceIn, asked: performance.Asked, by: str = ""
 ) -> Split:
+    return split(_chosen(workspace, site_id, given, asked.even, by))
+
+
+def _chosen(
+    workspace: Workspace, site_id: UUID, given: PerformanceIn, even: bool, by: str = ""
+) -> tree.Group:
     # What a row is called, as filters on the table were once written.
     name = {"queries": "query", "pages": "address"}.get(by, "")
     group = kept.read(workspace, site_id, given.filters, tree.CONSOLE, name)
     # One by a change is kept for when there is a fair one again. Before they are split, or what it is
     # joined to would still be held for one on a figure.
-    return split(group if asked.even else tree.without_changes(group))
+    return group if even else tree.without_changes(group)
 
 
 def _asked(
@@ -194,8 +208,8 @@ def _asked(
     asked = performance.Asked(
         source,
         dates.periods,
-        given.country.lower(),
-        device,
+        country=given.country.lower(),
+        device=device,
         to_the_last=dates.periods[0][1] == dates.last,
     )
     # First, as what is asked of a change means nothing without them.
@@ -240,6 +254,31 @@ def _figure(name: str, now: dict, before: dict | None) -> float | None:
     return None if was is None or now[metric] is None else now[metric] - was
 
 
+def _shown_search(
+    workspace: Workspace,
+    site_id: UUID,
+    stand: sitepages.Standing,
+    dates: sitepages.Dates | None,
+    asked: performance.Asked | None,
+    chart: dict | None,
+) -> dict:
+    """How the site stands, and what is missing from the kind of search shown."""
+    search = _search(Standing(workspace, stand, dates), site_id) or {}
+    if dates is None or asked is None or chart is None:
+        return search
+    # A split that isn't in says so itself. The days are not at fault.
+    splits = asked.country or asked.device or asked.narrow.needs
+    missing = [] if chart["absent"] and splits else chart["missing"]
+    return {
+        **search,
+        "before": search["before"] if chart["previous"] else None,
+        "importing": performance.filling(workspace, site_id),
+        "missing": {"days": len(missing), "first": missing[0], "last": missing[-1]} if missing else None,
+        "partial": chart["partial"] and not chart["absent"],
+        "empty": performance.empty_days(workspace, site_id, asked.source, dates.first, dates.last),
+    }
+
+
 def _drawn(chart: dict) -> dict:
     return {**chart, "now": {m: chart[m] for m in query.METRICS}, "before": chart["previous"]}
 
@@ -252,8 +291,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
         types = performance.types(workspace, site_id)
         source = given.type if given.type in types else Source.WEB
         stand, dates = _dates(workspace, site_id, given, source)
-        search = _search(Standing(workspace, stand, dates), site_id)
-        chart = None
+        asked = chart = None
         countries: list[str] = []
         if dates is not None:
             asked = _asked(workspace, site_id, source, dates, given)
@@ -262,19 +300,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
             if asked.country and asked.country not in countries:
                 # Still named, though it has nothing on these dates.
                 countries.append(asked.country)
-            # A split that isn't in says so itself. The days are not at fault.
-            splits = asked.country or asked.device or asked.narrow.needs
-            missing = [] if chart["absent"] and splits else chart["missing"]
-            search = {
-                **search,
-                "before": search["before"] if chart["previous"] else None,
-                "importing": performance.filling(workspace, site_id),
-                "missing": {"days": len(missing), "first": missing[0], "last": missing[-1]}
-                if missing
-                else None,
-                "partial": chart["partial"] and not chart["absent"],
-                "empty": performance.empty_days(workspace, site_id, source, dates.first, dates.last),
-            }
+        search = _shown_search(workspace, site_id, stand, dates, asked, chart)
     return {
         "search": search,
         "type": source,
@@ -303,7 +329,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
             found = performance.table(workspace, site_id, asked, listed, PAGE_SIZE, (page - 1) * PAGE_SIZE)
         bands = None
         if given.by == "queries" and not found["absent"]:
-            bands = performance.bands(workspace, site_id, asked, listed)
+            bands = performance.bands(workspace, site_id, asked, listed, found["reach"])
         rows = found["rows"]
         if given.by == "queries":
             best = performance.page_for(workspace, site_id, asked, [row["name"] for row in rows])
@@ -359,6 +385,16 @@ def get_query(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn], 
 @router.get("/sites/{site_id}/performance.csv", response={200: None})
 def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
     """The whole table, with its filters and in its order."""
+    return _export_table(request, site_id, given, "csv")
+
+
+@router.get("/sites/{site_id}/performance.xlsx", response={200: None})
+def export_table_to_excel(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
+    """The same, for Excel."""
+    return _export_table(request, site_id, given, "xlsx")
+
+
+def _export_table(request: HttpRequest, site_id: UUID, given: TableIn, as_: tables.Format) -> HttpResponse:
     with _answering():
         workspace = _site(request, site_id)
         asked, _last = _needed(workspace, site_id, given, given.by)
@@ -366,23 +402,59 @@ def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
             raise HttpError(400, "Google doesn't split this kind of search that way.")
         listed = _listed(workspace, site_id, asked, given)
         found = performance.table(workspace, site_id, asked, listed, performance.EVERY, 0)
-    names = {"clicks": "Clicks", "impressions": "Impressions", "ctr": "CTR", "position": "Position"}
-    if not performance.places(asked.source):
-        del names["position"]
-    out = io.StringIO()
-    writer = csv.writer(out)
-    compared = len(asked.periods) > 1
-    before = [f"{label} before" for label in names.values()] if compared else []
-    writer.writerow([HEADS[given.by], *names.values(), *before])
-    for row in found["rows"]:
-        name = row["name"]
+        stand, dates = _dates(workspace, site_id, given, asked.source)
+        chart = performance.chart(workspace, site_id, asked)
+        search = _shown_search(workspace, site_id, stand, dates, asked, chart)
+        site = exports.site_of(workspace, site_id)
+        narrowed_by = _narrowed_by(workspace, site_id, given, asked.even)
+    placed, compared = performance.places(asked.source), len(asked.periods) > 1
+
+    def name(row: dict) -> str | date:
         if given.by == "countries":
-            name = two_letters(name) or name
-        cells = [_safe(name), *(row["now"][m] for m in names)]
-        if compared:
-            cells += [(row["before"] or {}).get(m) for m in names]
-        writer.writerow(cells)
-    # The mark tells a spreadsheet it is UTF-8.
-    response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="search-console-{given.by}.csv"'
-    return response
+            return two_letters(row["name"]) or row["name"]
+        return date.fromisoformat(row["name"]) if given.by == "dates" else row["name"]
+
+    def cells(row: dict) -> list:
+        before = exports.cells(row["before"], placed) if compared else []
+        return [name(row), *exports.cells(row["now"], placed), *before]
+
+    first = Column(HEADS[given.by], "day" if given.by == "dates" else "text")
+    sheet = tables.Sheet(
+        TITLES[given.by],
+        [first, *exports.figures(placed, compared)],
+        # As on the screen: a split that isn't all in would pass for the whole of it.
+        (cells(row) for row in ([] if found["absent"] else found["rows"])),
+        exports.facts(
+            site,
+            asked.periods,
+            *exports.search_facts(asked.source, asked.country, asked.device),
+            *narrowed_by,
+        ),
+        _notes(given.by, asked.source, found, search),
+    )
+    return tables.answer(sheet, as_, site.name, "search console", given.by, exports.dated(asked.periods))
+
+
+def _narrowed_by(workspace: Workspace, site_id: UUID, given: TableIn, even: bool) -> list[tuple[str, str]]:
+    """Only what the table went by: dates are never searched or kept to growing ones, and a change needs
+    fair dates."""
+    named = given.by in ("queries", "pages")
+    return [
+        ("Search", given.q.strip() if named else ""),
+        ("Position", BANDED.get(given.band, "") if given.by == "queries" else ""),
+        ("Shown", given.show.capitalize() if even and given.by != "dates" else ""),
+        ("Filters", exports.filters(workspace, site_id, _chosen(workspace, site_id, given, even, given.by))),
+    ]
+
+
+def _notes(by: str, source: Source, found: dict, search: dict) -> list[str]:
+    if found["absent"]:
+        return [exports.ABSENT]
+    said = exports.left_out(search, found)
+    if by == "queries":
+        said = [note for note in said if note != exports.SOME] + [exports.RARE]
+    if found["counted"]:
+        said.append(exports.BY_PAGE if found["counted"] == Counted.PAGE else exports.BY_PROPERTY)
+    if source.endswith("-ai"):
+        said.append(exports.AI)
+    return said
