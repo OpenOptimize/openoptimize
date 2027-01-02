@@ -28,7 +28,10 @@ site, or turn a check off.
   and that is said.
 - **A usual week is the middle one of the four before.** A fall must also be more than
   chance: three times the square root of what was expected.
-- **A dip that comes every year is left out**, when there are figures for last year.
+- **A dip that comes every year is left out**, when there are figures for last year. A week
+  counting had stopped in last year says nothing about that, so the fall is said. A site that
+  all but closes each year at the same time is then told so each year: better than silence
+  about a fall that is real.
 - **Counting is compared with the same weekdays**, and with the quietest of the last
   four. A site nobody visits on weekends hasn't stopped then. It works again once a day
   has a quarter of its usual visits.
@@ -40,7 +43,8 @@ site, or turn a check off.
 - **An open fall is over at half its limits**, and after 8 weeks it is how things are now.
 - **A missing day is never a fall.** The check says it can't say, and is asked again.
 - **A fall names what fell most**: the channels, and the pages or key events behind it. It
-  never says why.
+  never says why. They are compared with the newest whole week before it that had counting
+  in it, as the days of a stop would name the wrong ones.
 
 ## Consequences
 
