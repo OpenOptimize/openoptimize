@@ -234,7 +234,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         )}
       </div>
       <p className="ev-note">
-        Built from {read.length - own} pages ranking for “{brief.keyword}” in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by address (+)`},
+        Built from {read.length - own} pages ranking for “{brief.keyword}” in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by URL (+)`},
         fetched {shortDate(brief.fetchedAt)}. Scorer {result.scorer}. Typical length:{' '}
         {brief.words.min.toLocaleString('en-AU')}–{brief.words.max.toLocaleString('en-AU')} words.
         {brief.words.goal ? ` Word goal set for this brief: ${brief.words.goal.toLocaleString('en-AU')}.` : ''}

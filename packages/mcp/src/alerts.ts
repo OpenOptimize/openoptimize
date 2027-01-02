@@ -67,7 +67,7 @@ export function registerAlerts(server: McpServer, api: OpenOptimizeApi): void {
       title: 'List alerts',
       description:
         'What changed on a site, or on every site: clicks or impressions that fell, pages losing clicks or rising, searches that left or reached the top 10, pages that stopped appearing, imports that stopped, and alerts people set up. ' +
-        'Found by fixed rules over stored figures; open ones come most serious first. Use it to answer “what needs a look?”. ' +
+        'Found by fixed rules over stored data; open ones come most serious first. Use it to answer “what needs a look?”. ' +
         'No alerts does not mean nothing changed: read the notes, which name the checks that are off or can’t answer yet, and pass on any that matter.',
       inputSchema: z.strictObject({
         site_id: z.string().min(1).optional().describe('One site’s, by its ID from list_sites. Left out, every site’s'),
@@ -89,7 +89,7 @@ export function registerAlerts(server: McpServer, api: OpenOptimizeApi): void {
     'get_alert',
     {
       title: 'Read an alert',
-      description: 'One alert in full: the pages or searches behind it with their figures, its figure by day, how the check decides, and what the figures leave out. To go deeper, ask query_search_console about the same pages and days.',
+      description: 'One alert in full: the pages or searches behind it with their data, its value by day, how the check decides, and what the data leave out. To go deeper, ask query_search_console about the same pages and days.',
       inputSchema: z.strictObject({ id: z.string().min(1).describe('The alert ID, from list_alerts') }),
       annotations: READS,
     },

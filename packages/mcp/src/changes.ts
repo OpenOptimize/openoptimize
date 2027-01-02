@@ -12,7 +12,7 @@ const READS = { readOnlyHint: true, openWorldHint: false } as const
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
 const site = z.string().min(1).describe('The site ID, from list_sites')
-const address = z.string().min(1).optional().describe('Only what is about the page with this address. A page that moved answers to any address it had')
+const address = z.string().min(1).optional().describe('Only what is about the page with this URL. A page that moved answers to any URL it had')
 const page = z.number().int().min(1).optional().describe('Which page of the list (default 1)')
 const pageSize = z.number().int().min(1).max(200).optional().describe('How many to a page, up to 200 (default 50)')
 
@@ -51,7 +51,7 @@ const UPDATE: Record<SiteUpdate['state'], string> = {
   announced: 'announced, not started',
   running: 'still rolling out',
   early: 'too early to say',
-  missing: 'can’t say: there aren’t figures for every day compared',
+  missing: 'can’t say: there aren’t data for every day compared',
   few: 'can’t say: too few clicks',
   short: 'can’t say if the change is unusual: too little history',
   up: 'clicks did better than is ordinary here',
@@ -61,19 +61,19 @@ const UPDATE: Record<SiteUpdate['state'], string> = {
 
 function update(u: SiteUpdate): string {
   const when = u.start ? days(u.start, u.end) : u.announced ? `announced ${u.announced}` : 'no date'
-  const lines = [`- ${u.name}, ${when}: ${UPDATE[u.state]}${u.state === 'early' && u.ready ? ` (needs figures up to ${u.ready})` : ''}`]
+  const lines = [`- ${u.name}, ${when}: ${UPDATE[u.state]}${u.state === 'early' && u.ready ? ` (needs data up to ${u.ready})` : ''}`]
   if (u.change !== null) lines.push(`  ${u.source} clicks ${u.clicks_before} before and ${u.clicks_after} after (${signed(u.change)})` + (u.ordinary ? `. Ordinary here: ${signed(u.ordinary.low)} to ${signed(u.ordinary.high)}` : ''))
   if (u.also.length) lines.push(`  In the same weeks, so not told apart: ${u.also.join(', ')}`)
   return lines.join('\n')
 }
 
 const seoTest = (t: SeoTest) =>
-  `- ${t.name} [${t.id}]: changed ${t.changed}, ${t.weeks} weeks each side, ${t.over ? 'ready to read' : `needs figures up to ${t.ready}`}. ${about(t.pages)}` +
+  `- ${t.name} [${t.id}]: changed ${t.changed}, ${t.weeks} weeks each side, ${t.over ? 'ready to read' : `needs data up to ${t.ready}`}. ${about(t.pages)}` +
   (t.score === null ? '' : `. Content score ${t.score_before === null ? 'not known' : Math.round(t.score_before)} before and ${Math.round(t.score)} after`)
 
 const FOUND: Record<SeoTestResult['state'], string> = {
   early: 'Too early to say.',
-  missing: 'Can’t say: there aren’t figures for every day compared.',
+  missing: 'Can’t say: there aren’t data for every day compared.',
   few: 'Can’t say: too few clicks.',
   short: 'Can’t say: too little history before the change.',
   alone: 'Can’t say: too few similar pages stayed the same.',
@@ -166,13 +166,13 @@ export function registerChanges(server: McpServer, api: OpenOptimizeApi): void {
     'get_search_updates',
     {
       title: 'See what Google’s updates did',
-      description: 'Google’s search updates since a site’s figures begin, and whether its clicks changed by more than they ordinarily do. Says so when it is too early or there is too little data. Never say an update caused a change: say what the clicks did.',
+      description: 'Google’s search updates since a site’s data begins, and whether its clicks changed by more than they ordinarily do. Says so when it is too early or there is too little data. Never say an update caused a change: say what the clicks did.',
       inputSchema: z.strictObject({ site_id: site }),
       annotations: READS,
     },
     guarded(async ({ site_id }: { site_id: string }) => {
       const data = await api.searchUpdates(site_id)
-      return ok([...noted(data.notes), ...(data.items.length ? data.items.map(update) : ['No updates since this site’s figures begin.'])].join('\n'), { ...data })
+      return ok([...noted(data.notes), ...(data.items.length ? data.items.map(update) : ['No updates since this site’s data begins.'])].join('\n'), { ...data })
     }),
   )
 
@@ -180,7 +180,7 @@ export function registerChanges(server: McpServer, api: OpenOptimizeApi): void {
     'list_seo_tests',
     {
       title: 'List SEO tests',
-      description: 'The SEO tests of a site: which pages were changed, when, and whether there are enough days of figures to read it. Tests are started in the app.',
+      description: 'The SEO tests of a site: which pages were changed, when, and whether there are enough days of data to read it. Tests are started in the app.',
       inputSchema: z.strictObject({ site_id: site, page, page_size: pageSize }),
       annotations: READS,
     },
@@ -208,7 +208,7 @@ export function registerChanges(server: McpServer, api: OpenOptimizeApi): void {
     'list_moved_pages',
     {
       title: 'List pages that moved',
-      description: 'Old addresses and the page each is now. The two have one history in the app, but query_search_console still answers by address, so ask it for both to have all of a page’s clicks.',
+      description: 'Old URLs and the page each is now. The two have one history in the app, but query_search_console still answers by URL, so ask it for both to have all of a page’s clicks.',
       inputSchema: z.strictObject({ site_id: site, address, page, page_size: pageSize }),
       annotations: READS,
     },

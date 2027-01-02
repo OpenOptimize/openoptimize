@@ -31,17 +31,17 @@ const days = { start: '2026-11-03', end: '2026-11-30', compared_with: { start: '
 describe('tools about several sites', () => {
   it('compare_sites gives the total first, who is left out, and why a site has no change', async () => {
     const { calls, call } = await connect([{ body: {
-      ...days, notes: ['Some figures can be too low.'],
-      sites: [{ ...a, home: 'https://a.example/', first: '2025-01-01', last: '2026-11-30', figures: fell, partial: true, why: '' }, { ...b, home: 'https://b.example/', first: null, last: null, figures: null, partial: false, why: 'it has no figures yet' }],
-      total: { figures: fell, partial: false, counted: [a], left_out: [{ ...b, why: 'waiting', said: 'it has no figures yet' }] },
+      ...days, notes: ['Some data can be too low.'],
+      sites: [{ ...a, home: 'https://a.example/', first: '2025-01-01', last: '2026-11-30', figures: fell, partial: true, why: '' }, { ...b, home: 'https://b.example/', first: null, last: null, figures: null, partial: false, why: 'it has no data yet' }],
+      total: { figures: fell, partial: false, counted: [a], left_out: [{ ...b, why: 'waiting', said: 'it has no data yet' }] },
     } }])
     const said = text(await call('compare_sites', { group: 'g1', compare: 'last_year' }))
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/all-sites?compare=last_year&group=g1`)
-    expect(said).toContain('Note: Some figures can be too low.')
+    expect(said).toContain('Note: Some data can be too low.')
     expect(said).toContain('Total of Harbor: 60 clicks')
-    expect(said).toContain('Left out: Pine (it has no figures yet)')
-    expect(said).toContain('- Harbor [s1] (can be too low): 60 clicks')
-    expect(said).toContain('- Pine [s2]: no figures. it has no figures yet')
+    expect(said).toContain('Left out: Pine (it has no data yet)')
+    expect(said).toContain('- Harbor [s1] (may be low): 60 clicks')
+    expect(said).toContain('- Pine [s2]: no data. it has no data yet')
     expect(said.indexOf('Note:')).toBeLessThan(said.indexOf('Total of'))
   })
 
@@ -49,7 +49,7 @@ describe('tools about several sites', () => {
     const fall = { ...a, start: '2026-11-03', end: '2026-11-30', compared_with: days.compared_with, clicks_lost: 40, beyond_the_season: 30, lost_last_year_percent: 10, cause: 'shown', page: { address: 'https://a.example/x', clicks: 25 } }
     const { call } = await connect([{ body: { stopped: [{ why: 'Reconnect Google.', sites: [b] }], falls: [fall, { ...fall, lost_last_year_percent: null, page: null }], seasonal: [], notes: [] } }, { body: { stopped: [], falls: [], seasonal: [b], notes: [] } }])
     const said = text(await call('sites_needing_attention'))
-    expect(said).toContain('Figures stopped for Pine [s2]: Reconnect Google.')
+    expect(said).toContain('Data stopped for Pine [s2]: Reconnect Google.')
     expect(said).toContain('Harbor [s1] lost 40 clicks (30 more than the season explains, as it lost 10% at this time last year)')
     expect(said).toContain('last year isn’t known')
     expect(said).toContain('Most from https://a.example/x, 25.')

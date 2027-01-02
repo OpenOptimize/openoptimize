@@ -18,7 +18,7 @@ const known = (n: number | null) => (n === null ? 'unknown' : count(n))
 const noted = (notes: string[]) => notes.map((n) => `Note: ${n}`)
 const leftOut = (left: LeftOut[]) => (left.length ? [`Left out: ${left.map((l) => `${l.name} (${l.said})`).join('; ')}`] : [])
 const days = (a: Pick<AllSites, 'start' | 'end' | 'compared_with'>) =>
-  a.start ? `${a.start} to ${a.end}${a.compared_with ? `, compared with ${a.compared_with.start} to ${a.compared_with.end}` : ''}` : 'No site has figures yet'
+  a.start ? `${a.start} to ${a.end}${a.compared_with ? `, compared with ${a.compared_with.start} to ${a.compared_with.end}` : ''}` : 'No site has data yet'
 const more = (a: { total_rows: number; page: number; page_size: number }) => (a.page * a.page_size < a.total_rows ? [`More: ask again with page ${a.page + 1} (${count(a.total_rows)} in all).`] : [])
 
 export function formatAllSites(a: AllSites): string {
@@ -26,7 +26,7 @@ export function formatAllSites(a: AllSites): string {
   if (a.total) {
     lines.push(`Total of ${names(a.total.counted) || 'no sites'}${a.total.partial ? ' (SHORT: some days are missing or cut short)' : ''}: ${a.total.figures ? figures(a.total.figures) : 'unknown'}`, ...leftOut(a.total.left_out))
   }
-  lines.push(...a.sites.map((s) => `- ${site(s)}${s.partial ? ' (can be too low)' : ''}: ${s.figures ? figures(s.figures) : 'no figures'}${s.why ? `. ${s.why}` : ''}`))
+  lines.push(...a.sites.map((s) => `- ${site(s)}${s.partial ? ' (may be low)' : ''}: ${s.figures ? figures(s.figures) : 'no data'}${s.why ? `. ${s.why}` : ''}`))
   if (a.sites.length === 0) lines.push('No site has a Search Console property.')
   return lines.join('\n')
 }
@@ -34,7 +34,7 @@ export function formatAllSites(a: AllSites): string {
 export function formatAttention(a: SitesAttention): string {
   const cause = { shown: 'shown less often in Google', clicked: 'clicked less often when shown', both: 'shown less often, and clicked less often when shown' }
   const lines = noted(a.notes)
-  for (const s of a.stopped) lines.push(`- Figures stopped for ${s.sites.map(site).join(', ')}: ${s.why}`)
+  for (const s of a.stopped) lines.push(`- Data stopped for ${s.sites.map(site).join(', ')}: ${s.why}`)
   for (const f of a.falls) {
     const season = f.lost_last_year_percent === null ? 'last year isn’t known' : f.lost_last_year_percent > 0 ? `${count(f.beyond_the_season)} more than the season explains, as it lost ${f.lost_last_year_percent}% at this time last year` : 'it lost none at this time last year'
     lines.push(`- ${site(f)} lost ${count(f.clicks_lost)} clicks (${season}), ${f.start} to ${f.end} against ${f.compared_with.start} to ${f.compared_with.end}: ${cause[f.cause]}.${f.page ? ` Most from ${f.page.address}, ${count(f.page.clicks)}.` : ''}`)
@@ -66,7 +66,7 @@ export function formatMove(m: SiteMoveReport): string {
     lines.push(`Old site before the move, ${m.before.start} to ${m.before.end}: ${known(m.clicks_before)} clicks.`, `Since, ${m.now.start} to ${m.now.end}: old site ${known(m.clicks_old)}, new site ${known(m.clicks_new)}.`)
     if (m.change_last_year_percent !== null) lines.push(`Both changed ${m.change_last_year_percent}% between the same dates a year before.`)
   } else {
-    lines.push('There are no figures from after the move yet.')
+    lines.push('There is no data from after the move yet.')
   }
   const states = Object.entries(m.pages_by_state)
   if (states.length) lines.push(`Old pages: ${states.map(([state, n]) => `${count(n)} ${state}`).join(', ')}.`)
@@ -109,7 +109,7 @@ export function registerAllSites(server: McpServer, api: OpenOptimizeApi): void 
     'sites_needing_attention',
     {
       title: 'See which sites need attention',
-      description: 'Where to look first with many sites: those whose figures stopped coming in, and those that lost many clicks over their newest 28 days beyond what they lost at this time last year, worst first, with why and the page that lost most.',
+      description: 'Where to look first with many sites: those with no new data, and those that lost many clicks over their newest 28 days beyond what they lost at this time last year, worst first, with why and the page that lost most.',
       inputSchema: z.strictObject({ group }),
       annotations: READS,
     },
@@ -129,7 +129,7 @@ export function registerAllSites(server: McpServer, api: OpenOptimizeApi): void 
       inputSchema: z.strictObject({
         what: z.enum(['searches', 'pages', 'competing']).optional().describe('Default searches'),
         way: z.enum(['fell', 'rose']).optional().describe('Default fell. Not used for competing'),
-        contains: z.string().max(200).optional().describe('Only searches or addresses with this text'),
+        contains: z.string().max(200).optional().describe('Only searches or URLs with this text'),
         start,
         end,
         compare: z.enum(['previous', 'last_year']).optional().describe('Default previous'),
@@ -149,7 +149,7 @@ export function registerAllSites(server: McpServer, api: OpenOptimizeApi): void 
     {
       title: 'See how a site move went',
       description:
-        'For a site that moved to a new address: clicks of the old and new site since beside those before, and the old pages that haven’t come across, most clicks lost first. ' +
+        'For a site that moved to a new URL: clicks of the old and new site since beside those before, and the old pages that haven’t come across, most clicks lost first. ' +
         'Without `move_id` it lists the moves there are, which are added in the app.',
       inputSchema: z.strictObject({ move_id: z.string().min(1).optional().describe('From this tool without it'), show: z.enum(['left', 'all']).optional().describe('Default left: only pages not across yet'), page }),
       annotations: READS,

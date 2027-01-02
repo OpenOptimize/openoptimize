@@ -35,13 +35,13 @@ const text = (r: CallToolResult) => r.content.map((c) => (c.type === 'text' ? c.
 const expectAuth = (c: Call) => expect(c.headers.Authorization).toBe(`Bearer ${TOKEN}`)
 
 describe('readConfig', () => {
-  it('needs both the address and the token', () => {
+  it('needs both the URL and the token', () => {
     const missing = readConfig({})
     expect('problems' in missing && missing.problems).toHaveLength(2)
     expect(JSON.stringify(readConfig({ OPENOPTIMIZE_URL: BASE }))).toContain('OPENOPTIMIZE_TOKEN')
   })
 
-  it('trims a trailing slash or /api from the address', () => {
+  it('trims a trailing slash or /api from the URL', () => {
     expect(readConfig({ OPENOPTIMIZE_URL: 'https://oo.example.com/api/', OPENOPTIMIZE_TOKEN: TOKEN })).toEqual({
       baseUrl: 'https://oo.example.com',
       token: TOKEN,
@@ -277,7 +277,7 @@ describe('the tools', () => {
     expectAuth(calls[0]!)
   })
 
-  it('choose_pages posts added addresses beside the listed ones', async () => {
+  it('choose_pages posts added URLs beside the listed ones', async () => {
     const { calls, call } = await connect([{ body: { ...brief, status: 'building' } }])
     await call('choose_pages', { id: 'b1', urls: ['https://example.com/a'], added: ['https://mine.example/guide'] })
     expect(calls[0]?.body).toEqual({ urls: ['https://example.com/a'], added: ['https://mine.example/guide'] })
@@ -532,7 +532,7 @@ describe('WordPress', () => {
     const does = { ...base, conflict: { ...base.conflict!, moves, status_change: { was: 'pending', now: 'draft' }, replaces: ['title', 'content', 'seo_title'] } }
     const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: does }])
     const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
-    expect(said).toContain('changes its address from https://example.com/beds/ to https://example.com/dog-beds/.')
+    expect(said).toContain('changes its URL from https://example.com/beds/ to https://example.com/dog-beds/.')
     expect(said).toContain('changes its status from pending to draft.')
     expect(said).toContain('replaces: title, content, seo_title.')
   })

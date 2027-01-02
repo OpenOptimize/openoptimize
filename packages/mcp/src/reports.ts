@@ -70,7 +70,7 @@ export function registerReports(server: McpServer, api: OpenOptimizeApi): void {
     {
       title: 'List search reports',
       description:
-        'The ready-made reports on a site’s Search Console figures and the settings each takes: searches close to the top, low CTR for its position, pages losing clicks or rising, pages competing for one search, new and lost searches and pages, searches by position, days and weekdays, pages by month, and rank tracking.',
+        'The ready-made reports on a site’s Search Console data and the settings each takes: searches close to the top, low CTR for its position, pages losing clicks or rising, pages competing for one search, new and lost searches and pages, searches by position, days and weekdays, pages by month, and rank tracking.',
       inputSchema: z.strictObject({ site_id: site }),
       annotations: READS,
     },
@@ -85,7 +85,7 @@ export function registerReports(server: McpServer, api: OpenOptimizeApi): void {
     {
       title: 'Run a search report',
       description:
-        'Runs one of the reports from list_reports, with the same figures as the app: its headline, then the searches or pages behind it, each with why it is there and the page to work on. ' +
+        'Runs one of the reports from list_reports, with the same data as the app: its headline, then the searches or pages behind it, each with why it is there and the page to work on. ' +
         'Use it before query_search_console when a report fits, as its rules already allow for missing days, small numbers and seasons. It reads stored data and never calls Google. ' +
         'Read the notes in the answer and pass on any that matter. Unknown is never 0.',
       inputSchema: z.strictObject({
@@ -94,12 +94,12 @@ export function registerReports(server: McpServer, api: OpenOptimizeApi): void {
         settings: z.record(z.string(), z.union([z.number(), z.string()])).optional().describe('Settings to change, by name, from list_reports'),
         start: day.optional().describe('First day, YYYY-MM-DD (default 28 days up to `end`). Not for a report that takes no dates'),
         end: day.optional().describe('Last day, YYYY-MM-DD (default the newest final day)'),
-        search: z.string().max(300).optional().describe('Only rows with this in the search or address'),
+        search: z.string().max(300).optional().describe('Only rows with this in the search or URL'),
         sort: z.string().optional().describe('A column’s key, or name. Default: the report’s own order'),
         descending: z.boolean().optional(),
         limit: z.number().int().min(1).max(1000).optional().describe('Rows to return (default 25)'),
         offset: z.number().int().min(0).optional().describe('Rows to skip'),
-        chart: z.boolean().optional().describe('Also give the figures over time, for a report that has a chart. This can be over 480 lines'),
+        chart: z.boolean().optional().describe('Also give the data over time, for a report that has a chart. This can be over 480 lines'),
       }),
       annotations: READS,
     },

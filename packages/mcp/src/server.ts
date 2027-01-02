@@ -63,12 +63,12 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Once a draft is saved, get_links lists the pages of the same site it could link to, add_link links one and skip_link sets one aside. ' +
         'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits. ' +
-        'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start. ' +
+        'It also stores Google Search Console data for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start. ' +
         'For a site’s internal links, get_internal_links_report says what to fix and get_page_links covers one page. ' +
         'get_indexing says which of a site’s pages Google has in its index and get_core_web_vitals how fast people find them. ' +
         'When a site’s server log is sent here, get_crawlers says which search engines and AI tools read it, list_crawled_pages which pages they were given, refused or never asked for, and get_page_crawlers the same for one page. ' +
         'Asked what changed or what needs a look, start with list_alerts, then get_alert for the pages and searches behind one. ' +
-        'For several sites at once use compare_sites, sites_needing_attention and changes_across_sites, and check_site_move for a site that moved to a new address. ' +
+        'For several sites at once use compare_sites, sites_needing_attention and changes_across_sites, and check_site_move for a site that moved to a new URL. ' +
         'list_site_reports and read_site_report give the reports people here have built, and list_shared_links says what of a site is shared with a link.',
     },
   )
@@ -139,7 +139,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         urls: z.array(z.string().url()).describe('The page URLs to build from, out of those the brief lists. Can be empty when `added` has enough'),
-        added: z.array(z.string().url()).optional().describe('Public addresses of your own to read as well, for pages the brief does not list'),
+        added: z.array(z.string().url()).optional().describe('Public URLs of your own to read as well, for pages the brief does not list'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
@@ -278,7 +278,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         revision: z.number().int().min(0).optional().describe('The revision you read. Left out, the current one is used'),
         seo_title: z.string().optional().describe('The SEO title, scored for the keyword and its length'),
         description: z.string().optional().describe('The meta description, scored for the keyword and its length'),
-        slug: z.string().optional().describe('The page address, for example best-gutter-guards. Not scored'),
+        slug: z.string().optional().describe('The page URL, for example best-gutter-guards. Not scored'),
         excerpt: z.string().optional().describe('A short summary for listing pages, up to 1,000 characters. Not scored'),
         featured_mode: z.enum(['first', 'none', 'chosen']).optional().describe('Which image is the featured one'),
         featured_image: z.string().optional().describe('An upload id of this brief. Only with featured_mode chosen'),
@@ -366,7 +366,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'List the connected WordPress sites',
       description:
-        'List the WordPress sites a draft can be sent to: the id, name, address and time zone, whether it can be used now, and whether you may publish live there or only send drafts.',
+        'List the WordPress sites a draft can be sent to: the id, name, URL and time zone, whether it can be used now, and whether you may publish live there or only send drafts.',
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

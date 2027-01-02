@@ -839,7 +839,7 @@ export function readConfig(env: Record<string, string | undefined>): Config | { 
   const problems: string[] = []
   const url = env.OPENOPTIMIZE_URL?.trim() ?? ''
   const token = env.OPENOPTIMIZE_TOKEN?.trim() ?? ''
-  if (!url) problems.push('Set OPENOPTIMIZE_URL to your OpenOptimize address, for example http://localhost:8000.')
+  if (!url) problems.push('Set OPENOPTIMIZE_URL to your OpenOptimize URL, for example http://localhost:8000.')
   let baseUrl = ''
   if (url) {
     try {
@@ -849,7 +849,7 @@ export function readConfig(env: Record<string, string | undefined>): Config | { 
       problems.push(error.message)
     }
   }
-  if (!token) problems.push('Set OPENOPTIMIZE_TOKEN to an API token (it starts with oo_). A workspace owner can make one under API and webhooks.')
+  if (!token) problems.push('Set OPENOPTIMIZE_TOKEN to an access token (it starts with oo_). A workspace owner can make one under API and webhooks.')
   if (problems.length) return { problems }
   return { baseUrl, token }
 }
@@ -862,7 +862,7 @@ export function normalizeBaseUrl(url: string): string {
 function checkedBaseUrl(value: string): string {
   const url = URL.parse(value)
   if (!url || url.username || url.password || url.search || url.hash) {
-    throw new Error('Set OPENOPTIMIZE_URL to a full OpenOptimize address.')
+    throw new Error('Set OPENOPTIMIZE_URL to a full OpenOptimize URL.')
   }
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {

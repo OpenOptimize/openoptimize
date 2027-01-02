@@ -27,7 +27,7 @@ const SOURCES: Record<string, string> = {
   title: 'its title',
   h1: 'its main heading',
   h2: 'one of its headings',
-  slug: 'its address',
+  slug: 'its URL',
   search: 'a Search Console search',
   term: 'words it uses often',
   other: 'another phrase for it',

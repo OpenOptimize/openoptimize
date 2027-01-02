@@ -33,7 +33,7 @@ export function formatPage(links: PageLinks, linkers: PageLinkers): string {
   else {
     lines.push('', `Links on this page: ${links.out.length}`)
     lines.push(
-      ...links.out.slice(0, SHOWN).map((l) => `- ${l.address}: ${said(l.words, l.in_text)}${l.broken ? ` BROKEN, answers ${l.status}` : l.redirected ? ` redirects to ${l.final || 'another address'}` : ''}`),
+      ...links.out.slice(0, SHOWN).map((l) => `- ${l.address}: ${said(l.words, l.in_text)}${l.broken ? ` BROKEN, answers ${l.status}` : l.redirected ? ` redirects to ${l.final || 'another URL'}` : ''}`),
       ...more(links.out),
     )
   }
@@ -65,8 +65,8 @@ export function registerSiteLinks(server: McpServer, api: OpenOptimizeApi): void
     'get_page_links',
     {
       title: 'See one page’s internal links',
-      description: 'For a page of a site, by its address: the pages that link to it, what it links to, and the pages that already write its name and should link to it, with the sentence.',
-      inputSchema: z.strictObject({ site_id: site, address: z.string().min(1).describe('The page’s full address') }),
+      description: 'For a page of a site, by its URL: the pages that link to it, what it links to, and the pages that already write its name and should link to it, with the sentence.',
+      inputSchema: z.strictObject({ site_id: site, address: z.string().min(1).describe('The page’s full URL') }),
       annotations: READS,
     },
     guarded(async ({ site_id, address }: { site_id: string; address: string }) => {

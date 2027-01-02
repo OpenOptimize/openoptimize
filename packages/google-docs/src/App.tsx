@@ -425,7 +425,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
           <div>
             <h1 className="text-[14px] font-semibold">Link a brief to this Doc</h1>
             <p className="mt-1 text-[12px] text-(--muted-foreground)">
-              Paste a share link from your OpenOptimize install. Works for self-hosted and cloud workspaces.
+              Paste a share link from your OpenOptimize server. Works for self-hosted and cloud workspaces.
             </p>
           </div>
           <label className="block">

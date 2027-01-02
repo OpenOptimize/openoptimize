@@ -55,7 +55,7 @@ const rows: CrawlerRows = {
 }
 
 describe('Crawler tools', () => {
-  it('get_crawlers passes the question on and puts the notes before the figures', async () => {
+  it('get_crawlers passes the question on and puts the notes before the data', async () => {
     const { calls, call } = await connect([{ body: crawlers }])
     const r = await call('get_crawlers', { site_id: 's1', kind: 'ai', compare: { start: '2026-10-04', end: '2026-10-31' } })
     expect(calls[0]?.method).toBe('GET')
@@ -72,7 +72,7 @@ describe('Crawler tools', () => {
   it('says when a site sends nothing here', async () => {
     const { call } = await connect([{ body: { state: 'none', first: null, newest: null, figures: null } }, { body: { state: 'waiting', first: null, newest: null, figures: null } }])
     expect(text(await call('get_crawlers', { site_id: 's1' }))).toContain('aren’t sent here yet')
-    expect(text(await call('get_crawlers', { site_id: 's1' }))).toContain('nothing from a crawler has come in yet')
+    expect(text(await call('get_crawlers', { site_id: 's1' }))).toContain('no crawler visits have arrived yet')
   })
 
   it('list_crawled_pages asks for the list it was told to', async () => {

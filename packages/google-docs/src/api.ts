@@ -31,7 +31,7 @@ export async function fetchSharedBrief(link: ParsedShareLink): Promise<SharedBri
   } catch {
     throw new AddonApiError(
       0,
-      `Could not reach ${link.host}. Check the address and that this install allows add-on access.`,
+      `Could not reach ${link.host}. Check the URL and that this server allows add-on access.`,
     )
   }
 
