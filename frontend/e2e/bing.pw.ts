@@ -154,3 +154,24 @@ test('a site shows what Bing gave and what is missing', async ({ page, api }) =>
   await expect(dialog.getByText('No total for 21 days in between')).toBeVisible()
   await expectNoPageOverflow(page)
 })
+
+test('new figures can be asked for on the screen itself, and a refusal is said', async ({ page, api }) => {
+  fillScreen(api)
+  let asked = 0
+  await page.route(`**/api/sites/${SITE.id}/bing/import`, async (route) => {
+    asked += 1
+    if (asked === 1) return route.fulfill({ status: 400, json: { detail: 'Bing is busy.' } })
+    api.bingScreen!.search.importing = true
+    return route.fulfill({ json: {} })
+  })
+  await page.goto(`/sites/${SITE.id}/bing`)
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByText('Bing is busy.')).toBeVisible()
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  const going = page.getByRole('button', { name: 'Importing…' })
+  await expect(going).toBeFocused()
+  await expect(page.getByText('Bing is busy.')).toHaveCount(0)
+  await going.click({ force: true })
+  expect(asked).toBe(2)
+  await expectNoPageOverflow(page)
+})

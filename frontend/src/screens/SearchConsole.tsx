@@ -27,6 +27,7 @@ import { useAddress, useKept, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, MEASURES, noFigures, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { LinkShows, Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
+import { useImport } from '@/components/ImportNow'
 import { useLoad } from '@/lib/useLoad'
 
 const BANDS: ['3' | '10' | '20' | 'more', string][] = [['3', 'Top 3'], ['10', '4 to 10'], ['20', '11 to 20'], ['more', '21 and lower']]
@@ -64,6 +65,8 @@ function Console({ site }: { site: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<Performance>(`/sites/${site.id}/performance?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
   if (importing !== moving) setMoving(importing)
+  // A month keeps however far back it already goes; the first import takes all there is.
+  const fetching = useImport(`/sites/${site.id}/search-console/import`, { months: data?.search.first ? 1 : 16 }, data?.search, reload)
 
   // The server gives web instead of a type the site has none of, and the table has to follow.
   const type = data?.type ?? 'web'
@@ -206,7 +209,8 @@ function Console({ site }: { site: Site }) {
   const marked = data?.search.period ? { start: data.search.period.start, end: chart?.changing?.at(-1)?.day ?? data.search.period.end } : null
   return (
     <Uneven value={!!data?.search.before && !even}><Marked site={site} days={marked}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Search Console">{data && <><Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />{chart && <ShareSite site={site} start={{ type, range: data.search.range || '28', compare: data.search.compare || 'previous', country: get('country'), device: get('device') as LinkShows['device'], ...carried(used(filters.group, even), given, besides) }} />}</>}</SiteHead>
+      <SiteHead site={site} title="Search Console">{data && <><Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />{chart && <ShareSite site={site} start={{ type, range: data.search.range || '28', compare: data.search.compare || 'previous', country: get('country'), device: get('device') as LinkShows['device'], ...carried(used(filters.group, even), given, besides) }} />}</>}{fetching.button}</SiteHead>
+      {fetching.problem}
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
