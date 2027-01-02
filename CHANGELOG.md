@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Connect Cloudflare.** Paste a Cloudflare token and OpenOptimize adds the Worker that counts crawlers, and its route, to your site. The token is used once
+  and never stored, and a Worker or route of yours is never changed (decision 0240).
 - **Read Google Analytics through the API and MCP server.** Visits by date, channel, source, AI tool, landing page, country, device or key event, and
   missing pages people land on, with what the figures leave out (decision 0148).
 - **Alerts can look at Google Analytics.** Visits or key events that fell, tracking that stopped, and figures that stopped coming in (decision 0147).

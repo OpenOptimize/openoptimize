@@ -9,7 +9,7 @@ import { momentName } from '@/lib/crawlers'
 import type { CrawlerLog, CrawlersConnected, Site } from '@/lib/types'
 import { primary } from './bits'
 
-// Cloudflare fills in its own form from these: developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template
+// Cloudflare fills in its own form from these. Its docs call it an API token template URL.
 const PERMISSIONS = [
   { key: 'workers_scripts', type: 'edit', name: 'Workers Scripts: Edit', why: 'adds the Worker' },
   { key: 'workers_routes', type: 'edit', name: 'Workers Routes: Edit', why: 'has it run for this site, and sees if another one does' },
@@ -79,7 +79,7 @@ export function ConnectCloudflare({ site, log, done, focus = false }: { site: Si
             <dt className="text-muted-foreground">Worker</dt><dd className="wrap-anywhere">{at.worker}</dd>
             <dt className="text-muted-foreground">Runs on</dt><dd className="wrap-anywhere">{at.routes.join(', ')}</dd>
           </dl>
-          {!at.fail_open && <Notice><strong className="font-semibold">Do this now in Cloudflare:</strong> set the Worker’s route to fail open. OpenOptimize couldn’t. On Cloudflare’s free plan, visitors get an error page once the daily limit is passed, until you do. <a className="font-medium underline underline-offset-2" href={`${GUIDE}crawlers/#set-the-route-to-fail-open`} target="_blank" rel="noreferrer">How to</a></Notice>}
+          {!at.fail_open && <Notice><strong className="font-semibold">Do this in Cloudflare, if you haven’t:</strong> set the Worker’s route to fail open. OpenOptimize couldn’t. Until it is, visitors get an error page once the free plan’s daily limit is passed. <a className="font-medium underline underline-offset-2" href={`${GUIDE}crawlers/#set-the-route-to-fail-open`} target="_blank" rel="noreferrer">How to</a></Notice>}
         </>
       )}
       {!log.install_public && (!at || asking === 'again') ? (

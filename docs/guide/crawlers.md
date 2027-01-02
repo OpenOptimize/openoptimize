@@ -36,8 +36,9 @@ out and why.
 
 ## Send it from your server
 
-To keep the screen up to date by itself, give the site its own address: press
-**Add data**, then **Create an address**. Then choose one of these. Each file you
+To keep the screen up to date by itself, press **Add data**. For a site behind
+Cloudflare, press [**Connect Cloudflare**](#cloudflare). For anything else, press
+**Create an address** and choose one of these. Each file you
 download has the site's address and secret in it already, so keep it to yourself.
 
 Use **one way only** for a site. Two at once can count the same request twice.
@@ -50,20 +51,82 @@ The dot under **Send it from your server** turns green when the first data comes
 ### Cloudflare
 
 Best for a site behind Cloudflare, as it sees pages given from a cache too. A crawler
-that Cloudflare's own security rules turn away never reaches it, so it isn't counted. The Worker passes each request on untouched. It notes the ones from
-crawlers and sends them after the page has gone out, so it adds no wait.
+that Cloudflare's own security rules turn away never reaches it, so it isn't counted.
 
-If the site has a Worker already, don't add this one on the same route: only one of
-them would run.
+OpenOptimize adds a small Worker, a script Cloudflare runs in front of your site. It
+passes each request on untouched, notes the ones from crawlers and sends them after
+the page has gone out, so it adds no wait.
+
+1. Press **Add data**, then **Connect Cloudflare**.
+2. Press **Make a token in Cloudflare**. Its form opens with the permissions filled in.
+   Under **Zone Resources**, choose only this site's domain. Create the token and copy it.
+3. Paste it and press **Connect**.
+4. If you are told to, [set the route to fail open](#set-the-route-to-fail-open).
+5. Delete the token in Cloudflare. It isn't needed again.
+
+The token is used for that one request and never stored. These are its permissions:
+
+| Permission | What for |
+| --- | --- |
+| Account, Workers Scripts: Edit | Adds the Worker, and sees if another one serves the site |
+| Zone, Workers Routes: Edit | Has the Worker run for the site, and sees if another one does |
+| Zone, Zone: Read | Finds your domain |
+| Zone, DNS: Read | Checks the site goes through Cloudflare. You can leave it out |
+
+The Worker runs on the host of the site's home page, and only on the paths the site
+covers there. If the site is at both `example.com` and `www.example.com`, only the one
+in the home page is counted.
+
+Press **Connect again** after you make a new secret, or after you change
+the paths the site covers. It brings the same Worker up to date and needs a new token.
+
+#### If it stops
+
+Nothing of yours is ever changed. OpenOptimize looks first, and stops when:
+
+- **another Worker has the route,** or a route turns Workers off there. Only one Worker
+  can run for a request
+- **a Worker or Cloudflare Pages serves the site itself**
+- **the site's DNS record is set to DNS only,** so its visits don't go through Cloudflare
+- **the Worker you added by hand is there.** Remove its route, then connect
+- **another OpenOptimize has the site.** If it was this one at an earlier address,
+  delete that Worker in Cloudflare, then connect
+
+For the first two, use WordPress or your server's log instead. If a step fails part
+way, what was added is taken away again. If that fails too, you are told what to delete.
+
+#### Set the route to fail open
+
+Cloudflare's free plan runs Workers for 100,000 requests a day, counting visits by people
+too. Past that, **visitors get an error page** unless the route is set to fail open. Then
+the site carries on without the Worker, and crawlers aren't counted until the next day.
+
+OpenOptimize sets this when Cloudflare lets it, and tells you when it couldn't:
+
+1. In Cloudflare, open your domain and its **Workers Routes**.
+2. Edit the route that has `openoptimize-crawlers` in its Worker's name.
+3. Set what happens when the request limit is passed to **Fail open**, and save.
+
+#### Take it out again
+
+Press **Add data**, then **Remove from Cloudflare**, and paste a new token with the same
+permissions. The Worker and its routes are deleted.
+
+**Stop taking data**, or deleting the site or its workspace, leaves the Worker in
+Cloudflare, as OpenOptimize keeps no token to remove it with. So remove it first. To do it by
+hand, open **Workers & Pages** in Cloudflare and delete the Worker whose name starts with
+`openoptimize-crawlers`, and its route.
+
+#### Add it by hand
+
+With no token, press **Create an address**, then **Or add it by hand**. If the site has a
+Worker already, don't add this one on the same route: only one of them would run.
 
 1. Press **Download the Worker**.
 2. In Cloudflare, make a new Worker and paste the file in as its code.
 3. Add a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/)
    for your site, such as `www.example.com/*`.
-4. Set the route to fail open. Cloudflare's free plan runs a Worker for 100,000
-   requests a day, counting visits by people too. Past that, a route that fails
-   open carries on without the Worker, and crawlers aren't counted until the next
-   day.
+4. [Set the route to fail open](#set-the-route-to-fail-open).
 
 Requests wait about 10 seconds and are sent together. If OpenOptimize can't be
 reached, the Worker tries once more and then lets them go.
