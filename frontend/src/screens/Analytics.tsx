@@ -162,7 +162,7 @@ function Screen({ site }: { site: Site }) {
                 </div>
                 <LeftOut data={data} importing={importing} />
                 <div className="max-w-full overflow-x-auto">
-                  <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split({ by: l })}>{LISTS[l].many}</button>)}</span>
+                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split({ by: l })}>{LISTS[l].many}</button>)}</span>
                 </div>
                 <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {words && (

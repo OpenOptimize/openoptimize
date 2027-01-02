@@ -395,7 +395,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
       {choice && (
         <Popover open={choosing} onOpenChange={setChoosing}>
           <PopoverTrigger render={<button type="button" className={SMALL} disabled={saving} data-site aria-label="Change site" />}>Change</PopoverTrigger>
-          <PopoverContent align="end" className="max-h-80 w-60 gap-0.5 overflow-y-auto p-1.5 text-[13.5px]">
+          <PopoverContent align="end" className="max-h-[min(20rem,var(--available-height))] w-60 gap-0.5 overflow-y-auto p-1.5 text-[13.5px]">
             {[...choice.sites, null].map((s) => {
               const on = (s?.id ?? null) === data.site!.id
               return (

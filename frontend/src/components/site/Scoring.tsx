@@ -69,7 +69,7 @@ export function ScoreDialog({ site, pages, pick, close, started }: { site: Site;
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close() }}>
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{title}</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold leading-snug">{title}</DialogTitle>
           <DialogDescription render={<div />} className="space-y-1 text-[13.5px]">
             {!data && !error && <p>Working out the cost…</p>}
             {data && data.pages > 0 && <p>Up to {usd(data.cost)}.</p>}

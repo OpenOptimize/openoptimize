@@ -72,7 +72,7 @@ export function ChartPicture({ name, disabled = false, picture }: { name: string
       <button type="button" className="tool tool-touch flex-none" aria-label={`Make a picture of ${name}`} title="Make a picture" disabled={disabled} onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
       <Dialog open={open !== null} onOpenChange={(o) => { if (!o) setOpen(null) }}>
         <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[940px]">
-          <DialogHeader className="gap-1 pr-8">
+          <DialogHeader>
             <DialogTitle className="text-[16px] font-semibold">Share this chart as a picture</DialogTitle>
             <DialogDescription className="text-[13.5px]">It is made in your browser. Nothing is sent anywhere.</DialogDescription>
           </DialogHeader>

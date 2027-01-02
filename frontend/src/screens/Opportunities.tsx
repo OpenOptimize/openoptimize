@@ -9,6 +9,7 @@ import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filt
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
+import { listBody, listCard, listScroll, ListTools } from '@/components/site/ListTools'
 import { PagePanel } from '@/components/site/PagePanel'
 import { REASONS, reasonsLine, WhyWork } from '@/components/site/Reasons'
 import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
@@ -146,48 +147,46 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const figures = !!data && !blank && !!data.search.period
 
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
+    <div className={listCard}>
       <SiteHead site={site} title="Opportunities" count={figures ? count(data.total) : undefined}>{figures && <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : blank ? <><div className="px-6 max-sm:px-4"><ReadTitles site={site} none={false} changed={() => void reload()} /></div>{blank}</> : (!figures ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /><ReadTitles site={site} none={false} changed={() => void reload()} /></div> : (
         <>
-          <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
-            {error && <Notice tone="over">{error.message}</Notice>}
-            {problem && <Notice tone="over">{problem}</Notice>}
-            <SearchStatus search={data.search} />
-            {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
-            <ReadTitles site={site} none={untitled} changed={() => void reload()} />
-            <div className="flex min-h-8 flex-wrap items-center gap-2">
-              {ticked.size > 0 ? (
-                <>
-                  <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
-                  {!away && <button className={primary} disabled={busy} onClick={() => setBatch('build')}>Optimize</button>}
-                  {!away && writers.length > 0 && <button className="btn max-sm:h-10" disabled={busy} onClick={() => setBatch('assign')}>Assign</button>}
-                  <button className="btn max-sm:h-10" disabled={busy} onClick={() => void move(away)}>{away ? 'Bring back' : 'Dismiss'}</button>
-                  <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
-                </>
-              ) : (
-                <>
-                  {tabs}
-                  <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
-                    <Search aria-hidden className="size-3.5 flex-none" />
-                    <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
-                  </label>
-                  <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
-                  <Filters filters={filters} figures compared={!!search?.before} />
-                  {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
-                  {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
-                  {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
-                  {data.all > 0 && <ExportMenu path={`/sites/${site.id}/opportunities`} asked={asked} />}
-                </>
-              )}
-            </div>
-            <Chips filters={filters} />
-          </div>
-          <div className="flex min-h-0 flex-1">
-            <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+          <ListTools
+            notices={<>
+              {error && <Notice tone="over">{error.message}</Notice>}
+              {problem && <Notice tone="over">{problem}</Notice>}
+              <SearchStatus search={data.search} />
+              {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
+              <ReadTitles site={site} none={untitled} changed={() => void reload()} />
+            </>}
+            before={tabs}
+            picked={ticked.size > 0 && <>
+              <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
+              {!away && <button className={primary} disabled={busy} onClick={() => setBatch('build')}>Optimize</button>}
+              {!away && writers.length > 0 && <button className="btn max-sm:h-10" disabled={busy} onClick={() => setBatch('assign')}>Assign</button>}
+              <button className="btn max-sm:h-10" disabled={busy} onClick={() => void move(away)}>{away ? 'Bring back' : 'Dismiss'}</button>
+              <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
+            </>}
+            find={<>
+              <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 small:max-w-none">
+                <Search aria-hidden className="size-3.5 flex-none" />
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+              </label>
+              <Filters filters={filters} figures compared={!!search?.before} />
+            </>}
+            after={<Chips filters={filters} />}
+          >
+            <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
+            {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
+            {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
+            {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
+            {data.all > 0 && <ExportMenu path={`/sites/${site.id}/opportunities`} asked={asked} />}
+          </ListTools>
+          <div className={listBody}>
+            <div className={`${listScroll} ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
               {data.rows.length === 0 ? (
                 data.all > 0 ? <Blank title="No pages match"><button className="btn" onClick={clear}>Clear</button></Blank> : <Blank title={away ? 'Nothing is dismissed' : 'Nothing needs work right now'} />
               ) : list ? (

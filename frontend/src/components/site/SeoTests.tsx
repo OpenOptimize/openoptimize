@@ -196,7 +196,7 @@ function TestDialog({ site, close, saved }: { site: Site; close: () => void; sav
       <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
         <form onSubmit={(e) => void submit(e)} className="contents">
           <DialogHeader>
-            <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Start test</DialogTitle>
+            <DialogTitle className="text-[16px] font-semibold leading-snug">Start test</DialogTitle>
             <DialogDescription className="sr-only">Which pages changed, when, and how long to wait</DialogDescription>
           </DialogHeader>
           <label className="space-y-1"><span className="block text-[12.5px] text-muted-foreground">What changed</span>

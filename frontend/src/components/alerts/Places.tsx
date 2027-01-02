@@ -152,9 +152,9 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
   const choose = (kind: PlaceIn['kind']) => put({ kind, person: kind === 'email' ? person : null, webhook: kind === 'webhook' ? hook || null : null })
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close(false) }}>
-      <DialogContent className="p-5 text-[13.5px] sm:max-w-[480px]">
-        <form onSubmit={save} className="min-w-0 space-y-5">
-          <DialogHeader><DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{place ? 'Edit where alerts go' : 'Send alerts to'}</DialogTitle></DialogHeader>
+      <DialogContent className="gap-5 p-5 [--dialog-gap:1.25rem] text-[13.5px] sm:max-w-[480px]">
+        <form onSubmit={save} className="contents">
+          <DialogHeader><DialogTitle className="text-[16px] font-semibold leading-snug">{place ? 'Edit where alerts go' : 'Send alerts to'}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <span className="seg" role="group" aria-label="Send by">
               {KINDS.map(([k, label]) => <button key={k} type="button" aria-pressed={form.kind === k} className="max-sm:h-9!" onClick={() => choose(k)}>{label}</button>)}

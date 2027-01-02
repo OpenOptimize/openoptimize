@@ -46,11 +46,11 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next) return; last.current = null; setCopied(''); onOpenChange(false) }}>
       <DialogContent
-        className="terms-dialog flex flex-col gap-3 overflow-hidden p-5 text-[13.5px] max-sm:p-3.5 sm:max-w-[min(960px,calc(100%-2rem))]"
-        initialFocus={() => (last.current && body.current?.querySelector<HTMLElement>(`[data-term="${CSS.escape(last.current)}"]`)) || box.current}
+        className="terms-dialog gap-3 [--dialog-gap:0.75rem] overflow-hidden p-5 text-[13.5px] max-sm:p-4 sm:max-w-[min(960px,calc(100%-2rem))]"
+        initialFocus={() => (last.current && body.current?.querySelector<HTMLElement>(`[data-term="${CSS.escape(last.current)}"]`)) || (window.matchMedia('(pointer: coarse)').matches ? body.current?.closest<HTMLElement>('[role=dialog]') : null) || box.current}
         finalFocus={() => focusAfter(last.current !== null)}
       >
-        <DialogHeader className="flex-none pr-8">
+        <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">All terms</DialogTitle>
           <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : `From the ${read} pages read. Target is usual uses, adjusted for page length. The main keyword’s starts at 1.`}</DialogDescription>
         </DialogHeader>
@@ -67,7 +67,7 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
           </button>
         </div>
         {/* The scroller takes focus, so it can be scrolled sideways from the keyboard. `relative` keeps text for screen readers inside it. */}
-        <div className="relative min-h-0 flex-auto overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Terms table"
+        <div className="relative min-h-0 flex-auto shrink! overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Terms table"
           onFocus={({ currentTarget, target }) => { if (target !== currentTarget) requestAnimationFrame(() => uncover(currentTarget, target)) }}>
           <table className="ev-table wide-table mt-0!">
             <thead>

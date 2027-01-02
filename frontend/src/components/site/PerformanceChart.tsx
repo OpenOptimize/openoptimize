@@ -60,14 +60,17 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
   }
   const mixed = others.length > 0
   const columns = small ? 'grid-cols-2' : every.length % 3 && every.length !== 5 ? 'grid-cols-2 @min-[640px]:grid-cols-4' : 'grid-cols-3 max-sm:grid-cols-2'
+  // An odd number leaves a gap at two to a row, so the last takes the whole of one.
+  const odd = every.length % 2 === 1 && every.length > 1
+  const wide = !odd ? '' : small ? 'col-span-2' : 'max-sm:col-span-2'
   return (
     <section aria-label="Performance" className="min-w-0 overflow-hidden rounded-[12px] border">
       <div className={`grid gap-px border-b bg-border ${columns}`}>
-        {every.map((line) => {
+        {every.map((line, n) => {
           const yes = drawn.find((l) => l.key === line.key)
           const ink = yes && color(yes)
           return (
-            <button key={line.key} aria-pressed={!!yes} onClick={() => flip(line.key)} className={`min-w-0 px-4 py-3 text-left ${yes ? 'bg-panel' : 'bg-muted text-muted-foreground hover:text-foreground'}`} style={{ boxShadow: yes ? `inset 0 3px 0 ${ink}` : undefined }}>
+            <button key={line.key} aria-pressed={!!yes} onClick={() => flip(line.key)} className={`min-w-0 px-4 py-3 text-left ${n === every.length - 1 ? wide : ''} ${yes ? 'bg-panel' : 'bg-muted text-muted-foreground hover:text-foreground'}`} style={{ boxShadow: yes ? `inset 0 3px 0 ${ink}` : undefined }}>
               <span className="flex items-center gap-2 text-[12.5px] font-medium">
                 <span aria-hidden className={`grid size-4 flex-none place-items-center rounded-[4px] ${yes ? '' : 'border border-muted-foreground'}`} style={yes ? { background: ink, color: 'var(--panel)' } : undefined}>{yes && <Check className="size-3" strokeWidth={3} />}</span>
                 <span className="truncate">{small || mixed ? line.name : line.total}</span>

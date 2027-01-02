@@ -8,6 +8,7 @@ import { files } from '@/components/site/ExportMenu'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
+import { listBody, listCard, listScroll, ListTools } from '@/components/site/ListTools'
 import { PagePanel } from '@/components/site/PagePanel'
 import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
@@ -160,7 +161,7 @@ function Pages({ site }: { site: Site }) {
     </th>
   )
   return (
-    <Uneven value={!!search?.before && !even}><div className="card flex h-full flex-col overflow-hidden">
+    <Uneven value={!!search?.before && !even}><div className={listCard}>
       <SiteHead site={site} title="Pages" count={data && !none ? (data.total === data.all ? count(data.all) : `${count(data.total)} of ${count(data.all)}`) : undefined}>
         {search && !none && <Dates search={search} asked={params} change={change} />}
       </SiteHead>
@@ -169,55 +170,58 @@ function Pages({ site }: { site: Site }) {
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : (
         <>
-          <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
-            {error && <Notice tone="over">{error.message}</Notice>}
-            {problem && <Notice tone="over">{problem}</Notice>}
-            {!finding && site.find_status === 'failed' && site.find_error && <Notice tone="over">{site.find_error}</Notice>}
-            {!none && <SearchStatus search={search} />}
-            {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
-            <ReadTitles site={site} none={!none && data.unread === data.all} changed={() => void reload()} />
-            {!none && ticked.size > 0 && (
-              <div className="flex min-h-8 flex-wrap items-center gap-2">
-                <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
-                <button className={primary} disabled={running} onClick={() => setScoring([...ticked])}>Score</button>
-                <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
-              </div>
-            )}
-            {!none && ticked.size === 0 && (
-              <div className="flex min-h-8 flex-wrap items-center gap-2">
-                <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
-                  <Search aria-hidden className="size-3.5 flex-none" />
-                  <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
-                </label>
-                <Filters filters={filters} figures={figures} compared={even} />
-                {!phone && (
-                  <Popover>
-                    <PopoverTrigger render={<button className="btn" />}><Columns3 aria-hidden className="size-3.5" />Columns</PopoverTrigger>
-                    <PopoverContent align="start" className="w-52 gap-0 p-1 text-[13.5px]">
-                      {offered.map(([c, label]) => <label key={c} className="nav-item cursor-pointer text-foreground!"><input type="checkbox" className="size-4 accent-(--brand)" checked={!hidden.includes(c)} onChange={() => hide(c)} />{label}</label>)}
-                    </PopoverContent>
-                  </Popover>
-                )}
-                {!phone && data.unread < data.all && <TitlesToggle on={titles} flip={flipTitles} />}
-                {phone && figures && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS.filter(([s]) => s === 'title' || offers(s))} />}
-                <span className="ml-auto flex items-center gap-1">
-                  {can('change') && <button className="btn max-sm:hidden!" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
-                  <Popover>
-                    <PopoverTrigger render={<button aria-label="More" className="tool tool-touch" />}><Ellipsis className="size-4" /></PopoverTrigger>
-                    <PopoverContent align="end" className="w-48 gap-0 p-1 text-[13.5px]">
-                      {can('change') && <button className="nav-item h-10 sm:hidden" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
-                      {can('manage') && <button className="nav-item max-sm:h-10" disabled={finding} onClick={() => void find()}>Find new pages</button>}
-                      {files(`/sites/${site.id}/pages`, listed).map(([name, href]) => <a key={name} className="nav-item max-sm:h-10" href={href} download>Export to {name}</a>)}
-                    </PopoverContent>
-                  </Popover>
-                </span>
-              </div>
-            )}
-            {visits && search?.period && <VisitsLack about={visits} period={search.period} compared={!!search.before} revenue={visits.measures.includes('revenue')} />}
-            <Chips filters={filters} compared={even} />
-          </div>
-          <div className="flex min-h-0 flex-1">
-            <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+          <ListTools
+            notices={<>
+              {error && <Notice tone="over">{error.message}</Notice>}
+              {problem && <Notice tone="over">{problem}</Notice>}
+              {!finding && site.find_status === 'failed' && site.find_error && <Notice tone="over">{site.find_error}</Notice>}
+              {!none && <SearchStatus search={search} />}
+              {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
+              <ReadTitles site={site} none={!none && data.unread === data.all} changed={() => void reload()} />
+            </>}
+            picked={!none && ticked.size > 0 && <>
+              <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
+              <button className={primary} disabled={running} onClick={() => setScoring([...ticked])}>Score</button>
+              <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
+            </>}
+            find={!none && <>
+              <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 small:max-w-none">
+                <Search aria-hidden className="size-3.5 flex-none" />
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+              </label>
+              <Filters filters={filters} figures={figures} compared={even} />
+            </>}
+            after={<>
+              {visits && search?.period && <VisitsLack about={visits} period={search.period} compared={!!search.before} revenue={visits.measures.includes('revenue')} />}
+              <Chips filters={filters} compared={even} />
+            </>}
+          >
+            {!none && <>
+              {!phone && (
+                <Popover>
+                  <PopoverTrigger render={<button className="btn" />}><Columns3 aria-hidden className="size-3.5" />Columns</PopoverTrigger>
+                  <PopoverContent align="start" className="w-52 gap-0 p-1 text-[13.5px]">
+                    {offered.map(([c, label]) => <label key={c} className="nav-item cursor-pointer text-foreground!"><input type="checkbox" className="size-4 accent-(--brand)" checked={!hidden.includes(c)} onChange={() => hide(c)} />{label}</label>)}
+                  </PopoverContent>
+                </Popover>
+              )}
+              {!phone && data.unread < data.all && <TitlesToggle on={titles} flip={flipTitles} />}
+              {phone && figures && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS.filter(([s]) => s === 'title' || offers(s))} />}
+              <span className="ml-auto flex items-center gap-1">
+                {can('change') && <button className="btn max-sm:hidden!" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
+                <Popover>
+                  <PopoverTrigger render={<button aria-label="More" className="tool tool-touch" />}><Ellipsis className="size-4" /></PopoverTrigger>
+                  <PopoverContent align="end" className="w-48 gap-0 p-1 text-[13.5px]">
+                    {can('change') && <button className="nav-item h-10 sm:hidden" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
+                    {can('manage') && <button className="nav-item max-sm:h-10" disabled={finding} onClick={() => void find()}>Find new pages</button>}
+                    {files(`/sites/${site.id}/pages`, listed).map(([name, href]) => <a key={name} className="nav-item max-sm:h-10" href={href} download>Export to {name}</a>)}
+                  </PopoverContent>
+                </Popover>
+              </span>
+            </>}
+          </ListTools>
+          <div className={listBody}>
+            <div className={`${listScroll} ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
               {none ? (
                 <Blank title={finding ? 'Finding your pages' : 'No pages yet'}>{can('manage') && !finding && <button className={primary} onClick={() => void find()}>Find pages</button>}</Blank>
               ) : data.rows.length === 0 ? (

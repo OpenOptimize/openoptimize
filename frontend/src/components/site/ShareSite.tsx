@@ -78,7 +78,7 @@ export function LinkDialog({ site, start = {}, link, report, saved }: DialogProp
   }
   return (
     <DialogContent className="max-h-[min(100dvh-24px,860px)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[520px]">
-      <DialogHeader className="gap-1 pr-8">
+      <DialogHeader>
         <DialogTitle className="text-[16px] font-semibold">{link ? 'Change this link' : `Share ${about ? `“${about.title}”` : site.name}`}</DialogTitle>
         <DialogDescription className="text-[13.5px]">{link ? 'Its address stays the same.' : about ? 'Anyone with the link can see this report, and nothing else. No account needed.' : 'Anyone with the link can see what you choose here, and nothing else. No account needed.'}</DialogDescription>
       </DialogHeader>

@@ -62,7 +62,7 @@ export function NoteDialog({ site, note, days, pages, saved, close }: Props) {
       <DialogContent initialFocus={box} finalFocus={back} className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
-            <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{note ? 'Edit note' : 'Add note'}</DialogTitle>
+            <DialogTitle className="text-[16px] font-semibold leading-snug">{note ? 'Edit note' : 'Add note'}</DialogTitle>
             <DialogDescription className="sr-only">What changed, when, and on which pages</DialogDescription>
           </DialogHeader>
           <textarea aria-label="What changed" placeholder="What changed?" value={text} maxLength={500} rows={3} ref={box} disabled={busy} onChange={(e) => setText(e.target.value)} className={`${field} h-auto! resize-y py-2`} />

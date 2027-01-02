@@ -8,6 +8,7 @@ import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName, pageOf, propertyFields } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
+import { useWriting } from '@/lib/writing'
 import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
@@ -286,6 +287,8 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   const [finding, setFinding] = useState(false)
   const [focusSaid, setFocusSaid] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useWriting(page)
   const focusOn = useRef<HTMLButtonElement>(null)
   const focusOff = useRef<HTMLButtonElement>(null)
   // What toggling must put back once the screen has changed around the page: focus on the
@@ -846,18 +849,20 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
           }}
         />
       )}
-      <div className={`card page min-w-0 flex-1 flex-col overflow-hidden ${past.picked ? 'hidden' : 'flex'}`}>
-        <div className="flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1.5 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2">
+      <div ref={page} className={`card page min-w-0 flex-1 flex-col overflow-hidden ${past.picked ? 'hidden' : 'flex'}`}>
+        {/* On a phone what doesn't fit goes to a second row. Not while writing, when the draft needs the room
+            more, unless there is a problem saving, which has to be read whole. */}
+        <div className={`flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-1 max-sm:px-2.5 max-sm:py-2 ${canEdit && header.alarm ? '' : 'max-sm:in-data-writing:flex-nowrap!'}`}>
           {focus
             ? (
               <button ref={focusOff} type="button" className="btn flex-none" onClick={toggleFocus} title={`Leave focus (${FOCUS_KEYS})`}>
                 <Minimize2 className="size-4" />Leave focus<kbd className="max-sm:hidden" aria-hidden>Esc</kbd>
               </button>
             )
-            : <FileText className={`size-4 flex-none text-muted-foreground ${sendState.info.can_send && sendState.to ? 'max-sm:hidden' : ''}`} />}
+            : <FileText className="size-4 flex-none text-muted-foreground max-sm:hidden" />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
-          <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
+          <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1 max-sm:in-data-writing:min-w-0!">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
             role="status"

@@ -133,7 +133,8 @@ function Chooser({ search, asked, first, last, period, alone, change, close }: {
           {against === 'custom' && fields('Compared dates', other, 'other')}
         </div>}
         <Calendar months={phone ? 1 : 2} month={month} setMonth={setMonth} first={first} last={last} empty={search.empty} days={days} other={shown} picking={picking} pick={pick} />
-        <div className="flex items-center gap-2">
+        {/* Stays in reach where the window is too short for the whole picker. */}
+        <div className="sticky bottom-0 -mx-3 -mb-3 flex items-center gap-2 bg-popover p-3">
           {search.empty.length > 0 && <span className="mr-auto text-[12.5px] text-muted-foreground"><s>12</s> No figures</span>}
           <button type="button" className="btn ml-auto max-sm:h-10" onClick={close}>Cancel</button>
           <button className={primary} disabled={!ready}>Apply</button>

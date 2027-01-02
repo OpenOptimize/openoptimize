@@ -147,7 +147,7 @@ function Lists({ site }: { site: Site }) {
               <p className="max-w-[420px] text-muted-foreground">{page ? 'Follow a folder, a tag or any set of pages together.' : 'Follow searches about the same thing together.'}</p>
               {makes && <button className={primary} onClick={() => look(blank(kind))}><Plus className="size-3.5" />New group</button>}
             </Blank>
-            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions site={site} kind={kind} made={edits} unknown={data?.kind === kind && !search?.period} look={look} /></div>}
+            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions unasked site={site} kind={kind} made={edits} unknown={data?.kind === kind && !search?.period} look={look} /></div>}
             </>
           ) : (
             <div className={fresh && data?.kind === kind ? '' : 'opacity-60'} aria-busy={!fresh}>

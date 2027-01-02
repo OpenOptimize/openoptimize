@@ -150,7 +150,7 @@ function GroupList({ kind, items, onChange }: { kind: Kind; items: Group[]; onCh
               {deleting?.id === g.id ? (
                 <span className="flex flex-none items-center gap-1.5">
                   <span className="text-[12.5px] text-muted-foreground">Delete? Its briefs stay.</span>
-                  <button onClick={() => void remove(g)} className="h-7 rounded-md bg-destructive px-2 font-semibold text-white hover:opacity-90">Delete</button>
+                  <button onClick={() => void remove(g)} className="h-7 rounded-md bg-destructive px-2 font-semibold text-primary-foreground hover:opacity-90">Delete</button>
                   <button onClick={() => setDeleting(null)} className="h-7 rounded-md border px-2 hover:bg-accent">Cancel</button>
                 </span>
               ) : (
@@ -180,7 +180,7 @@ export function OrganizeDialog({ open, onOpenChange, folders, tags, onChange }: 
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 p-5 text-[13.5px] sm:max-w-[480px]">
+      <DialogContent className="gap-5 p-5 [--dialog-gap:1.25rem] text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Folders and tags</DialogTitle>
           <DialogDescription className="text-[13.5px]">

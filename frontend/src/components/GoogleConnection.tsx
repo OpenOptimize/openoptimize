@@ -13,7 +13,7 @@ import type { GoogleAccount, GoogleAfter, GoogleLevel, GoogleProduct, GoogleStat
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
-const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
+const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const link = 'underline underline-offset-2'
 export const GOOGLE_GUIDE = `${GUIDE}search-console/`
 export const ANALYTICS_GUIDE = `${GUIDE}google-analytics/`

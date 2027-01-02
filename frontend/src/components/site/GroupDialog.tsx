@@ -70,7 +70,7 @@ export function GroupDialog({ site, start, given, close, saved }: { site: Site; 
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[600px]">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
-            <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{id ? `Edit ${start.name}` : page ? 'New page group' : 'New keyword group'}</DialogTitle>
+            <DialogTitle className="text-[16px] font-semibold leading-snug">{id ? `Edit ${start.name}` : page ? 'New page group' : 'New keyword group'}</DialogTitle>
             <DialogDescription>New {page ? 'pages' : 'searches'} that match the rules join by themselves.</DialogDescription>
           </DialogHeader>
           <label className="space-y-1.5"><span className="block font-medium">Name</span><input autoFocus={!id} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${area} h-9 py-0 max-sm:h-10`} /></label>

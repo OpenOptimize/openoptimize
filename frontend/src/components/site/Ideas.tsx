@@ -13,6 +13,7 @@ import { useLoad } from '@/lib/useLoad'
 import { BatchDialog } from './Batch'
 import { Blank, Foot, primary, SiteHead, SortBy } from './bits'
 import { ExportMenu } from './ExportMenu'
+import { listCard, listScroll, ListTools } from './ListTools'
 import { SearchStatus } from './SearchStatus'
 
 type Sort = 'query' | 'impressions' | 'position'
@@ -97,41 +98,39 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const figures = !!data && !blank && !!data.search.period
 
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
+    <div className={listCard}>
       <SiteHead site={site} title="Opportunities" count={figures ? count(data.total) : undefined}>{figures && <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : blank ?? (!figures ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /></div> : (
         <>
-          <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
-            {error && <Notice tone="over">{error.message}</Notice>}
-            {problem && <Notice tone="over">{problem}</Notice>}
-            <SearchStatus search={data.search} />
-            <div className="flex min-h-8 flex-wrap items-center gap-2">
-              {ticked.size > 0 ? (
-                <>
-                  <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
-                  {!away && <button className={primary} disabled={busy} onClick={() => setBatch(true)}>Create briefs</button>}
-                  <button className="btn max-sm:h-10" disabled={busy} onClick={() => void move(away)}>{away ? 'Bring back' : 'Dismiss'}</button>
-                  <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
-                </>
-              ) : (
-                <>
-                  {tabs}
-                  <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
-                    <Search aria-hidden className="size-3.5 flex-none" />
-                    <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search ideas" aria-label="Search ideas" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
-                  </label>
-                  {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[['impressions', 'Impressions'], ['position', 'Position'], ['query', 'Query']]} />}
-                  {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
-                  {data.all > 0 && <ExportMenu path={`/sites/${site.id}/ideas`} asked={asked} />}
-                </>
-              )}
-            </div>
-            <p className="text-[12.5px] text-muted-foreground">Queries you’re shown for below position 20, with no page about them. Google anonymizes rare queries, so there may be more.</p>
-          </div>
-          <div className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+          <ListTools
+            notices={<>
+              {error && <Notice tone="over">{error.message}</Notice>}
+              {problem && <Notice tone="over">{problem}</Notice>}
+              <SearchStatus search={data.search} />
+            </>}
+            before={tabs}
+            picked={ticked.size > 0 && <>
+              <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
+              {!away && <button className={primary} disabled={busy} onClick={() => setBatch(true)}>Create briefs</button>}
+              <button className="btn max-sm:h-10" disabled={busy} onClick={() => void move(away)}>{away ? 'Bring back' : 'Dismiss'}</button>
+              <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
+            </>}
+            find={<>
+              <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 small:max-w-none">
+                <Search aria-hidden className="size-3.5 flex-none" />
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search ideas" aria-label="Search ideas" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+              </label>
+            </>}
+            after={<p className="text-[12.5px] text-muted-foreground">Queries you’re shown for below position 20, with no page about them. Google anonymizes rare queries, so there may be more.</p>}
+          >
+            {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[['impressions', 'Impressions'], ['position', 'Position'], ['query', 'Query']]} />}
+            {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
+            {data.all > 0 && <ExportMenu path={`/sites/${site.id}/ideas`} asked={asked} />}
+          </ListTools>
+          <div className={`${listScroll} min-h-0 small:min-h-full ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
             {data.rows.length === 0 ? (
               data.all > 0 ? <Blank title="No ideas match"><button className="btn" onClick={() => { setText(''); change({ q: '' }) }}>Clear</button></Blank> : <Blank title={away ? 'Nothing is dismissed' : 'No ideas right now'} />
             ) : list ? (
@@ -209,7 +208,7 @@ function NewDialog({ site, idea, cost, close }: { site: Site; idea: Idea; cost: 
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[400px]">
         <form onSubmit={(e) => void build(e)} className="contents">
           <DialogHeader>
-            <DialogTitle className="wrap-anywhere pr-8 text-[16px] font-semibold leading-snug">Build a brief for “{idea.keyword}”?</DialogTitle>
+            <DialogTitle className="wrap-anywhere text-[16px] font-semibold leading-snug">Build a brief for “{idea.keyword}”?</DialogTitle>
             <DialogDescription>{cost ? `Up to ${usd(cost)}.` : 'No extra cost. It was paid for when a page was scored.'}</DialogDescription>
           </DialogHeader>
           {error && <Notice tone="over">{error}</Notice>}

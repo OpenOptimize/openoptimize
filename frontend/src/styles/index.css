@@ -5,6 +5,12 @@
 @import "./base.css";
 
 @custom-variant dark (&:is([data-theme='dark'] *));
+/* Inside a list with too little room for its columns (components/Rows.tsx). */
+@custom-variant narrow (&:is([data-narrow] *));
+/* A phone, either way up. 62.5rem is where a wide list takes over from the one for phones. */
+@custom-variant small {
+  @media (width < 40rem) or ((height < 32rem) and (width < 62.5rem)) { @slot; }
+}
 
 @theme inline {
   --font-heading: var(--font-ui);

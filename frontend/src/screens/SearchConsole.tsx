@@ -238,7 +238,7 @@ function Console({ site }: { site: Site }) {
                 </div>
                 {analytics && <SiteBeside site={site} period={data.search.period!} before={data.search.before} until={chart.changing.at(-1)?.day} narrowed={type !== 'web' || cut || drawn.items.length > 0} height={phone ? 140 : 160} />}
                 <div className="max-w-full overflow-x-auto">
-                  <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('anonymized')}>Anonymized</button>}</span>
+                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('anonymized')}>Anonymized</button>}</span>
                 </div>
                 {!apart && <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {words && (

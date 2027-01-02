@@ -83,11 +83,11 @@ export function Blank({ title, children }: { title: string; children?: ReactNode
 export function Foot({ total, page, size, set }: { total: number; page: number; size: number; set: (page: number) => void }) {
   const pages = Math.ceil(total / size)
   if (pages < 2) return null
-  const step = 'grid size-7 place-items-center rounded-md hover:bg-accent disabled:opacity-40'
+  const step = 'grid size-7 place-items-center max-sm:size-10 rounded-md hover:bg-accent disabled:opacity-40'
   return (
     <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-t px-6 py-2.5 text-[12.5px] text-muted-foreground max-sm:px-4">
       <span className="tabular-nums">{count((page - 1) * size + 1)} to {count(Math.min(page * size, total))} of {count(total)}</span>
-      <span className="flex items-center gap-1">
+      <span className="flex items-center gap-1 max-sm:gap-2">
         <button aria-label="Previous page" disabled={page <= 1} onClick={() => set(page - 1)} className={step}><ChevronLeft className="size-4" /></button>
         <span className="px-1 tabular-nums">Page {page} of {pages}</span>
         <button aria-label="Next page" disabled={page >= pages} onClick={() => set(page + 1)} className={step}><ChevronRight className="size-4" /></button>

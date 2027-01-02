@@ -117,7 +117,7 @@ function Words({ site, now, close, saved }: { site: Site; now: BrandWords; close
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[560px]">
         <form onSubmit={(e) => void submit(e)} className="contents">
           <DialogHeader>
-            <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Brand words</DialogTitle>
+            <DialogTitle className="text-[16px] font-semibold leading-snug">Brand words</DialogTitle>
             <DialogDescription>What people call this site, one on each line. A word of five letters or more also matches with one letter wrong, missing, added or swapped, but never the first. Names of more than three words must be exact.</DialogDescription>
           </DialogHeader>
           <textarea aria-label="Brand words" rows={4} spellCheck={false} autoFocus value={text} onChange={(e) => setText(e.target.value)} className={area} />
