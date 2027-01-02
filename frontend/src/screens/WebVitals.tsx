@@ -232,7 +232,7 @@ function Share({ state, form, picked, pick }: { state: VitalsStanding; form: Vit
           <p>Pages without data are kept apart, as nobody knows whether they pass.</p>
         </Explain>
       </h2>
-      <b className="block text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{part(of.passes, all)}</b>
+      <b className="block text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{of.passes + of.fails > 0 ? part(of.passes, all) : '–'}</b>
       <div aria-hidden className="mt-3 flex h-2 gap-px overflow-hidden rounded-full bg-track">
         {STATE_KEYS.filter((s) => of[s] > 0).map((s) => <span key={s} className={FILL[s]} style={{ width: `${(of[s] / all) * 100}%` }} />)}
       </div>

@@ -628,6 +628,8 @@ export type DayRange = { start: string; end: string }
 export type SiteSearch = {
   state: 'connect' | 'importing' | 'waiting' | 'ready'
   importing: boolean
+  /** An import is under way that nothing on the screen has to wait for. */
+  updating?: boolean
   days_done: number
   days_total: number
   problem: string
