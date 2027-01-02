@@ -123,7 +123,7 @@ link to, in three groups:
 
 - **Good matches**: the draft already uses the page's own words.
 - **Check the fit**: the draft only uses a term, or a few words, also in the page's title, main heading or target keyword. Read the sentence first.
-- **No words yet**: the page is related, but nothing in the draft names it. Where its title or main heading has a few words that would fit in a sentence, they are
+- **Needs a mention**: the page is related, but nothing in the draft names it. Where its title or main heading has a few words that would fit in a sentence, they are
   given to try. Check any names in them for capitals.
 
 Each page shows the sentence with the words the link would go on. Use the arrows to see other places. Choose the sentence to find it in the draft, or the
@@ -246,7 +246,7 @@ Next: [Paste and export](paste-and-export.md).
 ## Earlier versions
 
 Press **Saved** at the top of the page to open **History**. Earlier versions
-are kept by themselves: every ten minutes as you write, when someone else
+are saved automatically: every ten minutes as you write, when someone else
 starts writing, and whenever a save would lose about two sentences or an
 image. An import, marking the draft done and sending it to WordPress are kept
 too, with a label.

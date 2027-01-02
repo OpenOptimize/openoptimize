@@ -14,10 +14,10 @@ The number in the menu is how many are open, leaving out good news.
 - **Pages losing clicks**: a page has far fewer clicks than in its best 28 days of the six months before.
 - **Pages that stopped appearing**: a page shown every week is no longer shown.
 - **Pages rising fast**: a page has far more clicks than in the weeks before.
-- **Searches that left the top** and **Searches new in the top**: your site's average position for a search left or reached the top 10.
-- **What crawlers do**, on a site that sends its server's log: one stopped coming, more get errors, or an AI crawler is turned away. See
+- **Searches that left the top** and **Searches that entered the top**: your site's average position for a search left or reached the top 10.
+- **What crawlers do**, on a site that sends its server's log: one stopped crawling, more get errors, or an AI crawler is blocked. See
   [Crawlers](crawlers.md).
-- **Figures stopped coming in**: your Google sign-in ended, or imports aren't bringing anything new.
+- **Import stopped**: your Google account needs reconnecting, or imports aren't bringing anything new.
 
 Changes that could be chance are left out. So are dips that came at the same time last year, when your figures go back that far. Days missing from your
 figures are never counted as a fall.
@@ -59,12 +59,12 @@ Choose **New alert** in **Settings** to watch something in particular, such as c
 3. Look at the last 90 days below. It shows how many alerts you'd have had, and when. Change the limit until that's about right.
 4. Save. If it holds now, an alert opens within a few minutes.
 
-If small numbers set it off, raise **Fewest impressions**. Turn an alert off with its switch, or choose **Edit** to change or delete it. Changing what it watches ends
+If small numbers set it off, raise **Minimum impressions**. Turn an alert off with its switch, or choose **Edit** to change or delete it. Changing what it watches ends
 its open alert and starts again.
 
 ## Get alerts by email, Slack or webhook
 
-Under **Where alerts go** in **Settings**, choose **Add**.
+Under **Send alerts to** in **Settings**, choose **Add**.
 
 - **Email** goes to someone who can see alerts. Your server needs [email set up](install.md).
 - **Slack** needs an [incoming webhook address](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for the channel. It's kept encrypted and never shown again.

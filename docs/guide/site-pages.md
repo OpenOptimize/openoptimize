@@ -32,7 +32,7 @@ if none does, one it already does well for. A page with a brief has that brief's
 
 Select the keyword to change it. Pick one of the page's own queries, shown with its clicks and position,
 or type another. A check mark shows a keyword a person chose, and it's never changed for you. If another query
-later gets the page far more clicks, it's shown underneath for you to consider. **Remove my choice** goes back to
+later gets the page far more clicks, it's shown underneath for you to consider. **Use the suggested keyword** goes back to
 the suggestion.
 
 **Used on another page** means two pages of the site have the same keyword, so they may be

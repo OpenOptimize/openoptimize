@@ -86,7 +86,7 @@ imports stop, they are deleted after two days.
 
 ### New days, from then on
 
-Once you have started a first import, new days come in by themselves. OpenOptimize asks
+Once you have started a first import, new days are imported automatically. OpenOptimize asks
 Google about every six hours which days are final, for each kind of search, and fetches
 the ones you don't have. Any missing day is fetched too, as far back as you last chose or
 further.
@@ -113,7 +113,7 @@ the next try:
 | The account can't read this property | Give the account access in Search Console, or connect one that has it |
 | The install has no Google keys, or Google refused them | Whoever runs the install [checks the keys](#add-google-keys-to-your-install) |
 | Google has given no final figures for a long time | Nothing is wrong here: see whether Search Console itself shows newer days. A day that is only a little late is never reported |
-| No import has finished for some days | Press **Import** (**Stop** first if one is under way). If that doesn't start, check the install's worker is running |
+| No import has finished for some days | Press **Import** (**Stop** first if one is under way). If that doesn't start, check the server's worker is running |
 
 Once it's fixed, the next automatic import fetches the days that were missed. Google keeps
 16 months, so there's time, but nothing is sent by email: look here now and then.
@@ -322,7 +322,7 @@ once another account covers their properties. It happens when:
 - someone removed OpenOptimize in the Google account;
 - the connection wasn't used for 6 months;
 - a Google Workspace admin blocked the app;
-- the install's [link key](install.md#the-link-key) changed.
+- the server's [encryption key](install.md#the-encryption-key) changed.
 
 ## Disconnect
 

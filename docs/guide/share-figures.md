@@ -17,9 +17,9 @@ A link shows some of one site's figures to anyone who has it, with no account. O
 
 | Choice | What it does |
 | --- | --- |
-| They can choose other dates | Lets them look at any dates you have figures for |
+| Let viewers change the dates | Lets them look at any dates you have figures for |
 | Needs a password | Nothing shows until they give it, not even the site's name. Send it separately. |
-| Ends after | The link stops working at the end of that day |
+| Link expires | The link stops working at the end of that day |
 | Show "Made with OpenOptimize" | A small mark at the foot of the page |
 
 People with the link can sort and search the lists, open the public pages in them, and make a picture of the chart. They can't see anything
@@ -40,7 +40,7 @@ A report puts figures, lists and your own notes on one page. Only owners and adm
 3. Choose the figures, dates and limits. They count for the whole report.
 4. Choose where its figures come from:
    - **Live**: they are worked out each time someone opens it, and follow the dates.
-   - **Fixed**: they stay as they are when you save. You can still change the notes, headings and order. Changing the dates or limits works them out again.
+   - **Snapshot**: they stay as they are when you save. You can still change the notes, headings and order. Changing the dates or limits works them out again.
 5. Select **Build report**.
 
 **Queries that rose** and the lists like it need clicks, and a comparison of the same length. **What was published** lists only what was sent to WordPress with OpenOptimize.

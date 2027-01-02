@@ -16,7 +16,7 @@ Console property, shared by every site and tool that uses it. Pages with clicks 
 
 - **Indexed pages** counts pages in Google's index when it was last asked. A page it hasn't been asked about isn't counted either way. A gap
   in the chart is a day with no checks. The marks along its foot show [what changed on your site](changes.md).
-- **What Google says** lists Google's reasons in its own words. Select one to see its pages, or the **i** beside it for what it means.
+- **Status by reason** lists Google's reasons in its own words. Select one to see its pages, or the **i** beside it for what it means.
 - **Google's address** is there when Google shows another page instead of this one.
 - **Last crawled** is when Google last read the page. **Rich results** are the extras it found, such as FAQs.
 
@@ -28,13 +28,13 @@ happened.
 **Needs attention** counts pages worth a look. Select a line to see them.
 
 - **Dropped out of the index:** Google had the page and no longer does.
-- **New and still not indexed:** found between 14 and 90 days ago. Pages found on the day you added the site aren't counted. If you add a sitemap later, its pages are.
+- **New pages not indexed:** found between 14 and 90 days ago. Pages found on the day you added the site aren't counted. If you add a sitemap later, its pages are.
 - **In the sitemap, not indexed:** your sitemap lists it, but Google doesn't have it.
 - **Google picked another address:** Google shows a different address from the one the page names as its main one.
 - **Clicks, but not in the sitemap:** people reach it from search, but your sitemap leaves it out.
 - **Not crawled for 90 days:** when we last asked, Google hadn't read it for that long, so it hadn't seen any changes.
 
-A dash means it can't be counted yet. A **+** means there may be more. To read the sitemap again, open **Pages**, then **More**, then **Find new pages**. A line with no pages isn't shown.
+A dash means it can't be counted yet. A **+** means there may be more. To read the sitemap again, open **Pages**, then **More**, then **Check for new pages**. A line with no pages isn't shown.
 
 ## Sitemaps
 
@@ -66,5 +66,5 @@ answers from its index, so a page you just fixed looks the same until Google rea
 
 ## Ask Google to index a page
 
-Open the page and press **Ask to index**. It is there when nothing on the page itself stops Google. It opens the page in Search Console, where you press **Request Indexing**. Google doesn't let other
+Open the page and press **Request indexing**. It is there when nothing on the page itself stops Google. It opens the page in Search Console, where you press **Request Indexing**. Google doesn't let other
 apps ask for ordinary pages.

@@ -179,7 +179,7 @@ can be retried is asked again, and can be charged again.
 
 **Settings → Usage and budget** shows what each brief and each person has cost this
 month, and an owner or admin can set a monthly budget there. See
-[Usage and budget](usage.md). To see the install's total per provider from the
+[Usage and budget](usage.md). To see the server's total per provider from the
 saved tally, run this while OpenOptimize is up:
 
 ```bash
@@ -380,14 +380,14 @@ copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. If you kept the old install's key (in `.env`, or
 read from the old volume), set it in `.env` on the new install before you
 start the app, so links, webhooks and connected websites keep working. Without it,
-reconnect each website under **Settings → Integrations**. See "The link key" below.
+reconnect each website under **Settings → Integrations**. See "The encryption key" below.
 
 Back up your `.env` file whenever you back up the database. It holds
 `DJANGO_SECRET_KEY` and `OPENOPTIMIZE_LINK_KEY`, and without them a restore on
-a new machine can't use the old share links, webhooks and connected websites. The link
+a new machine can't use the old share links, webhooks and connected websites. The encryption
 key is also what protects share links, webhook secrets and website passwords in the
 database file (see "The
-link key" below), so keep the copy of `.env` somewhere else, with its own
+encryption key" below), so keep the copy of `.env` somewhere else, with its own
 permissions, and not in the folder or off-site place that holds the database
 backups.
 
@@ -470,13 +470,13 @@ docker compose -p openoptimize exec -T db pg_restore --list < /var/backups/openo
 Run it from the folder with `compose.yaml`. Back up `.env` as well, as above, and copy the backups off the server: this
 line keeps them on the same machine as the database.
 
-### The link key
+### The encryption key
 
 Share links, webhook secrets, the passwords of connected websites and Google
 connections are kept encrypted in the database, so the ones in a backup can't be read or
-used without the link key.
+used without the encryption key.
 This holds for backups made after the update that sealed them. An older backup
-holds them readable: share links from before the link key update, and webhook
+holds them readable: share links from before the encryption key update, and webhook
 secrets from before the webhook update.
 The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
@@ -494,7 +494,7 @@ show **Reconnect** after a change.
 
 ### If a backup gets out
 
-The link key protects share links, webhook secrets, website passwords and Google
+The encryption key protects share links, webhook secrets, website passwords and Google
 connections only. A backup still
 holds every brief, draft and image, everyone's email address, and the session
 of everyone who was signed in when it was made. A session works as
@@ -511,12 +511,12 @@ for any account and kept it for later. Make new reset links for anyone who
 still needs one. Then end and remake any webhooks
 under **Settings → API and webhooks**, so receivers stop trusting the old secrets. This
 matters most when the backup was made before webhook secrets were encrypted,
-or when the link key leaked with it.
+or when the encryption key leaked with it.
 
 End every share link too if any of these is true:
 
 - the backup was made before share links were encrypted;
-- the link key may have leaked with it, such as a copy of `.env` or the data
+- the encryption key may have leaked with it, such as a copy of `.env` or the data
   volume beside the database. Changing the key afterward does not help: anyone
   who already read the links keeps them;
 - someone may have used a session from it, since a session can copy links
@@ -534,7 +534,7 @@ owner's, it could have left a way back in that outlasts the session. Check:
 
 - **Settings → API and webhooks**: revoke any access token you don't recognize, and any
   webhook you didn't add.
-- **Settings → Integrations**: disconnect any website you didn't connect. If the link key
+- **Settings → Integrations**: disconnect any website you didn't connect. If the encryption key
   leaked with the backup, also revoke each website's OpenOptimize password in
   WordPress, under **Users → Profile → Application Passwords**, then reconnect it.
 - **Settings → People**: remove anyone you don't recognize, and cancel any invite you

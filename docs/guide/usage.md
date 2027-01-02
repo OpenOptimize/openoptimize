@@ -12,7 +12,7 @@ budget** shows what that has cost, in US dollars. Only an owner or admin can ope
 ## What is counted
 
 Every paid call is recorded when it is made, against the brief it was for and
-the person or API token that started it:
+the person or access token that started it:
 
 - **Search**: the search results for each keyword, and the deeper search when
   the first results are thin.

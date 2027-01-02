@@ -84,7 +84,7 @@ and AI Mode in Organic Search, and doesn't say which they are.
 On **Analytics**, press **Pages not found**. It lists the addresses people opened that your
 site has no page at, the most viewed first, with where they came from.
 
-- **Likely made up by** an AI tool means the tool sent someone to an address your site was
+- **Probably invented by** an AI tool means the tool sent someone to an address your site was
   never seen to have.
 - **Has been a page here** means the site has had a page at this address. If the page still works, its title only
   sounds like a missing one.
@@ -96,7 +96,7 @@ Google Analytics doesn't say that a page was missing, so this goes by the page's
 such as "Page not found". If yours says something else:
 
 1. Open an address your site doesn't have, and copy a few words from the browser tab.
-2. Press **Change the wording**, add them on a line of their own and press **Save**.
+2. Press **Change which titles count**, add them on a line of their own and press **Save**.
 
 Google is then asked again for every day, which can take a while.
 
@@ -118,7 +118,7 @@ If Google Analytics is missing any of the days, the screen says how many and com
 nothing. The second chart is hidden while you filter the first, as Google Analytics
 can't be filtered the same way.
 
-## New days come in by themselves
+## New days are imported automatically
 
 From the first import on, OpenOptimize looks for new days every six hours. Google
 can change a day for up to 12 days, so the last three are fetched again each time,
@@ -138,7 +138,7 @@ Each time new days come in, OpenOptimize looks for:
 - **visits that fell** well below a usual week;
 - **key events that fell** in the same way;
 - **Google Analytics that stopped counting**, such as when the website lost its Google tag;
-- **figures that stopped coming in**, such as when the Google sign-in ended.
+- **imports that stopped**, such as when the Google sign-in ended.
 
 Google needs up to two days to count a day, so a problem shows about three or four days after
 it starts. Falls that could be chance, and ones that come every year, are left out.
@@ -188,7 +188,7 @@ page's figures, and the window says how many there were.
 | Google Analytics is not connected any more | [Connect it](#connect-google-analytics) again |
 | An API is off | [Turn on both APIs](#add-google-analytics-to-your-google-keys) |
 | The account can't read this property | Give the account access in Google Analytics, under **Admin → Property access management**, or connect one that has it |
-| Google refused this install's keys | Whoever runs the install [checks the keys](search-console.md#add-google-keys-to-your-install) |
+| Google refused this server's keys | The person who runs the server [checks the keys](search-console.md#add-google-keys-to-your-install) |
 | Google didn't answer | Press **Import** later. It continues from where it stopped |
 
 ## Keep or delete what was imported

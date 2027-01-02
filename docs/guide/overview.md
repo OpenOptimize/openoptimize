@@ -12,13 +12,13 @@ one. A site opens on **Overview**.
 
 - **Performance**: clicks, impressions, CTR and position on one chart. Select a figure to turn its line on or off. Each line has its own
   scale, and the dashed line is the dates you compare with. Change either at the top.
-- **Pages to work on**: the first five from [Opportunities](opportunities.md), with **Optimize** or **Continue** beside each.
+- **Top opportunities**: the first five from [Opportunities](opportunities.md), with **Optimize** or **Continue** beside each.
   These always cover the last 28 days.
 - **Top queries**: the searches that brought the most clicks.
 - **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
   dates of the same length to compare.
 
-**Customize** chooses which boxes show and in what order. It is for you only, and the same on every site. A chart for each figure is there too, turned
+**Customize** chooses which boxes show and in what order. It is for you only, and the same on every site. **Separate charts** is there too, turned
 off to begin with. **Reset** goes back to the usual boxes.
 
 Select any row or **See all** to open the screen it came from, on the same dates. The button beside a chart makes
@@ -53,7 +53,7 @@ list, and a search finds them too.
 
 The sites to look at first are above the list. It always covers each site's own last 28 days, whatever dates you choose:
 
-1. Sites whose figures stopped coming in, with what to do about it.
+1. Sites with no new data, with what to do about it.
 2. Sites that lost at least 30 clicks and 20% against the 28 days before, most clicks first.
 
 If a site also fell at this time last year, only what it lost beyond that counts. One that fell by little more than that is left out, and **?** names it.
@@ -80,18 +80,18 @@ CTR is all the clicks over all the impressions. In the position, a site counts b
 
 ### Across several sites
 
-**Searches and pages across all sites** is above the list, and in a group it covers that group. For owners and admins.
+**Compare searches and pages across all sites** is above the list, and in a group it covers that group. For owners and admins.
 
 - **Searches** and **Pages** list those whose clicks **fell** or **rose** most, added up over all the sites. Select one to see it site by site, and a site to see its own figures.
-- **Competing** lists searches where your sites are in each other's way: shown at least 100 times in one country, with 20% or more of that for each of two or more sites.
+- **Competing sites** lists searches where your sites are in each other's way: shown at least 100 times in one country, with 20% or more of that for each of two or more sites.
   Searches where all of them average position 3 or better are left out, as there is nothing to fix.
 
-Under the switches it says how many sites are added up, and which are left out and why. Google leaves out rare searches. Clicks are added up from
+Under the switches it says how many sites are added up, and which are left out and why. Anonymized queries aren’t included. Clicks are added up from
 pages, so they can differ a little from a site's own total.
 
 ### When a site moves
 
-If a site moved to a new address, open the menu at the end of its row on All sites and choose **This site moved**. Say which site took over and the day
+If a site moved to a new address, open the menu at the end of its row on All sites and choose **Record a site move**. Say which site took over and the day
 it moved. Both have to be sites here, with their own Search Console figures. For owners and admins.
 
 You then see both sites and their total on one chart, and their clicks since the move beside the same weekdays just before it. Both end on the last day known for both sites. Below is each old page that

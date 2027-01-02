@@ -55,7 +55,7 @@ The download is a zip file. It holds:
   (`budget.json`).
 
 It never holds passwords (yours or your websites'), sign-in sessions, access tokens, webhooks or their
-secrets, Google connections, reset links, or the install's search provider and
+secrets, Google connections, reset links, or the server's search provider and
 Google keys. Make new tokens, webhooks and connections wherever you take the
 data. If a draft or its instructions has a
 share link, invite link or key pasted into it, that part of the text is
