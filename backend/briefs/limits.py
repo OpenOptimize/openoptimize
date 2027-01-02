@@ -26,6 +26,7 @@ MESSAGES = {
     "icons": "Too many requests for icons through this link.",
     "miss": "Too many tries with links that do not work.",
     "crawlers": "Too many batches for this site.",
+    "cloudflare": "Too many tries at connecting Cloudflare.",
 }
 
 
@@ -77,6 +78,11 @@ def by_link(link_id: object, kind: str) -> None:
 def by_crawler_log(log_id: object) -> None:
     """Count a batch against the site it is for, once its secret has been checked."""
     _take("crawlers", f"log:{log_id}", settings.CRAWLER_BATCHES_PER_SITE)
+
+
+def by_cloudflare(site_id: object) -> None:
+    """Count a try at connecting a site to Cloudflare. Each makes about a dozen requests there."""
+    _take("cloudflare", f"site:{site_id}", settings.CLOUDFLARE_TRIES_PER_SITE)
 
 
 def miss(request: HttpRequest) -> None:

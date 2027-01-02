@@ -4,7 +4,8 @@ import { Check, Copy, Download } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { GUIDE } from '@/components/Shell'
 import { copyText } from '@/lib/clipboard'
-import type { CrawlerLog, Site } from '@/lib/types'
+import type { CrawlerLog, CrawlersConnected, Site } from '@/lib/types'
+import { ConnectCloudflare } from './ConnectCloudflare'
 
 const WAYS = { worker: 'Cloudflare', wordpress: 'WordPress', script: 'Nginx or Apache', other: 'Anything else' } as const
 type Way = keyof typeof WAYS
@@ -26,7 +27,7 @@ function Copied({ label, value }: { label: string; value: string }) {
 
 const Steps = ({ children }: { children: ReactNode }) => <ol className="list-decimal space-y-1.5 pl-5 marker:text-muted-foreground">{children}</ol>
 
-export function CrawlerSenders({ site, log }: { site: Site; log: CrawlerLog }) {
+export function CrawlerSenders({ site, log, connected }: { site: Site; log: CrawlerLog; connected: (said: CrawlersConnected) => void }) {
   const [way, setWay] = useState<Way>('worker')
   const get = (what: string, label: string) => <a className="btn max-sm:h-10" href={`/api/sites/${site.id}/crawler-log/senders/${what}`} download><Download aria-hidden className="size-4" />{label}</a>
   return (
@@ -34,16 +35,22 @@ export function CrawlerSenders({ site, log }: { site: Site; log: CrawlerLog }) {
       <div className="max-w-full overflow-x-auto">
         <span role="group" aria-label="What sends it" className="seg">{(Object.keys(WAYS) as Way[]).map((w) => <button key={w} type="button" aria-pressed={way === w} className="max-sm:h-9!" onClick={() => setWay(w)}>{WAYS[w]}</button>)}</span>
       </div>
-      {!log.public && <Notice>{log.address} can’t be reached from outside your network, or isn’t https. {way === 'worker' ? 'Cloudflare can’t send to it until it has a public address.' : 'Check your server can reach it.'}</Notice>}
+      {!log.public && way !== 'worker' && <Notice>{log.address} can’t be reached from outside your network, or isn’t https. Check your server can reach it.</Notice>}
       {way === 'worker' && (
         <>
           <p className="text-muted-foreground">For a site behind Cloudflare. It sees pages given from a cache too, but not requests Cloudflare’s own security rules turn away. Only crawlers’ requests are sent, after the page has gone out.</p>
-          {get('worker', 'Download the Worker')}
-          <Steps>
-            <li>In Cloudflare, make a new Worker and paste the file in as its code.</li>
-            <li>Under the Worker’s domains and routes, add a route for this site, such as <code>{new URL(site.home).host}/*</code>.</li>
-            <li>Set the route to fail open, so the site carries on if your plan’s daily limit is passed.</li>
-          </Steps>
+          <ConnectCloudflare site={site} log={log} done={connected} />
+          <details>
+            <summary className="cursor-pointer font-medium max-sm:py-2">Or add it by hand</summary>
+            <div className="mt-2.5 space-y-3">
+              {get('worker', 'Download the Worker')}
+              <Steps>
+                <li>In Cloudflare, make a new Worker and paste the file in as its code.</li>
+                <li>Under the Worker’s domains and routes, add a route for this site, such as <code>{new URL(site.home).host}/*</code>.</li>
+                <li>Set the route to fail open, so the site carries on if your plan’s daily limit is passed.</li>
+              </Steps>
+            </div>
+          </details>
         </>
       )}
       {way === 'wordpress' && (

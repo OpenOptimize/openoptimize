@@ -10,7 +10,7 @@ import type { AboutProperty, AiCheck, AiPage, AlertCheck, AlertDetail, AlertPlac
 import type { ChartPoint, Linkers, PageLinks, ReportAnswer, ReportDays, ReportList, ReportStack, SavedReport } from '../src/lib/types.ts'
 import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { AcrossSites, AllSites, Attention, GroupOfSites, MoveReport, OverviewLayout, SiteChoice, SiteMove } from '../src/lib/types.ts'
-import type { AiReads, Crawled, CrawledAddresses, CrawlerLog, LogFile, MissedPages, OneCrawled, PageVisits, UnknownAddresses, VisitList, VisitScreen, VisitTable, VisitsBeside } from '../src/lib/types.ts'
+import type { AiReads, AtCloudflare, Crawled, CrawledAddresses, CrawlerLog, CrawlersConnected, LogFile, MissedPages, OneCrawled, PageVisits, UnknownAddresses, VisitList, VisitScreen, VisitTable, VisitsBeside } from '../src/lib/types.ts'
 import type { NotFoundList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 import type { Joined, Move, MoveList, PageChangeDetail, PageChangeList, Rereading, SearchUpdates, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult } from '../src/lib/types.ts'
@@ -421,7 +421,12 @@ export class MockApi {
   aiReads: AiReads = { rows: [], total: 0, steps: { read: 0, asked: 0, never: 0 }, visits: { state: 'none', complete: false, missing: 0, unfinished: 0, sampled: 0, held_back: 0, rolled_up: 0, sessions: 0, pages: 0 }, page: 1, page_size: 50 }
   unknownAddresses: UnknownAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
   crawledAsked: Record<'top' | 'pages' | 'missed' | 'ai' | 'unknown' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], ai: [], unknown: [], one: [] }
-  crawlerLog: CrawlerLog = { on: false, path: '', address: '', public: true, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
+  /** Each token sent to connect or remove Cloudflare, what it ends in, and what goes wrong. */
+  cloudflareTokens: string[] = []
+  nextCloudflare: AtCloudflare = { zone: 'example.com', worker: 'openoptimize-crawlers-0123456789abcdef0123', routes: ['www.example.com/*'], fail_open: true, connected_at: '2026-12-20T10:00:00Z' }
+  cloudflareFails = ''
+  cloudflareNote = ''
+  crawlerLog: CrawlerLog = { on: false, path: '', address: '', public: true, install: 'https://seo.example.com', install_public: true, cloudflare: null, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
   nextLogFile: LogFile | null = null
   logFilesSent: { name: string; body: string }[] = []
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
@@ -1034,6 +1039,15 @@ export class MockApi {
       if (list === 'unknown') return json(this.unknownAddresses)
       if (list === 'one') return json(this.oneCrawled)
       return json(this.crawled ?? ({ state: 'none', dates: null, chart: null, crawlers: [], statuses: [], known: [], suspect: false, elsewhere: 0, lost: 0, counting: false, kept_at: null } satisfies Crawled))
+    }
+    const atCloudflare = /^\/sites\/[^/]+\/crawler-log\/cloudflare(\/remove)?$/.exec(path)
+    if (atCloudflare) {
+      this.cloudflareTokens.push((request.postDataJSON() as { token: string }).token)
+      if (this.cloudflareFails) return json({ detail: this.cloudflareFails }, 409)
+      const log = this.crawlerLog
+      if (atCloudflare[1]) log.cloudflare = null
+      else Object.assign(log, { on: true, path: '/api/crawler-logs/log1', address: 'https://seo.example.com/api/crawler-logs/log1', secret: log.secret || 'made-up-secret-1', cloudflare: this.nextCloudflare })
+      return json({ log, note: atCloudflare[1] ? '' : this.cloudflareNote } satisfies CrawlersConnected)
     }
     const logged = /^\/sites\/[^/]+\/crawler-log(\/\w+)?$/.exec(path)
     if (logged) {

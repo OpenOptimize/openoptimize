@@ -6,9 +6,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { api, ApiError } from '@/lib/api'
 import { momentName } from '@/lib/crawlers'
 import { count, plural } from '@/lib/sites'
-import type { CrawlerLog, LogCounts, LogFile, Site } from '@/lib/types'
+import type { CrawlerLog, CrawlersConnected, LogCounts, LogFile, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { primary } from './bits'
+import { ConnectCloudflare } from './ConnectCloudflare'
 import { CrawlerSenders } from './CrawlerSenders'
 
 const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
@@ -44,6 +45,9 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
   const [sending, setSending] = useState('')
   const [asking, setAsking] = useState<'replace' | 'stop' | ''>('')
   const [working, setWorking] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  // Kept here, as connecting a site with no address yet swaps the form for the list of ways to send.
+  const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [every, setEvery] = useState(5_000)
   const base = `/sites/${site.id}/crawler-log`
@@ -61,6 +65,10 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
     }
     setSending('')
     void reload()
+  }
+  const connected = (said: CrawlersConnected) => {
+    set(said.log)
+    setNote(said.note)
   }
   const change = async (how: () => Promise<CrawlerLog>) => {
     setError('')
@@ -91,15 +99,20 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
         </section>
         <section className="min-w-0">
           <h3 className="font-medium">Send it from your server</h3>
+          {note && <div className="my-2.5"><Notice>{note}</Notice></div>}
           {!data ? !missing && <p className="text-muted-foreground">Loading…</p> : !data.on ? (
             <>
               <p className="mb-2.5 text-muted-foreground">This site gets an address and a secret of its own. You then choose what sends to it: Cloudflare, WordPress, or your server’s own log.</p>
-              <button type="button" className="btn max-sm:h-10" disabled={working} onClick={() => void change(() => api.post<CrawlerLog>(base))}>Create an address</button>
+              <div className="flex flex-wrap gap-2">
+                {!connecting && <button type="button" className={primary} disabled={working} onClick={() => setConnecting(true)}>{data.cloudflare ? 'Cloudflare' : 'Connect Cloudflare'}</button>}
+                <button type="button" className="btn max-sm:h-10" disabled={working} onClick={() => void change(() => api.post<CrawlerLog>(base))}>Create an address</button>
+              </div>
+              {connecting && <div className="mt-3"><ConnectCloudflare site={site} log={data} done={connected} focus /></div>}
             </>
           ) : (
             <div className="space-y-3">
               <p role="status" className="flex items-baseline gap-2 text-muted-foreground"><span aria-hidden className={`size-2 flex-none rounded-full ${data.received_at ? 'bg-good' : 'bg-warn'}`} /><span>{!data.received_at ? 'Waiting for the first data. This says so when it arrives.' : <>Last arrived {momentName(data.received_at)} UTC{data.received && `, with ${plural(data.received.kept, 'crawler request')} in ${plural(data.received.lines, 'line')}`}.{data.received && leftOut(data.received) && ` Left out: ${leftOut(data.received)}.`}</>}</span></p>
-              {data.secret ? <CrawlerSenders site={site} log={data} /> : <Notice>The secret can’t be read any more, as this install’s keys changed. What sends with it still works. Make a new one to see it.</Notice>}
+              {data.secret ? <CrawlerSenders site={site} log={data} connected={connected} /> : <Notice>The secret can’t be read any more, as this install’s keys changed. What sends with it still works. Make a new one to see it.</Notice>}
               {asking ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="mr-auto">{asking === 'replace' ? 'Whatever sends with the secret now is turned away until it has the new one.' : 'Nothing more is taken at this address. What came in stays.'}</span>

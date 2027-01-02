@@ -934,7 +934,10 @@ export type OneCrawled = { address: string; row: SitePageRow | null; search: Sit
 export type LogCounts = { lines: number; kept: number; people: number; inner: number; outside: number; dates: number; unreadable: number }
 export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
 /** `address` is the whole of it, and `public` whether something outside this network could get there. */
-export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
+/** Our Worker in the site's Cloudflare account (decision 0240). `fail_open` is false when Cloudflare didn't say it is. */
+export type AtCloudflare = { zone: string; worker: string; routes: string[]; fail_open: boolean; connected_at: string }
+export type CrawlersConnected = { log: CrawlerLog; note: string }
+export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; install: string; install_public: boolean; cloudflare: AtCloudflare | null; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
 // --- the Analytics screen (decision 0143) ---
 export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_events' | 'revenue'
 /** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */

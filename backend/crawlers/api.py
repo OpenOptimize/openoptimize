@@ -21,7 +21,7 @@ from briefs import limits
 from googledata.api import install_origin
 from sites.models import Site
 
-from . import logs
+from . import connecting, logs
 from . import sending as senders
 from .models import CrawlerLog, LogUpload
 from .reading import TooBig, Unreadable
@@ -33,6 +33,10 @@ sending = Router()
 GONE = "That site no longer exists. Reload and try again."
 UNKNOWN = "This address and secret don't match a site here."
 BUSY = "Another file is being read for this site. Add this one when it is done."
+NOT_PUBLIC = (
+    "Cloudflare can only send to a public https address, and this OpenOptimize isn’t at one. Open it at its "
+    "public address, then try again."
+)
 NO_LENGTH = "Send a Content-Length with this, so none of it is missed. Nothing was taken."
 BEHIND = "Too much is waiting to be counted. Check the worker is running, then try again."
 
@@ -75,6 +79,23 @@ class UploadOut(Schema):
     started: datetime
 
 
+class CloudflareOut(Schema):
+    """Our Worker in the site's Cloudflare account (decision 0240)."""
+
+    zone: str
+    worker: str
+    routes: list[str]
+    # Whether Cloudflare said the routes carry on without it past the plan's daily limit.
+    fail_open: bool
+    connected_at: datetime
+
+
+class TokenIn(Schema):
+    # Used for the one request and never kept. What is wrong with it is said by `cloudflare`, as an error
+    # from a check here could quote it.
+    token: str
+
+
 class LogOut(Schema):
     # Whether anything may be sent.
     on: bool
@@ -83,6 +104,10 @@ class LogOut(Schema):
     # The same in full, and whether something outside this network could get there.
     address: str
     public: bool
+    # This install's own address, and whether Cloudflare could send to it.
+    install: str
+    install_public: bool
+    cloudflare: CloudflareOut | None
     # Empty when it can't be read again, as the install's link key was changed.
     secret: str
     received_at: datetime | None
@@ -92,6 +117,12 @@ class LogOut(Schema):
     # Requests that came in and could never be counted.
     lost: int
     uploads: list[UploadOut]
+
+
+class ConnectedOut(Schema):
+    log: LogOut
+    # What else to look at, or empty.
+    note: str
 
 
 def _site(workspace: Workspace, site_id: UUID) -> None:
@@ -128,12 +159,24 @@ def _out(request: HttpRequest, workspace: Workspace, site_id: UUID) -> dict:
         log = CrawlerLog()
     on = bool(log.token_hash)
     path = f"/api/crawler-logs/{log.id}" if on else ""
-    address = install_origin(request) + path if on else ""
+    install = install_origin(request)
+    address = install + path if on else ""
     return {
         "on": on,
         "path": path,
         "address": address,
         "public": on and _is_public(address),
+        "install": install,
+        "install_public": _is_public(install),
+        "cloudflare": {
+            "zone": log.cloudflare_zone,
+            "worker": log.cloudflare_worker,
+            "routes": log.cloudflare_routes,
+            "fail_open": log.cloudflare_fail_open,
+            "connected_at": log.cloudflare_connected_at,
+        }
+        if log.cloudflare_connected_at
+        else None,
         "secret": (log.secret() or "") if on else "",
         "received_at": log.received_at,
         "received": log.received if log.received_at else None,
@@ -236,6 +279,46 @@ def replace_secret(request: HttpRequest, site_id: UUID):
 def turn_off(request: HttpRequest, site_id: UUID):
     """Take nothing more. What came in stays, and log files can still be added."""
     return _change(request, site_id, logs.turn_off)
+
+
+def _at_cloudflare(request: HttpRequest, site_id: UUID, do: Callable[[Workspace], str]) -> dict:
+    workspace = allowed(request, Action.MANAGE).workspace
+    _site(workspace, site_id)
+    limits.by_cloudflare(site_id)
+    try:
+        note = do(workspace)
+    except connecting.Problem as e:
+        raise HttpError(e.status, str(e)) from None
+    except logs.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    except logs.Gone:
+        raise HttpError(404, GONE) from None
+    return {"log": _out(request, workspace, site_id), "note": note}
+
+
+@router.post("/sites/{site_id}/crawler-log/cloudflare", response=ConnectedOut)
+def connect_cloudflare(request: HttpRequest, site_id: UUID, payload: TokenIn):
+    """Put the Worker on the site with a token from the person's Cloudflare, or bring the one there up
+    to date. The token is used for this and forgotten."""
+    install = install_origin(request)
+
+    def do(workspace: Workspace) -> str:
+        if not _is_public(install):
+            raise connecting.Problem(NOT_PUBLIC)
+        return connecting.connect(workspace, request.user.pk, site_id, install, payload.token)
+
+    return _at_cloudflare(request, site_id, do)
+
+
+@router.post("/sites/{site_id}/crawler-log/cloudflare/remove", response=ConnectedOut)
+def remove_cloudflare(request: HttpRequest, site_id: UUID, payload: TokenIn):
+    """Take the Worker out of Cloudflare again. It needs a token as well, used once."""
+
+    def do(workspace: Workspace) -> str:
+        connecting.remove(workspace, request.user.pk, site_id, payload.token)
+        return ""
+
+    return _at_cloudflare(request, site_id, do)
 
 
 @router.put("/sites/{site_id}/crawler-log/files", response={201: UploadOut})
