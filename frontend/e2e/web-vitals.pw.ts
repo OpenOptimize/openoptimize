@@ -48,7 +48,7 @@ test('a page shows both devices, and keeps the past of one with no data now', as
   await open(page)
   await page.getByRole('button', { name: /part 2/ }).first().click()
   const panel = page.getByRole('complementary', { name: /part 2/ })
-  await expect(panel.getByRole('region', { name: 'Phone' }).getByText('4.6 s')).toBeVisible()
+  await expect(panel.getByRole('region', { name: 'Mobile' }).getByText('4.6 s')).toBeVisible()
   const desktop = panel.getByRole('region', { name: 'Desktop' })
   await expect(desktop.getByText('No data', { exact: true })).toBeVisible()
   await expect(desktop.getByRole('img')).toBeVisible()
@@ -62,7 +62,7 @@ test('without a key it says who has to add one', async ({ page, api }) => {
   Object.assign(standing, { ready: false, on: false, site: { phone: { ...NONE, state: 'unknown', checked: null }, desktop: { ...NONE, state: 'unknown', checked: null } } })
   standing.shares.phone.pages = { passes: 0, fails: 0, unsure: 0, none: 0, unknown: 120 }
   await open(page)
-  await expect(page.getByText('Whoever runs this install has to add a Google key')).toBeVisible()
+  await expect(page.getByText('The person who runs this server has to add a Google key')).toBeVisible()
   await expect(page.getByRole('link', { name: 'How to add the key' })).toBeVisible()
   standing.ready = true
   await page.reload()

@@ -143,7 +143,7 @@ for (const width of [390, 1366]) {
       api.connections = [connection({ stopped: 'unreadable' })]
       await page.goto('/settings/integrations')
       await expect(page.getByText('Needs reconnecting')).toBeVisible()
-      await expect(page.getByText('Its link key has changed')).toBeVisible()
+      await expect(page.getByText('The encryption key has changed')).toBeVisible()
     })
 
     test('an administrator and a connection that stopped are pointed out', async ({ page, api }) => {

@@ -35,12 +35,12 @@ for (const width of [390, 1440]) {
     await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toEqual(wanted)
     await expectNoPageOverflow(page)
     await page.keyboard.press('Escape')
-    await expect(used(page).getByRole('listitem')).toHaveText(['Kind of query: Question', 'Country: Australia or Query matches regex ^gutter'])
+    await expect(used(page).getByRole('listitem')).toHaveText(['Query intent: Question', 'Country: Australia or Query matches regex ^gutter'])
     await expectNoPageOverflow(page)
     // The link opens the same view.
     await page.reload()
     await expect(used(page).getByRole('listitem')).toHaveCount(2)
-    await page.getByRole('button', { name: 'Remove filter: Kind of query: Question' }).click()
+    await page.getByRole('button', { name: 'Remove filter: Query intent: Question' }).click()
     await expect(used(page).getByRole('listitem')).toHaveCount(1)
   })
 }

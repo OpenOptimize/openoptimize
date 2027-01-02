@@ -17,7 +17,7 @@ for (const width of [390, 768, 1440]) {
     await start(page)
     await form(page).getByRole('button', { name: 'Add filter' }).click()
     await form(page).getByLabel('Value').fill('/guides/')
-    await expect(form(page).getByText('It would have told you 2 times in the last 90 days.')).toBeVisible()
+    await expect(form(page).getByText('You would have had 2 alerts in the last 90 days.')).toBeVisible()
     await expect(form(page).getByText('3 days can’t be judged')).toBeVisible()
     await expect(form(page).getByText('It’s true now, so saving opens an alert.')).toBeVisible()
     await expectNoPageOverflow(page)
@@ -71,7 +71,7 @@ test('one is changed, turned off, and deleted once sure', async ({ page, api }) 
   await form(page).getByRole('button', { name: 'Delete' }).click()
   expect(api.ownAlerts).toHaveLength(1)
   await form(page).getByRole('button', { name: 'Yes, delete it' }).click()
-  await expect(page.getByText('Choose a metric to watch')).toBeVisible()
+  await expect(page.getByText('Get an alert on any metric you choose')).toBeVisible()
 })
 
 test('why it can’t be tried is said, and so is that nothing matches', async ({ page, api }) => {

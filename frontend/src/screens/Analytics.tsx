@@ -262,7 +262,7 @@ function LeftOut({ data, importing }: { data: VisitScreen; importing: boolean })
     <>
       {data.measures.includes('revenue') && data.revenue_unknown === 'hidden' && <Notice>Some revenue is unknown, because the connected Google account isn’t allowed to see it.<Link to="/settings/sites" className="ml-1.5 font-semibold underline underline-offset-2">Open settings</Link></Notice>}
       {data.measures.includes('revenue') && data.revenue_unknown === 'currencies' && <Notice>Revenue on these dates is in more than one currency, so it isn’t added up or compared.</Notice>}
-      {left.short > 0 && !importing && <Notice>On {days(left.short)}{both}{both && ','} data was imported for only some of this site’s properties, so totals can be too low.</Notice>}
+      {left.short > 0 && !importing && <Notice>On {days(left.short)}{both}{both && ','} data was imported for only some of this site’s properties, so totals may be low.</Notice>}
       {reasons.length > 0 && (
         <details className="text-[12.5px] text-muted-foreground">
           <summary className="w-fit cursor-pointer hover:text-foreground">Why totals can differ from Google Analytics</summary>

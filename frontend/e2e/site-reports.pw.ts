@@ -11,14 +11,14 @@ test('a report starts from what is on screen, and is built from the sections cho
   await page.getByRole('link', { name: 'Build a report' }).click()
   await page.getByRole('button', { name: 'Build report' }).click()
   await expect(page.getByRole('alert')).toHaveText('Give the report a title.')
-  await page.getByLabel('Title', { exact: true }).fill('For Kim')
+  await page.getByLabel('Report title', { exact: true }).fill('For Kim')
   await page.getByRole('button', { name: 'Take out Totals and chart' }).click()
   await page.getByRole('button', { name: 'Take out Top pages' }).click()
   await page.getByRole('button', { name: 'Notes', exact: true }).click()
   await page.getByLabel('Note', { exact: true }).fill('It went well.')
   await page.getByRole('button', { name: 'Move Notes up' }).click()
   await page.getByLabel('Heading for Top queries').fill('What people searched')
-  await page.getByRole('button', { name: 'Fixed' }).click()
+  await page.getByRole('button', { name: 'Snapshot', exact: true }).click()
   await page.getByRole('button', { name: 'Build report' }).click()
   await expect(page.getByRole('heading', { name: 'November in search' })).toBeVisible()
   expect(api.siteReportsSent).toEqual([['POST', '/sites/s1/site-reports', {
@@ -127,7 +127,7 @@ test('it prints on white, every page of it, without the app', async ({ page, api
     await expect(page.getByText('Snapshot from')).toBeVisible()
     await page.emulateMedia({ media: 'print' })
     await expect(page.getByRole('button', { name: /Print/ })).toBeHidden()
-    await expect(page.getByRole('button', { name: /Make a picture/ })).toBeHidden()
+    await expect(page.getByRole('button', { name: /as image/ })).toBeHidden()
     // The whole report is laid out, not only what fits the window.
     const [page_, shown] = await page.evaluate(() => [document.body.scrollHeight, document.querySelector('article')!.scrollHeight])
     expect(page_).toBeGreaterThanOrEqual(shown!)
@@ -144,7 +144,7 @@ for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     for (const at of ['/view/view-token', '/sites/s1/site-reports/r1', '/sites/s1/site-reports', '/sites/s1/site-reports/r1/edit']) {
       await page.goto(at)
-      await expect(page.getByText(at.endsWith('edit') ? 'Limit to' : 'November in search').first()).toBeVisible()
+      await expect(page.getByText(at.endsWith('edit') ? 'Filters' : 'November in search').first()).toBeVisible()
       await expectNoPageOverflow(page)
     }
   })

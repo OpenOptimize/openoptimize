@@ -123,7 +123,7 @@ function Figures({ site }: { site: Site }) {
       </>
     ),
     work: () => (
-      <Panel title="Pages to work on" note={data.search.range === '28' ? '' : 'Last 28 days'} to={`/sites/${site.id}/opportunities`} loaded={best} empty="Nothing needs work right now">
+      <Panel title="Top opportunities" note={data.search.range === '28' ? '' : 'Last 28 days'} to={`/sites/${site.id}/opportunities`} loaded={best} empty="Nothing needs work right now">
         {best.data && best.data.rows.length > 0 && (
           <ul className="divide-y">
             {best.data.rows.slice(0, BEST).map((row) => {

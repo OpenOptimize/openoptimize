@@ -11,7 +11,7 @@ const jo = (over: Partial<GoogleAccount> = {}) => account({ id: 'g2', email: 'jo
 test('with no keys, the option is hidden and the redirect URL and guide are shown', async ({ page, api }) => {
   await page.goto('/settings/integrations')
   const section = page.getByRole('region', { name: 'Google Search Console' })
-  await expect(section.getByText('This install has no Google keys yet')).toBeVisible()
+  await expect(section.getByText('This server has no Google credentials yet')).toBeVisible()
   await expect(section.getByText('/api/google/callback')).toBeVisible()
   await expect(section.getByRole('link', { name: 'How to add them' })).toHaveAttribute('href', /search-console/)
   await expect(section.getByRole('button')).toHaveCount(0)

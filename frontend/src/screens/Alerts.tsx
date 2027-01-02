@@ -54,7 +54,7 @@ export function AllAlerts() {
   if (sites?.length === 1) return <Navigate to={`/sites/${sites[0]!.id}/alerts${search}`} replace />
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Alerts for all sites" />
+      <Head title="All alerts" />
       {sites ? <List sites={sites} /> : failed ? <Blank title="This didn’t load"><button className="btn" onClick={() => void loadSites()}>Try again</button></Blank> : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>}
     </div>
   )

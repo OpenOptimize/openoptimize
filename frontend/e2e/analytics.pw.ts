@@ -36,7 +36,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/settings/integrations')
     const list = page.getByRole('list', { name: 'Google APIs needed' })
-    await expect(list.getByRole('listitem')).toHaveText([/Google Analytics Admin API: off\. Lists your properties\..*Turn on/, /Google Analytics Data API: on\. Gives their figures\./])
+    await expect(list.getByRole('listitem')).toHaveText([/Google Analytics Admin API: off\. Lists your properties\..*Turn on/, /Google Analytics Data API: on\. Gives their data\./])
     await expect(list.getByRole('link')).toHaveCount(1)
     await expectNoPageOverflow(page)
 
@@ -146,8 +146,8 @@ test('choosing a property starts its import, and what is missing is said', async
     parts: [part('total', { revenue_hidden: 30 }), part('landing', { sampled: 2, held_back: 1 }), part('landing-source', { days: 0, why: 'refused' })],
   })]
   await expect(dialog.getByText('1,234 sessions')).toBeVisible()
-  await expect(page.getByText('3 of these days aren’t in, so this can be too low.')).toBeVisible()
-  await expect(dialog.getByText('Another 5 sessions came to its host with no page named by Google')).toBeVisible()
+  await expect(page.getByText('3 of these days aren’t in, so totals may be low.')).toBeVisible()
+  await expect(dialog.getByText('Not counted: 5 sessions with no landing page in Google Analytics')).toBeVisible()
   await expect(dialog.getByText('Revenue is unknown on 30 days')).toBeVisible()
   await expect(dialog.getByText('Property 123456789 · days in Australia/Sydney time · AUD')).toBeVisible()
   await dialog.getByText('What is imported').click()

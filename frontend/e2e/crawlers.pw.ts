@@ -14,7 +14,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await expect(page.getByRole('region', { name: 'Requests by kind' }).getByRole('img')).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Googlebot', exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
-    for (const [list, shown] of [['Pages', 'How to look after your gutters, part 1'], ['Status codes', '404 Not found'], ['Not visited', 'How to look after your gutters, part 8'], ['Read by AI', 'How to look after your gutters, part 9'], ['Not found', '/gutter-care-part-1/']]) {
+    for (const [list, shown] of [['Pages', 'How to look after your gutters, part 1'], ['Status codes', '404 Not found'], ['Not crawled', 'How to look after your gutters, part 8'], ['AI crawling', 'How to look after your gutters, part 9'], ['Not found', '/gutter-care-part-1/']]) {
       await page.getByRole('group', { name: 'List' }).getByRole('button', { name: list }).click()
       await expect(page.getByRole('button', { name: shown, exact: true })).toBeVisible()
       await expectNoPageOverflow(page)
@@ -40,13 +40,13 @@ test('a day with nothing in the log is a gap and is said to be one', async ({ pa
   await page.keyboard.press('ArrowRight')
   await expect(chart.locator('[aria-live]')).toHaveText('3 Nov 2026: Search 20. AI answers 8. AI training 5')
   for (let n = 0; n < 9; n++) await page.keyboard.press('ArrowRight')
-  await expect(chart.locator('[aria-live]')).toHaveText('12 Nov 2026: nothing came in')
+  await expect(chart.locator('[aria-live]')).toHaveText('12 Nov 2026: no log data')
 })
 
 test('a share is never rounded up to all of them, and what can’t be checked is not a fake', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/crawlers')
-  await expect(page.getByRole('row', { name: /^Googlebot/ })).toContainText('99% verified1 not from it')
+  await expect(page.getByRole('row', { name: /^Googlebot/ })).toContainText('99% verified1 fake')
   await expect(page.getByRole('row', { name: /^GPTBot/ })).toContainText('100% verified')
   await expect(page.getByRole('row', { name: /^Facebook previews/ })).toContainText('Can’t be checked')
 })
@@ -86,7 +86,7 @@ test('a page’s panel has its crawlers beside its clicks, and asks for them onc
   await name.click()
   const panel = page.getByRole('complementary', { name: /^Details for/ })
   await expect(panel.getByRole('region', { name: 'Crawlers' })).toContainText('42 requests')
-  await expect(panel.getByText('Left out: 3 requests that failed the check on who sent them.')).toBeVisible()
+  await expect(panel.getByText('Left out: 3 requests that faked a crawler’s name.')).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Optimize' })).toBeVisible()
   await panel.getByRole('button', { name: 'Show 2 more' }).click()
   expect(api.crawledAsked.one.filter((a) => a.only_history)).toEqual([])
@@ -125,7 +125,7 @@ test('a log file is added, and what was left out of it is said', async ({ page, 
   api.crawled = { ...CRAWLED, state: 'none', dates: null, chart: null, crawlers: [], statuses: [] }
   api.nextLogFile = FILE
   await page.goto('/sites/s1/crawlers')
-  await expect(page.getByText('most crawlers never run a script on the page')).toBeVisible()
+  await expect(page.getByText('most crawlers don’t run JavaScript')).toBeVisible()
   await page.getByRole('button', { name: 'Add log data' }).click()
   await page.getByLabel('Log file', { exact: true }).setInputFiles({ name: 'access.log.gz', mimeType: 'application/gzip', buffer: Buffer.from('made up') })
   const file = page.getByRole('list', { name: 'Log files' }).getByRole('listitem')
@@ -139,7 +139,7 @@ test('a log file is added, and what was left out of it is said', async ({ page, 
 test('a URL is made, its secret replaced after asking, and taken away', async ({ page, api }) => {
   await page.goto('/sites/s1/crawlers')
   await page.getByRole('button', { name: 'Add log data' }).click()
-  await page.getByRole('button', { name: 'Create a URL' }).click()
+  await page.getByRole('button', { name: 'Create endpoint' }).click()
   await page.getByRole('button', { name: 'Anything else' }).click()
   await expect(page.getByRole('textbox', { name: 'Address' })).toHaveValue(/^http.*\/api\/crawler-logs\/log1$/)
   await expect(page.getByRole('textbox', { name: 'Secret' })).toHaveValue('made-up-secret-1')
@@ -150,7 +150,7 @@ test('a URL is made, its secret replaced after asking, and taken away', async ({
   await expect(page.getByRole('textbox', { name: 'Secret' })).toHaveValue('made-up-secret-2')
   await page.getByRole('button', { name: 'Stop receiving logs' }).click()
   await page.getByRole('button', { name: 'Stop receiving logs' }).click()
-  await expect(page.getByRole('button', { name: 'Create a URL' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create endpoint' })).toBeVisible()
 })
 
 test('each way to send has its own file and steps, and the first data is said when it comes', async ({ page, api }) => {
@@ -210,7 +210,7 @@ test('a crawler or an answer leads only to pages that are there', async ({ page,
   const row = page.getByRole('row', { name: /^Googlebot/ })
   await expect(row).not.toContainText('Can’t be checked')
   await expect(row.getByRole('button')).toHaveCount(0)
-  await page.getByRole('button', { name: '5 not from it' }).click()
+  await page.getByRole('button', { name: '5 fake' }).click()
   await expect.poll(() => api.crawledAsked.pages.at(-1)).toEqual({ crawler: 'gptbot', check: 'failed' })
 })
 
@@ -220,7 +220,7 @@ test('dates with no log are not shown as zeros, and a log that stopped says when
   dates.newest = day(27)
   await page.goto('/sites/s1/crawlers')
   await expect(page.getByText('The latest log data is for 27 Nov 2026.')).toBeVisible()
-  await expect(page.getByText(/^Nothing came in on 4 days of these dates\./)).toBeVisible()
+  await expect(page.getByText(/^No log data for 4 days of these dates\./)).toBeVisible()
   api.crawled!.chart = { now: null, before: null, points: api.crawled!.chart!.points.map((p) => ({ ...p, now: null })) }
   api.crawled!.crawlers = []
   await page.goto('/sites/s1/crawlers?list=missed')
@@ -243,14 +243,14 @@ test('the data keep up while a file is being counted', async ({ page, api }) => 
 test('how far each page got with AI is a list of its own, about AI crawlers alone', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/crawlers?crawler=googlebot')
-  await page.getByRole('button', { name: 'Read by AI' }).click()
+  await page.getByRole('button', { name: 'AI crawling' }).click()
   await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai' })
   await expect(page.getByRole('region', { name: 'Requests by kind' }).locator('[data-line]')).toHaveCount(2)
   await expect(page.getByText('AI crawlers were given 80 of 120 pages on these dates.')).toBeVisible()
   await expect(page.getByRole('row', { name: /part 1 / })).toContainText('12asked 14 times')
-  await expect(page.getByRole('row', { name: /part 2 / })).toContainText('Asked for, not givenasked 4 times')
-  await expect(page.getByRole('row', { name: /part 9 / })).toContainText('Not asked for')
-  await page.getByRole('combobox', { name: 'Step' }).selectOption({ label: 'Not asked for, 37' })
+  await expect(page.getByRole('row', { name: /part 2 / })).toContainText('Request failedasked 4 times')
+  await expect(page.getByRole('row', { name: /part 9 / })).toContainText('Not crawled')
+  await page.getByRole('combobox', { name: 'Step' }).selectOption({ label: 'Not crawled, 37' })
   await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', step: 'never' })
   await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/ai.csv?kind=ai&step=never')
   await expect(page.getByRole('combobox', { name: 'Kind' }).getByRole('option')).toHaveText(['AI, both kinds', 'AI answers', 'AI training'])
@@ -340,7 +340,7 @@ test('the AI list is about AI however it is linked to, and says whose requests i
 test('on a phone the chosen list is in sight, whether it is picked or linked to', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sites/s1/crawlers?list=ai&kind=ai')
-  await expect(page.getByRole('button', { name: 'Read by AI' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'AI crawling' })).toBeInViewport({ ratio: 1 })
 })
 
 // Connecting Cloudflare with a token (decision 0240). No token here is real.
@@ -378,7 +378,7 @@ for (const width of [390, 1440]) {
     await token.press('Enter')
     await expect(dialog.getByText('Connected to Cloudflare')).toBeVisible()
     await expect(dialog.getByText('couldn’t check that')).toBeVisible()
-    await expect(dialog.getByText('set the Worker’s route to fail open')).toBeVisible()
+    await expect(dialog.getByText('set the Worker’s route to “Fail open”')).toBeVisible()
     await expect(dialog.getByText(api.nextCloudflare.worker)).toBeVisible()
     await expect(dialog.getByRole('alert')).toHaveCount(0)
     await fits()
@@ -409,7 +409,7 @@ test('a Worker deleted in Cloudflare by hand is let go of with no token', async 
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog.getByText('Connected to Cloudflare')).toBeVisible()
   await dialog.getByRole('button', { name: 'Forget without removing' }).click()
-  await dialog.getByRole('button', { name: 'Forget it' }).click()
+  await dialog.getByRole('button', { name: 'Forget connection' }).click()
   await expect(dialog.getByText('Connected to Cloudflare')).toHaveCount(0)
   expect(api.cloudflareTokens).toEqual([])
   expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)

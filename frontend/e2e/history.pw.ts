@@ -80,7 +80,7 @@ for (const width of [375, 1366]) {
       api.restoreMoved = true
       await open(page).getByRole('button', { name: 'Restore…' }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
-      await expect(page.getByRole('dialog')).toContainText('changed somewhere else, so nothing was put back')
+      await expect(page.getByRole('dialog')).toContainText('changed somewhere else, so nothing was restored')
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
       await expect(open(page)).toContainText('Reload to get the latest')
       await expect(open(page).getByRole('button', { name: 'Restore…' })).toBeDisabled()

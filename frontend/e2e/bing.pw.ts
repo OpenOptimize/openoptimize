@@ -81,7 +81,7 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/sites/${SITE.id}/bing`)
     await expect(page.getByRole('region', { name: 'Performance' })).toContainText('880')
-    await expect(page.getByText('which takes in more than this site')).toBeVisible()
+    await expect(page.getByText('which covers more than this site')).toBeVisible()
     await expectNoPageOverflow(page)
     await page.getByRole('button', { name: 'starter', exact: true }).click()
     const panel = page.getByRole('complementary', { name: 'Details for starter' })

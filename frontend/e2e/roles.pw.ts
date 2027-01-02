@@ -126,16 +126,16 @@ test('a tab stops writing when another tab moves the session, and offers back wh
   await expect(stopped).toContainText('Couldn’t load this. Check your connection and try again.')
   await stopped.getByRole('button', { name: 'Reload' }).click()
   // After the reload the draft is the saved one, and the writing kept in the browser is offered back.
-  const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing you had not saved' })
+  const offer = page.getByRole('status').filter({ hasText: 'We found unsaved writing in this browser' })
   await expect(offer).toBeVisible({ timeout: 10000 })
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'Draft' })).not.toContainText('Kept words.')
-  await offer.getByRole('button', { name: 'Put it back' }).click()
+  await offer.getByRole('button', { name: 'Restore' }).click()
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
   await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Kept words.')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
-  await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'We found unsaved writing' })).toHaveCount(0)
 })
 
 test('writing put back as the workspace moves again is still kept', async ({ page, api }) => {
@@ -147,7 +147,7 @@ test('writing put back as the workspace moves again is still kept', async ({ pag
   await page.keyboard.type(' Kept words.')
   const stopped = page.getByRole('alertdialog')
   await stopped.getByRole('button', { name: 'Reload' }).click({ timeout: 5000 })
-  const back = page.getByRole('status').filter({ hasText: 'This browser kept writing' }).getByRole('button', { name: 'Put it back' })
+  const back = page.getByRole('status').filter({ hasText: 'We found unsaved writing' }).getByRole('button', { name: 'Restore' })
   await expect(back).toBeVisible({ timeout: 10000 })
   api.movedTo = 'w2'
   await back.click()
@@ -171,7 +171,7 @@ test('writing kept by a stopped tab is never put back over a draft saved since',
   await stopped.getByRole('button', { name: 'Reload' }).click()
   const offer = page.getByRole('status').filter({ hasText: 'saved since' })
   await expect(offer).toBeVisible({ timeout: 10000 })
-  await expect(offer.getByRole('button', { name: 'Put it back' })).toHaveCount(0)
+  await expect(offer.getByRole('button', { name: 'Restore' })).toHaveCount(0)
   await expect(offer.getByRole('button', { name: 'Copy it' })).toBeVisible()
   await page.waitForTimeout(2000)
   // Nothing was saved over theirs.
@@ -180,7 +180,7 @@ test('writing kept by a stopped tab is never put back over a draft saved since',
   await offer.getByRole('button', { name: 'Discard it' }).click()
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Their newer words.')
-  await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'We found unsaved writing' })).toHaveCount(0)
 })
 
 test('kept writing is no longer offered to put back once the reloaded draft has been saved', async ({ page, api }) => {
@@ -194,14 +194,14 @@ test('kept writing is no longer offered to put back once the reloaded draft has 
   const stopped = page.getByRole('alertdialog')
   await expect(stopped).toBeVisible({ timeout: 5000 })
   await stopped.getByRole('button', { name: 'Reload' }).click()
-  const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing' })
-  await expect(offer.getByRole('button', { name: 'Put it back' })).toBeVisible({ timeout: 10000 })
+  const offer = page.getByRole('status').filter({ hasText: 'We found unsaved writing' })
+  await expect(offer.getByRole('button', { name: 'Restore' })).toBeVisible({ timeout: 10000 })
   // They write and save in the reloaded tab before answering the offer.
   await draft.click()
   await page.keyboard.press('End')
   await page.keyboard.type(' Newer words.')
   await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Newer words.')
-  await expect(offer.getByRole('button', { name: 'Put it back' })).toHaveCount(0)
+  await expect(offer.getByRole('button', { name: 'Restore' })).toHaveCount(0)
   await expect(offer.getByRole('button', { name: 'Copy it' })).toBeVisible()
 })
 
@@ -243,8 +243,8 @@ test('a second stop notice keeps the writer’s brief writing the first one kept
   await moved(true)
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.reload()
-  const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing' })
-  await offer.getByRole('button', { name: 'Put it back' }).click({ timeout: 10000 })
+  const offer = page.getByRole('status').filter({ hasText: 'We found unsaved writing' })
+  await offer.getByRole('button', { name: 'Restore' }).click({ timeout: 10000 })
   await page.getByRole('button', { name: /^Instructions:/ }).click()
   await expect(page.getByRole('region', { name: 'Instructions' })).toContainText('Writer kept.')
 })

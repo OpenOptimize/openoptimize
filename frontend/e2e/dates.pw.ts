@@ -45,8 +45,8 @@ test('two days are picked from the calendar, either way round', async ({ page, a
 
 test('days without data say so, and those before or after them can’t be picked', async ({ page }) => {
   await open(page)
-  await expect(day(page, 'Thursday,? 12')).toHaveAccessibleName(/no figures$/)
-  await expect(day(page, 'Wednesday,? 11')).not.toHaveAccessibleName(/no figures/)
+  await expect(day(page, 'Thursday,? 12')).toHaveAccessibleName(/no data$/)
+  await expect(day(page, 'Wednesday,? 11')).not.toHaveAccessibleName(/no data/)
   await expect(box(page).getByRole('button', { name: 'Later' })).toBeDisabled()
   await box(page).getByRole('button', { name: 'All dates' }).click()
   for (let n = 0; n < 20 && await box(page).getByRole('button', { name: 'Earlier' }).isEnabled(); n++) await box(page).getByRole('button', { name: 'Earlier' }).click()
@@ -55,7 +55,7 @@ test('days without data say so, and those before or after them can’t be picked
 
 test('any dates can be compared with', async ({ page, api }) => {
   await open(page)
-  await box(page).getByLabel('Compare with').selectOption('custom')
+  await box(page).getByLabel('Compare to').selectOption('custom')
   const other = box(page).getByRole('group', { name: 'Compared dates' })
   // From the dates it was comparing with.
   await expect(other.getByLabel('From')).toHaveValue('2026-10-06')
@@ -69,9 +69,9 @@ test('any dates can be compared with', async ({ page, api }) => {
 test('a comparison without all its days isn’t offered', async ({ page }) => {
   await open(page)
   await box(page).getByRole('button', { name: 'All dates' }).click()
-  await expect(box(page).getByLabel('Compare with').getByRole('option')).toHaveText(['Custom dates', 'No comparison'])
+  await expect(box(page).getByLabel('Compare to').getByRole('option')).toHaveText(['Custom dates', 'No comparison'])
   await box(page).getByRole('button', { name: 'Last 7 days' }).click()
-  await expect(box(page).getByLabel('Compare with')).toHaveValue('previous')
+  await expect(box(page).getByLabel('Compare to')).toHaveValue('previous')
 })
 
 test('the calendar is moved through with the arrow keys', async ({ page, browserName }) => {
@@ -99,7 +99,7 @@ test('a site with only a few days of data can still compare and apply', async ({
   Object.assign(api.performance!.search, { first: '2026-11-21', compare: '', before: null, spans: { 7: { start: '2026-11-24', end: '2026-11-30' }, 28: { start: '2026-11-03', end: '2026-11-30' } } })
   await page.goto('/sites/s1/search-console')
   await page.getByRole('button', { name: /^Dates: / }).click()
-  await box(page).getByLabel('Compare with').selectOption('custom')
+  await box(page).getByLabel('Compare to').selectOption('custom')
   const other = box(page).getByRole('group', { name: 'Compared dates' })
   await other.getByLabel('From').fill('2026-11-21')
   await other.getByLabel('To').fill('2026-11-23')
@@ -112,7 +112,7 @@ test('what is applied is what was shown, whatever the URL asked for before', asy
   api.performance!.search.first = '2026-06-01'
   await page.goto('/sites/s1/search-console?compare=last_year')
   await page.getByRole('button', { name: /^Dates: / }).click()
-  await expect(box(page).getByLabel('Compare with')).toHaveValue('previous')
+  await expect(box(page).getByLabel('Compare to')).toHaveValue('previous')
   await box(page).getByRole('button', { name: 'Last 7 days' }).click()
   await box(page).getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ range: '7', compare: 'last_year' })

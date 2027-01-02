@@ -24,7 +24,7 @@ for (const width of [375, 1280]) {
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
 
-    await expect(section.getByRole('status')).toHaveText('Not a public web URL: http://localhost/')
+    await expect(section.getByRole('status')).toHaveText('Not a public URL: http://localhost/')
     await expect(box).toHaveValue('http://localhost/')
     await expect(section.getByRole('checkbox', { name: /mine\.example · Added by you/ })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: /Page 3/ })).toBeChecked()

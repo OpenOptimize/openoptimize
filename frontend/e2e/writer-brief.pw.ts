@@ -131,7 +131,7 @@ test('a term change answered late leaves the writer’s brief open under the per
   const held = new Promise<void>((resolve) => { answer = resolve })
   await page.route(`**/api/briefs/${BRIEF_ID}/terms`, async (route) => { await held; await route.fallback() })
   await panel(page).locator('[data-opens="term:term-1"]').click()
-  await panel(page).getByRole('button', { name: 'Leave out' }).click()
+  await panel(page).getByRole('button', { name: 'Exclude term' }).click()
   await back(page).click()
   await button(page).click()
   await view(page).getByRole('textbox').click()

@@ -69,7 +69,7 @@ function Report({ sites }: { sites: Site[] }) {
       </div>
       <div className={`min-h-0 flex-1 space-y-3 overflow-y-auto px-6 pb-6 max-sm:px-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         {error && <Notice tone="over">{error.message} <button type="button" className="font-medium underline underline-offset-2" onClick={() => (error.status === 404 ? change({ group: '' }) : void reload())}>{error.status === 404 ? 'See all sites' : 'Try again'}</button></Notice>}
-        {!same && !error && <p className="text-muted-foreground">Adding up…</p>}
+        {!same && !error && <p className="text-muted-foreground">Calculating…</p>}
         {data && same && (
           <>
             {data.counted.length + data.left.length > 0 && (

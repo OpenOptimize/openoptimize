@@ -277,7 +277,7 @@ test('days that leave clicks out are said, and what becomes of them', async ({ p
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText(/^120 days came in without rare searches.*Import again/)).toBeVisible()
+  await expect(dialog.getByText(/^120 days were imported without anonymized queries.*Import again/)).toBeVisible()
   await expect(dialog.getByText(/^On 1 day the pages Google gave add up to far less than its own total/)).toBeVisible()
   await dialog.getByText('What else is imported').click()
   await expect(dialog.getByText('Pages: far below Google’s own total on 2 days')).toBeVisible()
@@ -298,7 +298,7 @@ test('what else is imported says what Google cut short or wouldn’t give', asyn
   await expect(items.nth(1)).toContainText('217 days')
   await expect(items.nth(1)).toContainText('Searches by page: 0 of 217 days, Google refused some or all of it')
   await expect(items.nth(2)).toContainText('All of it: Google gave no usable answer')
-  await expect(dialog.getByText(/^No figures at Google: Generative AI in multimodal search, Video search/)).toBeVisible()
+  await expect(dialog.getByText(/^No data at Google: Generative AI in multimodal search, Video search/)).toBeVisible()
 })
 
 test('importing new days is on from the first import and can be turned off', async ({ page, api }) => {
@@ -370,8 +370,8 @@ test('it says which days are provisional', async ({ page, api }) => {
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('21 Dec 2026 to 22 Dec 2026 are provisional: Google can still change that data')).toBeVisible()
-  await expect(dialog.getByText(/480 days of figures, .* to 20 Dec 2026/)).toBeVisible()
+  await expect(dialog.getByText('21 Dec 2026 to 22 Dec 2026 are not final yet. Google may still change this data')).toBeVisible()
+  await expect(dialog.getByText(/480 days of data, .* to 20 Dec 2026/)).toBeVisible()
 })
 
 const keptRow: KeptHistory = { id: 'k1', site_url: 'https://www.example.com/a-long-section-name/', name: 'https://www.example.com/a-long-section-name/', deleting: false, days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }
@@ -467,7 +467,7 @@ test('data a site took over can be opened with Google’s keys gone and nothing 
   api.searchConsole.au = [property({ automatic: false, next_due: null })]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
-  await expect(page.getByRole('dialog').getByText(/480 days of figures/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/480 days of data/)).toBeVisible()
 })
 
 test('deleting the last site that uses a property asks the same', async ({ page, api }) => {
@@ -571,7 +571,7 @@ for (const width of [390, 1440]) {
       await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('button', { name: '5 URLs match no page' }).click()
-      await expect(dialog.getByText('Not a web URL')).toBeVisible()
+      await expect(dialog.getByText('Not a URL')).toBeVisible()
       await expectNoPageOverflow(page)
       expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/figures-${width}-${colorScheme}.png` })

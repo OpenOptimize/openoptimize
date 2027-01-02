@@ -22,9 +22,9 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('3 old URLs')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Moved pages' })).toBeInViewport({ ratio: 1 })
     await expectNoPageOverflow(page)
-    await page.getByRole('button', { name: /^Separate: .*plane-tickets$/ }).click()
-    await page.getByRole('button', { name: /^Join again: .*\/plane-tickets$/ }).click()
-    await expect(page.getByRole('button', { name: /^Separate: .*plane-tickets$/ })).toBeVisible()
+    await page.getByRole('button', { name: /^Undo merge: .*plane-tickets$/ }).click()
+    await page.getByRole('button', { name: /^Merge again: .*\/plane-tickets$/ }).click()
+    await expect(page.getByRole('button', { name: /^Undo merge: .*plane-tickets$/ })).toBeVisible()
   })
 }
 
@@ -32,14 +32,14 @@ test('one page is joined, and a list says which it couldn’t', async ({ page, a
   api.moves = []
   api.movesRefused = { '/gone': 'The new URL isn’t one of this site’s pages' }
   await page.goto('/sites/s1/changes?kind=move')
-  await page.getByRole('button', { name: 'Join pages' }).click()
+  await page.getByRole('button', { name: 'Merge pages' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Old URL').fill('/au/old')
   await dialog.getByLabel('New URL').fill('/au/flights')
   await dialog.getByLabel('Day it moved, if you know it').fill('2026-10-01')
   await dialog.getByRole('button', { name: 'Join', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await page.getByRole('button', { name: 'Join pages' }).click()
+  await page.getByRole('button', { name: 'Merge pages' }).click()
   await dialog.getByRole('button', { name: 'A list' }).click()
   const list = dialog.getByLabel('Old and new URL on each line')
   await list.fill('/a /au/flights\nnonsense')
@@ -69,14 +69,14 @@ test('someone who can’t manage sites only reads them', async ({ page, api }) =
   api.role = 'member'
   await page.goto('/sites/s1/changes?kind=move')
   await expect(page.getByText('3 old URLs')).toBeVisible()
-  await expect(page.getByRole('button', { name: /Separate|Join/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Undo merge|Merge/ })).toHaveCount(0)
 })
 
 test('a long list goes in parts, and says which add no data', async ({ page, api }) => {
   const sizes: number[] = []
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/moves')) sizes.push((r.postDataJSON() as { moves: unknown[] }).moves.length) })
   await page.goto('/sites/s1/changes?kind=move')
-  await page.getByRole('button', { name: 'Join pages' }).first().click()
+  await page.getByRole('button', { name: 'Merge pages' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'A list' }).click()
   await dialog.getByRole('textbox').first().fill(Array.from({ length: 230 }, (_, i) => `${i < 2 ? 'https://old.example' : ''}/old-${i},301,/new-${i}`).join('\n'))

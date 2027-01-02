@@ -97,7 +97,7 @@ test('a link to an older test opens its page, and the others can still be reache
 test('someone without the data sees that there is a test, not what it found', async ({ page, api }) => {
   api.role = 'member'
   await page.goto('/sites/s1/changes?kind=test&open=t1')
-  await expect(page.getByText('Owners and admins see what it did')).toBeVisible()
+  await expect(page.getByText('Only owners and admins can see results')).toBeVisible()
   await expect(page.getByText('+8% to +31%')).toHaveCount(0)
 })
 

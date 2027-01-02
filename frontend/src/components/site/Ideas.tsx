@@ -112,7 +112,7 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
               {ticked.size > 0 ? (
                 <>
                   <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
-                  {!away && <button className={primary} disabled={busy} onClick={() => setBatch(true)}>Create briefs</button>}
+                  {!away && <button className={primary} disabled={busy} onClick={() => setBatch(true)}>Build briefs</button>}
                   <button className="btn max-sm:h-10" disabled={busy} onClick={() => void move(away)}>{away ? 'Bring back' : 'Dismiss'}</button>
                   <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
                 </>

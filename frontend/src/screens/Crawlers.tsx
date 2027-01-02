@@ -22,7 +22,7 @@ import { useLoad } from '@/lib/useLoad'
 function lacking(v: AiReads['visits']): string {
   if (v.complete) return ''
   const said = [
-    v.missing > 0 && `${plural(v.missing, 'day')} of its data ${v.missing === 1 ? 'is' : 'are'} missing.`,
+    v.missing > 0 && `${plural(v.missing, 'day')} of its data is missing.`,
     v.unfinished > 0 && `Google may not have finished counting ${plural(v.unfinished, 'day')}.`,
     v.sampled > 0 && `Google estimated ${plural(v.sampled, 'day')} from a sample.`,
     v.held_back > 0 && `Google held back small data on ${plural(v.held_back, 'day')}.`,

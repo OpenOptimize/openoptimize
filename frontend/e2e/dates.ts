@@ -5,6 +5,6 @@ export async function chooseDates(page: Page, { range, compare }: { range?: stri
   await page.getByRole('button', { name: /^Dates: / }).click()
   const box = page.getByRole('dialog', { name: 'Dates' })
   if (range) await box.getByRole('button', { name: range, exact: true }).click()
-  if (compare) await box.getByLabel('Compare with').selectOption(compare)
+  if (compare) await box.getByLabel('Compare to').selectOption(compare)
   await box.getByRole('button', { name: 'Apply' }).click()
 }

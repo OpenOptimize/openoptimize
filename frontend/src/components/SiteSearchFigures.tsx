@@ -68,7 +68,7 @@ export function SiteSearchFigures({ siteId, held, joining }: { siteId: string; h
       )}
       {found && found.outside > 0 && (
         <p className="text-[12.5px] text-muted-foreground">
-          These properties also hold {number(found.outside)} {found.outside === 1 ? 'address' : 'addresses'} outside what this site covers, not counted here.
+          These properties also hold {number(found.outside)} {found.outside === 1 ? 'URL' : 'URLs'} outside what this site covers, not counted here.
         </p>
       )}
     </>

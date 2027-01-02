@@ -106,7 +106,7 @@ export function BingCrawlView({ site }: { site: Site }) {
                 {data.sitemaps.map((s) => (
                   <li key={`${s.parent} ${s.url}`} className="py-2.5">
                     <a href={s.url} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline" title={s.url}>{shortAddress(s.url, site.home)}</a>
-                    <span className={small}>{[s.status, s.url_count === null ? '' : plural(s.url_count, 'address', 'addresses'), s.last_crawled ? `read ${day(s.last_crawled)}` : ''].filter(Boolean).join(', ')}</span>
+                    <span className={small}>{[s.status, s.url_count === null ? '' : plural(s.url_count, 'URL', 'URLs'), s.last_crawled ? `read ${day(s.last_crawled)}` : ''].filter(Boolean).join(', ')}</span>
                   </li>
                 ))}
               </ul>

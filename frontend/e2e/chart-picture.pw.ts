@@ -42,7 +42,7 @@ test('it asks for nothing while it is made, and copies as a picture', async ({ p
   await page.waitForLoadState('networkidle')
   const asked: string[] = []
   page.on('request', (r) => { if (!/^(blob|data):/.test(r.url()) && !r.url().endsWith('.woff2') && !r.url().includes('/site-icons')) asked.push(r.url()) })
-  await page.getByRole('button', { name: 'Make a picture of Google Search performance' }).click()
+  await page.getByRole('button', { name: 'Save Google Search performance as image' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Copy' }).click()
   await expect(page.getByText('Copied. Paste it into')).toBeVisible()
   expect(await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types))).toEqual(['image/png'])
@@ -51,7 +51,7 @@ test('it asks for nothing while it is made, and copies as a picture', async ({ p
 
 test('hiding the site takes its name and the query out of the picture', async ({ page }) => {
   await page.goto('/sites/s1/search-console?open=gutter%20cleaning')
-  await page.getByRole('button', { name: 'Make a picture of gutter cleaning' }).click()
+  await page.getByRole('button', { name: 'Save gutter cleaning as image' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Example\. gutter cleaning\./)
   await dialog.getByRole('switch', { name: 'Hide the site' }).click()
@@ -93,7 +93,7 @@ test('the mark is on until it is turned off, and the choice is kept', async ({ p
 test('it draws the lines that are on, narrowed as the screen is', async ({ page }) => {
   await page.goto('/sites/s1/search-console?country=aus&device=mobile&type=web-ai')
   await page.getByRole('button', { name: 'Total impressions' }).click()
-  await page.getByRole('button', { name: 'Make a picture of Google Search performance' }).click()
+  await page.getByRole('button', { name: 'Save Google Search performance as image' }).click()
   await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026, compared with 6 Oct to 2 Nov 2026. Clicks 100, was 80. The newest days may still change. Google Search Console. Gaps have no data.')
 })
 
@@ -101,7 +101,7 @@ test('it names no device where there are none to choose, and says which days are
   api.performance!.lists = ['pages', 'countries', 'dates']
   api.performance!.search.missing = { days: 2, first: '2026-11-12', last: '2026-11-14' }
   const dialog = await open(page, 'Google Search performance', '/sites/s1/search-console?device=mobile&type=discover')
-  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Example\. Google Search performance\. Discover\. 3 Nov.*2 days between 12 Nov and 14 Nov 2026 are missing, so figures can be too low\./)
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Example\. Google Search performance\. Discover\. 3 Nov.*2 days between 12 Nov and 14 Nov 2026 are missing, so totals may be low\./)
 })
 
 test('a page is asked for over the very dates its picture says', async ({ page, api }) => {
@@ -112,7 +112,7 @@ test('a page is asked for over the very dates its picture says', async ({ page, 
 
 test('no picture is made while its data is those of an earlier choice', async ({ page }) => {
   await page.goto('/sites/s1/search-console')
-  const make = page.getByRole('button', { name: 'Make a picture of Google Search performance' })
+  const make = page.getByRole('button', { name: 'Save Google Search performance as image' })
   await expect(make).toBeEnabled()
   await page.route(/\/performance\?.*country=aus/, (route) => route.fulfill({ status: 500, json: { detail: 'Not now' } }))
   await page.getByLabel('Country').selectOption('aus')

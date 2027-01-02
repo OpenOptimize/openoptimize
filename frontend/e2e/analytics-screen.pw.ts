@@ -98,7 +98,7 @@ test('what is unknown or left out is said, and never drawn as nought', async ({ 
   await page.goto('/sites/s1/analytics')
   await expect(page.getByRole('region', { name: 'Visits' }).getByRole('button', { name: 'Revenue' })).toContainText('–')
   await expect(page.getByText('in more than one currency')).toBeVisible()
-  await expect(page.getByText('On 2 days, counting the dates these are compared with, data came in for only some')).toBeVisible()
+  await expect(page.getByText('On 2 days, counting the dates these are compared with, data was imported for only some')).toBeVisible()
   await page.getByText('Why totals can differ from Google Analytics').click()
   await expect(page.getByText('Google didn’t record a landing page for 12 visits began on')).toBeVisible()
 })
@@ -119,7 +119,7 @@ test('beside a page, a list that isn’t in is never shown as nought', async ({ 
   await page.getByRole('button', { name: /^How to look after your gutters, part 1/ }).first().click()
   const panel = page.getByRole('complementary')
   await expect(panel.getByText('Google hasn’t given these for these dates.')).toBeVisible()
-  await expect(panel.getByText('2 days are missing, so these can be too low.')).toBeVisible()
+  await expect(panel.getByText('2 days are missing, so totals may be low.')).toBeVisible()
   await expect(panel.getByText('None on imported days. 3 days are missing.')).toBeVisible()
 })
 

@@ -80,7 +80,7 @@ for (const width of [390, 1366]) {
       const dialog = await openSend(page)
       await expect(dialog).toContainText('Another post has the same slug.')
       await expect(dialog).toContainText('WordPress would add a number to a new draft’s slug.')
-      await expect(dialog).toContainText('what is there now can’t be got back')
+      await expect(dialog).toContainText('the current version can’t be restored')
       await expect(dialog).toContainText('The brief “gutter cleaning cost” last sent to it.')
       const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the post' })]
       const look = (el: Element) => { const { backgroundColor, color, borderColor } = getComputedStyle(el); return [backgroundColor, color, borderColor] }

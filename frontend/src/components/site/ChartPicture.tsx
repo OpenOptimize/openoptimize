@@ -69,7 +69,7 @@ export function ChartPicture({ name, disabled = false, picture }: { name: string
   const [open, setOpen] = useState<Picture | null>(null)
   return (
     <>
-      <button type="button" className="tool tool-touch flex-none" aria-label={`Save ${name} as image`} title="Save as image" disabled={disabled} onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
+      <button type="button" className="tool tool-touch flex-none" aria-label={`Save ${name} as image`} title="Save as image" data-not-printed disabled={disabled} onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
       <Dialog open={open !== null} onOpenChange={(o) => { if (!o) setOpen(null) }}>
         <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[940px]">
           <DialogHeader className="gap-1 pr-8">

@@ -97,7 +97,7 @@ test('a test whose request stalls stops waiting', async ({ page }) => {
 test('without email or webhooks it says what to do', async ({ page, api }) => {
   api.alertPlaces = { places: [], people: api.alertPlaces.people, webhooks: [], mail: false }
   await open(page)
-  await expect(page.getByText('Only here, until you add')).toBeVisible()
+  await expect(page.getByText('Alerts only show in OpenOptimize')).toBeVisible()
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await form(page).getByRole('button', { name: 'Email' }).click()
   await expect(form(page).getByText('Email isn’t set up on this server')).toBeVisible()

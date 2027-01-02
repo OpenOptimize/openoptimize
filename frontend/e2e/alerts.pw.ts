@@ -60,7 +60,7 @@ test('the chart is read with the arrow keys, and an unknown day is not 0', async
   await page.keyboard.press('ArrowLeft')
   await expect(panel(page).locator('[aria-live]')).toHaveText(/^30 Nov 2026: /)
   for (let n = 0; n < 49; n++) await page.keyboard.press('ArrowLeft')
-  await expect(panel(page).locator('[aria-live]')).toHaveText(/no figures$/)
+  await expect(panel(page).locator('[aria-live]')).toHaveText(/no data$/)
 })
 
 test('Escape closes an alert and goes back to its row', async ({ page }) => {
@@ -111,7 +111,7 @@ test('nothing open says up to when it was checked, and what can’t answer', asy
   await open(page)
   await expect(page.getByRole('heading', { name: 'No open alerts' })).toBeVisible()
   await expect(page.getByText('Checked against data up to 30 Nov 2026.')).toBeVisible()
-  await expect(page.getByText('1 check can’t answer yet. It needs two months of data without gaps.')).toBeVisible()
+  await expect(page.getByText('1 check doesn’t have enough data yet. It needs two months of data without gaps.')).toBeVisible()
   api.alertChecks = []
   await page.reload()
   await expect(page.getByRole('heading', { name: 'No alerts yet' })).toBeVisible()
@@ -268,13 +268,13 @@ test('a check from another area is shown by what it says of itself', async ({ pa
   await row(page, 'Errors rose').click()
   const at = panel(page)
   await expect(at.getByRole('img', { name: /^Share each day/ })).toBeVisible()
-  await expect(at.getByRole('heading', { name: 'Behind it' })).toBeVisible()
+  await expect(at.getByRole('heading', { name: 'Cause' })).toBeVisible()
   await expect(at.getByText('Some reader')).toBeVisible()
   // More errors are bad, more answers are good, and nothing is made of a figure nobody spoke for.
   await expect(at.getByText('90', { exact: true })).toHaveClass(/text-over/)
   await expect(at.getByText('53%', { exact: true })).toHaveClass(/text-good/)
   await expect(at.getByText('300', { exact: true })).toHaveClass(/text-foreground/)
-  await at.getByRole('link', { name: 'Change this check' }).click()
+  await at.getByRole('link', { name: 'Edit this check' }).click()
   await expect(page.getByRole('heading', { name: 'Made-up source' })).toBeVisible()
   await expect(page.getByLabel('Share (%)')).toHaveValue('2.5')
 })

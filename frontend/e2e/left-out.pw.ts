@@ -63,7 +63,7 @@ test('uses a term the person left out again, and keeps focus in the table', asyn
   await tab(page).click()
   const own = names(page).first()
   await expect(own).toHaveText('gutter term 1')
-  await expect(table(page).getByRole('row', { name: /gutter term 1/ })).toContainText('Left out by you')
+  await expect(table(page).getByRole('row', { name: /gutter term 1/ })).toContainText('Excluded by you')
   // It is not one to select: it comes back at once, with no rebuild.
   await expect(table(page).getByRole('checkbox', { name: 'gutter term 1' })).toHaveCount(0)
   await table(page).getByRole('button', { name: 'Use gutter term 1 again' }).click()

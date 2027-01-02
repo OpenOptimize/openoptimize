@@ -10,7 +10,7 @@ for (const width of [390, 1440]) {
     await open(page, width)
     await expect(panel(page).getByRole('button', { name: 'Back' })).toBeVisible()
     await expect(panel(page)).toContainText('Gutter People40 pages read')
-    for (const [group, title] of [['Good matches', GUARDS], ['Check the fit', BLOWERS], ['No words yet', LADDERS]] as const) {
+    for (const [group, title] of [['Good matches', GUARDS], ['Check the fit', BLOWERS], ['Needs a mention', LADDERS]] as const) {
       await expect(panel(page).getByRole('region', { name: group }).getByRole('listitem')).toHaveCount(1)
       await expect(panel(page).getByRole('region', { name: group })).toContainText(title)
     }
@@ -122,9 +122,9 @@ test('a large site shows a few at a time, and says how many there are', async ({
   api.linkPages.read = 12_000
   api.linkPages.targets = api.linkPages.targets.slice(0, 500)
   await open(page, 1440)
-  const none = panel(page).getByRole('region', { name: 'No words yet' })
+  const none = panel(page).getByRole('region', { name: 'Needs a mention' })
   await expect(none.getByRole('listitem')).toHaveCount(10)
-  await none.getByRole('button', { name: 'Show more: No words yet' }).click()
+  await none.getByRole('button', { name: 'Show more: Needs a mention' }).click()
   await expect(none.getByRole('listitem')).toHaveCount(30)
   await expect(panel(page)).toContainText('These are the 500 most related of 703 pages.')
   await expect(panel(page)).toContainText('12,000 pages read')

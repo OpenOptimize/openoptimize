@@ -145,7 +145,7 @@ function Summary({ siteId, held }: { siteId: string; held: string }) {
       <div className="font-medium tabular-nums">{visits(data.sessions)}</div>
       <p className="text-[12.5px] text-muted-foreground">Sessions that started on this site, {day(data.first)} to {day(data.last)}</p>
       {data.missing > 0 && <p className="text-[12.5px] text-muted-foreground">{data.missing === 1 ? '1 of these days isn’t' : `${number(data.missing)} of these days aren’t`} in, so totals may be low.</p>}
-      {data.nowhere > 0 && <p className="text-[12.5px] text-muted-foreground">Another {visits(data.nowhere)} have no landing page in Google Analytics, so they aren’t counted.</p>}
+      {data.nowhere > 0 && <p className="text-[12.5px] text-muted-foreground">Not counted: {visits(data.nowhere)} with no landing page in Google Analytics.</p>}
     </div>
   )
 }

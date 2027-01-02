@@ -266,8 +266,8 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     await page.keyboard.press('ArrowLeft')
     await expect(panel.getByText('Missing', { exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
-    await panel.getByRole('button', { name: 'Make a picture of Position for “gutter guards”' }).click()
-    await expect(page.getByRole('img', { name: /Position for “gutter guards”.*1 day hasn’t come in, so whether it was seen then isn’t known/ })).toHaveAttribute('data-ready', 'true')
+    await panel.getByRole('button', { name: 'Save Position for “gutter guards” as image' }).click()
+    await expect(page.getByRole('img', { name: /Position for “gutter guards”.*1 day hasn’t been imported, so its position then is unknown/ })).toHaveAttribute('data-ready', 'true')
     await page.keyboard.press('Escape')
     await panel.getByRole('button', { name: 'Stop following' }).click()
     await expect(panel).toBeHidden()
@@ -323,7 +323,7 @@ test('when it can’t tell whether a search is followed, it says so and can try 
   await expect(panel.getByRole('button', { name: 'Follow' })).toBeVisible()
 })
 
-for (const [gone, said] of [[0, 'No ranking on these days.'], [1, 'It wasn’t seen on the 3 days that have come in. The other one may be different.'], [2, 'It wasn’t seen on the 2 days that have come in. The other 2 may be different.'], [4, 'There is no data for these days.']] as const) {
+for (const [gone, said] of [[0, 'No ranking on these days.'], [1, 'It wasn’t seen on the 3 days that have been imported. The other one may be different.'], [2, 'It wasn’t seen on the 2 days that have been imported. The other 2 may be different.'], [4, 'There is no data for these days.']] as const) {
   test(`a followed search with ${gone} of 4 days missing never says more than is known`, async ({ page, api }) => {
     api.report!.rows = [ranked(null, null)]
     const none = { clicks: 0, impressions: 0, ctr: null, position: null }
