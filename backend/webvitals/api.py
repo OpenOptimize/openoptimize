@@ -24,7 +24,7 @@ router = Router(auth=django_auth)
 
 GONE = "That site no longer exists. Reload and try again."
 PAGE_GONE = "That page is no longer in the site."
-NO_KEY = "This install has no Google key for Core Web Vitals."
+NO_KEY = "This server has no Google key for Core Web Vitals."
 PAGE_SIZE = 50
 Rating = Literal["", "good", "improve", "poor"]
 

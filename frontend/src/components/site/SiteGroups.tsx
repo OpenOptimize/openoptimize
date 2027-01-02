@@ -52,7 +52,7 @@ export function Counted({ counted, left, sites, figures = [], title, children }:
   return (
     <div className="text-[12.5px] text-muted-foreground">
       <p className="flex flex-wrap items-center gap-x-3">
-        <span title={title}>{left.length ? `${counted.length} of ${plural(every, 'site')} added up` : `${plural(every, 'site')} added up`}{children}</span>
+        <span title={title}>{left.length ? `${counted.length} of ${plural(every, 'site')} in total` : `${plural(every, 'site')} in total`}{children}</span>
         {left.length > 0 && <button type="button" aria-expanded={open} className="underline underline-offset-2 hover:text-foreground max-sm:min-h-10" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Which are left out?'}</button>}
       </p>
       {open && <ul className="mt-1 space-y-1">{left.map((l) => <li key={l.site_id} className="wrap-anywhere"><span className="font-medium text-foreground">{name(l.site_id)}</span>: {whyLeft(l, name, figures.find((f) => f.id === l.site_id) ?? null)}</li>)}</ul>}
@@ -66,7 +66,7 @@ export function GroupTotal({ name, total, dates, sites, figures }: { name: strin
   return (
     <section aria-label="Total" className="@container space-y-2 pb-2">
       {total.now && dates?.period && <PerformanceChart subject={{ title: 'Google Search performance', site: { name, home: '' } }} measures={MEASURES} now={total.now} before={total.before} points={total.points} period={dates.period} compared={dates.before} height={phone ? 150 : 200} small={phone} />}
-      <Counted counted={total.counted} left={total.left} sites={sites} figures={figures} title="Clicks and impressions added up. CTR is all clicks over all impressions, and a site’s position counts by its impressions.">
+      <Counted counted={total.counted} left={total.left} sites={sites} figures={figures} title="Clicks and impressions in total. CTR is total clicks ÷ total impressions. Position is weighted by impressions.">
         {total.partial && '. There could be more: some days are missing or cut short'}
       </Counted>
     </section>
@@ -134,7 +134,7 @@ export function EditGroup({ group, sites, onClose, onSaved }: { group: GroupOfSi
               ? <button type="button" className="btn mr-auto text-over" disabled={busy} onClick={() => void send(async () => { await api.delete(`/site-groups/${group.id}`); return '' })}>Delete the group, keep its sites</button>
               : <button type="button" className="btn mr-auto" disabled={busy} onClick={() => setSure(true)}>Delete</button>)}
             <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-            <button disabled={busy || !name.trim()} className={primary}>{group ? 'Save' : 'Make group'}</button>
+            <button disabled={busy || !name.trim()} className={primary}>{group ? 'Save' : 'Create group'}</button>
           </div>
         </form>
       </DialogContent>

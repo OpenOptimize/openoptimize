@@ -180,7 +180,7 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
             <h2 id="set-up-title" className="font-semibold">Set up this brief</h2>
             {!wrong && <span className="ml-auto flex-none text-[12.5px] text-muted-foreground" role="status">{allSaved ? 'Saved' : saveText.saving}</span>}
           </div>
-          <p className="mt-0.5 text-[12.5px] text-muted-foreground">{failed ? 'What you set here is kept, for when the brief is built.' : 'Optional. It is saved as you go, and is there when the brief opens.'}</p>
+          <p className="mt-0.5 text-[12.5px] text-muted-foreground">{failed ? 'These settings are saved for when the brief is ready.' : 'Optional. It is saved as you go, and is there when the brief opens.'}</p>
           {wrong && (
             <div role="alert" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] bg-(--over-bg) px-3.5 py-2.5 text-(--over-fg)">
               <span className="min-w-0 flex-1 max-sm:basis-full">{why}</span>

@@ -14,7 +14,7 @@ count and score.
 
 - **Search.** Type in the search box at the top of the app (⌘K or Ctrl+K). It matches a
   brief's keyword and its name.
-- **Filter.** Choose **All**, **Building**, **Choose pages**, **Ready**,
+- **Filter.** Choose **All**, **Building**, **Needs pages**, **Ready**,
   **Failed** or **Done**. A done brief is still under **All** and **Ready**.
 - **Folder and tag.** Pick a folder, or **No folder**, and a tag from the two
   lists beside **Sort**. They work together with the search and the status

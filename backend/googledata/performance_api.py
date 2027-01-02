@@ -46,7 +46,7 @@ from .sites_api import GONE
 
 router = Router(auth=django_auth)
 
-NONE_YET = "There are no Search Console figures for this site yet."
+NONE_YET = "There is no Search Console data for this site yet."
 HEADS = {
     "queries": "Query",
     "pages": "Page",

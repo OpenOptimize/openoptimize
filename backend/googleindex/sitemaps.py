@@ -54,7 +54,7 @@ AN_INDEX = "This lists other sitemaps, and Google was given it as a sitemap."
 UNTOLD = "Google didn't say what is in it."
 ODD = "Something about the file stopped it."
 ROBOTS = "robots.txt asks not to read it."
-NOT_PUBLIC = "It isn't at a public address."
+NOT_PUBLIC = "It isn't at a public URL."
 TOO_LONG = f"It lists more than {files.MAX_ADDRESSES:,} pages."
 
 

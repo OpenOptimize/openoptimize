@@ -31,7 +31,7 @@ def newest(workspace, site_id: UUID) -> date | None:
     if row is None:
         return None
     if row.imported_at is None:
-        raise CannotSay("Bing's figures haven't finished importing.")
+        raise CannotSay("Bing's data haven't finished importing.")
     # Not `imported_at`: an import can finish days after the totals were read.
     read = (
         Answer.objects.in_workspace(workspace).filter(bing_site=row, method="GetRankAndTrafficStats").first()
@@ -42,13 +42,13 @@ def newest(workspace, site_id: UUID) -> date | None:
     totals = TotalDay.objects.in_workspace(workspace).filter(bing_site=row, day__lt=over)
     day = totals.aggregate(d=Max("day"))["d"]
     if day is None:
-        raise CannotSay("Bing has given no totals yet.")
+        raise CannotSay("No Bing totals imported yet.")
     return day
 
 
 class ClicksFell(Schema):
     percent: float = Field(default=20, gt=0, le=100, title="Fell by at least (%)")
-    least: int = Field(default=20, ge=1, title="Fewest clicks lost")
+    least: int = Field(default=20, ge=1, title="Minimum clicks lost")
 
 
 def clicks_fell(look: Look) -> list[Found]:
@@ -72,7 +72,7 @@ def clicks_fell(look: Look) -> list[Found]:
         Found(
             title="Clicks from Bing fell",
             severity=LOOK,
-            what="Fewer clicks in the last 14 days than in the 14 before.",
+            what="Bing clicks in the last 14 days are down on the previous 14.",
             figures=[Figure("Clicks", now, before, better="more")],
             series=[Point(day, clicks) for day, clicks in held.values_list("day", "clicks")],
             series_name="Clicks",
@@ -91,4 +91,4 @@ def import_stopped(look: Look) -> list[Found]:
     said = state.warning(look.workspace, row) if row else ""
     if not said:
         return []
-    return [Found(title="Bing figures have stopped coming in", severity=LOOK, what=said)]
+    return [Found(title="Bing import has stopped", severity=LOOK, what=said)]

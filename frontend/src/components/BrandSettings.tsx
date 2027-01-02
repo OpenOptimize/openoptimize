@@ -61,7 +61,7 @@ function Form({ was }: { was: Brand }) {
       setLogo(now.logo)
       setDone(true)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t save your brand. Try again.')
     }
     setBusy(false)
   }
@@ -70,7 +70,7 @@ function Form({ was }: { was: Brand }) {
 
   return (
     <form onSubmit={(e) => void save(e)} className="grid grid-cols-[minmax(0,1fr)] gap-5 text-[13.5px]">
-      <p className="text-muted-foreground">Shown at the top of links to a site’s figures and reports. Leave it all empty to show nothing.</p>
+      <p className="text-muted-foreground">Shown at the top of links to a site’s data and reports. Leave it all empty to show nothing.</p>
       <label className="grid gap-1.5">
         <span className="font-medium">Name</span>
         <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className="h-9 max-w-[320px] max-sm:h-10" />

@@ -22,7 +22,7 @@ for (const [host, said] of [
       api.approvalNeedsHttps = true
       await page.goto('/settings/integrations')
       await page.getByRole('button', { name: 'Connect a site' }).click()
-      await page.getByLabel('WordPress address').fill('example.com')
+      await page.getByLabel('WordPress URL').fill('example.com')
       await page.getByRole('button', { name: 'Continue' }).click()
       await expect(page.getByRole('dialog')).toContainText(said)
       await expect(page.getByLabel('Application password')).toBeVisible()
@@ -61,7 +61,7 @@ test('each site to connect to shows its icon, or letters', async ({ page, api })
   await expect(pick).toContainText('OT')
   await expect(pick).toContainText(other.name)
   await expectNoPageOverflow(page)
-  await page.getByLabel('WordPress address').fill('example.com')
+  await page.getByLabel('WordPress URL').fill('example.com')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect.poll(() => api.publishing.at(-1)?.body).toMatchObject({ site: 's2' })
 })
@@ -80,10 +80,10 @@ for (const width of [390, 1366]) {
       await page.getByRole('button', { name: 'Connect a site' }).click()
       const dialog = page.getByRole('dialog')
 
-      await dialog.getByLabel('WordPress address').fill('http://old.example.com')
+      await dialog.getByLabel('WordPress URL').fill('http://old.example.com')
       await dialog.getByRole('button', { name: 'Continue' }).click()
       await expect(dialog.getByRole('alert')).toContainText("doesn't use https")
-      await dialog.getByLabel('WordPress address').fill('example.com')
+      await dialog.getByLabel('WordPress URL').fill('example.com')
       await dialog.getByRole('button', { name: 'Continue' }).click()
       await expect(dialog.getByText('Found Northern Rivers Plumbing at example.com.')).toBeVisible()
       // No approval screen at all is nothing this install can change, so nothing is said of it.
@@ -100,11 +100,11 @@ for (const width of [390, 1366]) {
       await page.getByRole('button', { name: 'Edit Live site' }).click()
       await dialog.getByLabel('SEO plugin').selectOption('rank_math')
       await dialog.getByLabel('Who can publish live').selectOption('Owners and admins only')
-      await dialog.getByLabel('API tokens can publish live').check()
+      await dialog.getByLabel('Access tokens can publish live').check()
       await expectNoPageOverflow(page)
       await dialog.getByRole('button', { name: 'Save' }).click()
       await expect(page.getByText('Rank Math (set by hand)')).toBeVisible()
-      await expect(page.getByText('Owners and admins only, and API tokens')).toBeVisible()
+      await expect(page.getByText('Owners and admins only, and access tokens')).toBeVisible()
       expect(api.publishing.at(-1)?.body).toMatchObject({ who_publishes_live: 'admins', tokens_publish_live: true, description_as_excerpt: false })
 
       await page.getByRole('button', { name: 'Disconnect Live site' }).click()
@@ -114,10 +114,10 @@ for (const width of [390, 1366]) {
       await expectNoPageOverflow(page)
     })
 
-    test('WordPress approves it, and the address is clean afterward', async ({ page }) => {
+    test('WordPress approves it, and the URL is clean afterward', async ({ page }) => {
       await page.goto('/settings/integrations')
       await page.getByRole('button', { name: 'Connect a site' }).click()
-      await page.getByLabel('WordPress address').fill('example.com')
+      await page.getByLabel('WordPress URL').fill('example.com')
       await page.getByRole('button', { name: 'Continue' }).click()
       await page.getByRole('link', { name: 'Approve in WordPress' }).click()
       await expect(page.getByText('Connected.')).toBeVisible()
@@ -143,7 +143,7 @@ for (const width of [390, 1366]) {
       api.connections = [connection({ stopped: 'unreadable' })]
       await page.goto('/settings/integrations')
       await expect(page.getByText('Needs reconnecting')).toBeVisible()
-      await expect(page.getByText('Its link key has changed')).toBeVisible()
+      await expect(page.getByText('The encryption key has changed')).toBeVisible()
     })
 
     test('an administrator and a connection that stopped are pointed out', async ({ page, api }) => {

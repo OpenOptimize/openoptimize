@@ -39,7 +39,7 @@ export type SiteChoice = {
 }
 /** Where a page's phrase for a link came from, in words. */
 export const LINK_SOURCES: Record<LinkSource, string> = {
-  keyword: 'The page’s target keyword', title: 'The page’s title', h1: 'The page’s main heading', h2: 'A subheading on the page', slug: 'The page’s address',
+  keyword: 'The page’s target keyword', title: 'The page’s title', h1: 'The page’s main heading', h2: 'A subheading on the page', slug: 'The page’s URL',
   search: 'A search the page is found for', term: 'A phrase the page uses often', other: 'Another phrase for the page',
 }
 

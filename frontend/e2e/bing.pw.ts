@@ -81,7 +81,7 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/sites/${SITE.id}/bing`)
     await expect(page.getByRole('region', { name: 'Performance' })).toContainText('880')
-    await expect(page.getByText('which takes in more than this site')).toBeVisible()
+    await expect(page.getByText('which covers more than this site')).toBeVisible()
     await expectNoPageOverflow(page)
     await page.getByRole('button', { name: 'starter', exact: true }).click()
     const panel = page.getByRole('complementary', { name: 'Details for starter' })
@@ -128,7 +128,7 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
     api.bingBeside = { start: day(1), end: day(28), google: true, note: '', notes: [], compared: 8, bing_only: 3, bing: [row], bing_total: 1, other: [], other_total: 0 }
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/sites/${SITE.id}/bing?view=google`)
-    await expect(page.getByRole('region', { name: 'Page one on Bing, not on Google' })).toContainText('24.6')
+    await expect(page.getByRole('region', { name: 'Top 10 on Bing, not on Google' })).toContainText('24.6')
     await expectNoPageOverflow(page)
     await page.getByRole('button', { name: 'starter', exact: true }).click()
     await expect(page.getByRole('complementary', { name: 'Details for starter' })).toBeVisible()
@@ -155,7 +155,7 @@ test('a site shows what Bing gave and what is missing', async ({ page, api }) =>
   await expectNoPageOverflow(page)
 })
 
-test('new figures can be asked for on the screen itself, and a refusal is said', async ({ page, api }) => {
+test('new data can be asked for on the screen itself, and a refusal is said', async ({ page, api }) => {
   fillScreen(api)
   let asked = 0
   await page.route(`**/api/sites/${SITE.id}/bing/import`, async (route) => {

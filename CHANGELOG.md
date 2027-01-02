@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Clearer words.** Messages, labels and help text across the app, emails, exports, API descriptions and MCP tools are shorter and plainer, and use one
+  term for one thing. "Data" replaces "figures", and "URL" replaces "address" for pages. Nothing works differently.
 - **Connect Cloudflare.** Paste a Cloudflare token and OpenOptimize adds the Worker that counts crawlers, and its route, to your site. The token is used once
   and never stored, and a Worker or route of yours is never changed (decision 0240).
 - **Reports in the API and for AI agents.** Read a site's reports and list its shared links through the API and the MCP server. See [the guide](docs/guide/api.md#read-a-report-you-built) and decision 0236.

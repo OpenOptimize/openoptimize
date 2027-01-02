@@ -15,7 +15,7 @@ import { useCan } from '@/lib/session'
 import { DELETE_IMAGES } from '@/lib/image-address'
 
 const PAGE_SIZE = 50
-const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed'], ['done', 'Done']]
+const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Needs pages'], ['ready', 'Ready'], ['failed', 'Failed'], ['done', 'Done']]
 const sorts: [BriefSort, string][] = [['updated', 'Last edited'], ['created', 'Created'], ['keyword', 'Keyword'], ['score', 'Score']]
 
 type Action = { kind: 'duplicate' | 'delete'; brief: BriefRow }
@@ -137,7 +137,7 @@ export function Briefs() {
       }
     } catch (e) {
       setAction(null)
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t duplicate the brief. Try again.')
     }
   }
 
@@ -202,7 +202,7 @@ export function Briefs() {
           const stage = stageOf(b)
           const name = b.title || b.keyword
           const keyword = name !== b.keyword ? b.keyword : null
-          const writer = b.shared_with ?? 'Not shared'
+          const writer = b.shared_with ?? 'No writer'
           const words = b.words.toLocaleString('en-AU')
           const updated = ago(b.updated)
           const scoreDetail = stage === 'Building' ? `${b.progress || 'Waiting to start'}…`

@@ -17,12 +17,12 @@ export function Linkers({ load, home, draft = false }: { load: () => Promise<Fou
   const what = draft ? 'this draft' : 'this page'
   return (
     <details className="mt-5" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer font-medium">Pages that should link to {what}</summary>
+      <summary className="cursor-pointer font-medium">Internal link ideas for {what}</summary>
       <p className="mt-0.5 text-[12.5px] text-muted-foreground">Pages that already use its title or keyword and don’t link to it.{draft && ' Looks at the draft as last saved.'}</p>
       {!open ? null : error ? <Notice tone="over">{error.message}<button type="button" className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>
         : !data || !fresh ? <p className="mt-2 text-muted-foreground" role="status">Looking through the pages…</p>
-        : data.state === 'no_words' ? <p className="mt-2 text-muted-foreground">Nothing to look for: its title is one word or other pages have it too. Choose a target keyword.</p>
-        : data.state === 'not_listed' ? <p className="mt-2 text-muted-foreground">This page can’t be linked to as it stands: it hasn’t been read, or it’s left out of search.</p>
+        : data.state === 'no_words' ? <p className="mt-2 text-muted-foreground">No suggestions: the title is one word or is shared with other pages. Add a target keyword to get some.</p>
+        : data.state === 'not_listed' ? <p className="mt-2 text-muted-foreground">No suggestions: this page hasn’t been read or can’t be indexed.</p>
         : data.state === 'ready' && (
           <>
             {data.read < data.listed && <p className="mt-2 text-[12.5px] text-muted-foreground">Looked at {data.read} of {data.listed} pages, the ones read so far.</p>}

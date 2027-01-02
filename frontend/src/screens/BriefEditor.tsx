@@ -49,7 +49,7 @@ function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTa
     try {
       await onRebuild()
     } catch (err) {
-      setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setFailed(err instanceof ApiError ? err.message : 'Couldn’t rebuild the brief. Try again.')
       setStarting(false)
     }
   }

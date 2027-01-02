@@ -281,29 +281,29 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
-    SearchCount: "Counts made from the search figures, which are here.",
+    SearchCount: "Counts made from the search data, which is here.",
     KeptFilter: "Long filters that links to this server name. The saved ones are in saved-filters.json.",
     bing.BingKey: "A Bing Webmaster Tools API key is a credential. Add it again where you take the data.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
-    LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
+    LinkTargets: "Calculated from the brief and the site's pages, which are both here.",
     ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
     Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
-    Destination: "Where alerts go holds Slack addresses. Set them up again where you take the data.",
+    Destination: "Where alerts go holds Slack URLs. Set them up again where you take the data.",
     Told: "News of alerts still to be sent goes with where it was to be sent.",
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
     ConnectAttempt: "Someone part way through connecting Google. It works only in their browser.",
     OrganisationConnection: "A Google connection is a credential. Connect again where you take the data.",
     WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
-    ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
-    ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
+    ProvisionalDay: "Search Console data Google may still change. It is replaced every few hours.",
+    ProvisionalPage: "Search Console data Google may still change. It is replaced every few hours.",
     LogBatch: "Crawler requests on their way to being counted, for a minute or so.",
     LogUpload: "How reading a log file went. What was in it is in the crawler files.",
-    SiteShare: "How the day's checks of a property are shared out. It is worked out again each time.",
+    SiteShare: "How the day's checks of a property are shared out. It is calculated again each time.",
     SitemapCheck: "When Search Console was last asked for a site's sitemaps. It is asked again each day.",
     VitalsCheck: "How the last round of Core Web Vitals went. It goes round again each day.",
-    SiteCount: "Added up from the Search Console figures, which are here day by day.",
-    CountedDay: "Added up from the Search Console figures, which are here day by day.",
+    SiteCount: "Added up from the Search Console data, which is here day by day.",
+    CountedDay: "Added up from the Search Console data, which is here day by day.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",
@@ -1038,12 +1038,12 @@ tags.json          The tags briefs carry.
 sites.json         The websites briefs are written for.
 site-scopes.json   The parts of the web each site covers or leaves out.
 site-markets.json  The countries and languages each site is written for.
-site-sources.json  Each site's sitemaps and pasted page addresses.
+site-sources.json  Each site's sitemaps and pasted page URLs.
 pages.json         The pages found on the sites, as last read, with their profiles.
-page-urls.json     Every address each page has been known by.
+page-urls.json     Every URL each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
-link-checks.json   What each address those links name answered.
+link-checks.json   What each URL those links name answered.
 page-keywords.json     The target keyword chosen for each page.
 page-scores.json       Each page's content scores.
 keyword-briefs.json    What those scores were worked out against.
@@ -1051,12 +1051,12 @@ dismissed-pages.json   Pages taken off Opportunities.
 dismissed-ideas.json   Ideas taken off Opportunities.
 saved-reports.json     Reports saved under a name, with their settings.
 notes.json         Notes about a day or a span on a site's charts.
-note-pages.json    The page addresses each note is about.
+note-pages.json    The page URLs each note is about.
 page-versions.json What each page said from one read to the next, kept when it changed.
-page-moves.json     Which addresses moved to another page, when, and whether that was undone.
+page-moves.json     Which URLs moved to another page, when, and whether that was undone.
 seo-tests.json     Changes whose effect on clicks is measured. seo-test-pages.json has the
-                   addresses each is of.
-search-*.json      What was imported from Search Console. Figures name their address and
+                   URLs each is of.
+search-*.json      What was imported from Search Console. Each row names its URL and
                    search by number: search-addresses.json and search-queries.json say
                    what each is. search-days.json lists the days of web search held whole,
                    and search-parts.json those of every other kind. Never add two files or
@@ -1075,7 +1075,7 @@ web-vitals-sites.json     Core Web Vitals for the host each site is on, as Googl
 web-vitals-pages.json     The same for each page.
 schedules.json     What is done again and again by itself, such as looking for new
                    days of one of the search-properties.json, and when it is next due.
-analytics-*.json   What was imported from Google Analytics. Figures name their page and
+analytics-*.json   What was imported from Google Analytics. Each row names its page and
                    source by number: analytics-places.json and analytics-sources.json say
                    what each is. analytics-parts.json lists each kind of each day held, and
                    what Google left out of it. Each file is the same visits split in another
@@ -1094,7 +1094,7 @@ alerts.json        What the checks found on each site, and what became of it.
 alert-checks.json  Which checks are on for each site, and the limits someone changed.
 own-alerts.json    The alerts people set up for each site themselves.
 images/            The image files.
-share-links.json   Share links, without the part of the address that opens them.
+share-links.json   Share links, without the part of the URL that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every
                    one the cache answered for nothing: when, what it cost in US
                    dollars, and the brief and person it was for.

@@ -47,7 +47,7 @@ test('a row says why it is there, and leads to Optimize', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('settings are changed, and only what differs is kept in the address', async ({ page, api }) => {
+test('settings are changed, and only what differs is kept in the URL', async ({ page, api }) => {
   await page.goto(ONE)
   const settings = page.getByRole('main').getByRole('button', { name: 'Settings' })
   await settings.click()
@@ -91,7 +91,7 @@ test('a report is saved under a name, renamed and deleted', async ({ page, api }
   expect(api.reports!.saved).toEqual([])
 })
 
-test('nothing is saved while the figures are still for what was asked before', async ({ page }) => {
+test('nothing is saved while the data is still for what was asked before', async ({ page }) => {
   await page.goto(ONE)
   await expect(page.getByRole('button', { name: row(1).name, exact: true })).toBeVisible()
   let go = () => {}
@@ -111,7 +111,7 @@ test('nothing is saved while the figures are still for what was asked before', a
 test('it says how it was worked out and what it leaves out', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(ONE)
-  await page.getByRole('button', { name: 'How it’s worked out' }).click()
+  await page.getByRole('button', { name: 'How it’s calculated' }).click()
   await expect(page.getByText('Searches with an average position from 4 to 20, shown at least 100 times.')).toBeVisible()
   await expect(page.getByText(/62 of 120 clicks/)).toBeVisible()
   await expectNoPageOverflow(page)
@@ -142,7 +142,7 @@ test('a report that looks at everything held has no dates to choose', async ({ p
   await expect(page.getByRole('combobox', { name: 'Dates' })).toHaveCount(0)
 })
 
-test('a figure that can’t be known is left blank, and never 0', async ({ page, api }) => {
+test('a metric that can’t be known is left blank, and never 0', async ({ page, api }) => {
   api.report!.card = { value: null, kind: 'count', label: '', sentence: 'Too few searches were shown often enough to know your site’s usual CTR.' }
   await page.goto('/sites/s1/reports')
   const card = page.getByRole('listitem').filter({ hasText: 'Close to the top' })
@@ -158,7 +158,7 @@ for (const theme of ['light', 'dark'] as const) {
     api.report!.rows[0].turns = { start: '2026-07-01', addresses, led: [0, 0, 1, null, 1, 2] }
     await page.goto(ONE)
     await page.getByRole('button', { name: row(1).name, exact: true }).click()
-    const drawn = page.locator('section').filter({ hasText: 'Which page led each day' }).last()
+    const drawn = page.locator('section').filter({ hasText: 'Top page each day' }).last()
     await expect(drawn.getByRole('listitem')).toHaveText([/2 of 5 days/, /2 of 5 days/, /Other pages1 of 5 days/])
     // Unbroken days are one bar.
     await expect(drawn.getByTitle(/^1 July? to 2 July? 2026$/)).toHaveCount(1)
@@ -266,8 +266,8 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     await page.keyboard.press('ArrowLeft')
     await expect(panel.getByText('Missing', { exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
-    await panel.getByRole('button', { name: 'Make a picture of Position for “gutter guards”' }).click()
-    await expect(page.getByRole('img', { name: /Position for “gutter guards”.*1 day hasn’t come in, so whether it was seen then isn’t known/ })).toHaveAttribute('data-ready', 'true')
+    await panel.getByRole('button', { name: 'Save Position for “gutter guards” as image' }).click()
+    await expect(page.getByRole('img', { name: /Position for “gutter guards”.*1 day hasn’t been imported, so its position then is unknown/ })).toHaveAttribute('data-ready', 'true')
     await page.keyboard.press('Escape')
     await panel.getByRole('button', { name: 'Stop following' }).click()
     await expect(panel).toBeHidden()
@@ -323,7 +323,7 @@ test('when it can’t tell whether a search is followed, it says so and can try 
   await expect(panel.getByRole('button', { name: 'Follow' })).toBeVisible()
 })
 
-for (const [gone, said] of [[0, 'It wasn’t seen on any of these days.'], [1, 'It wasn’t seen on the 3 days that have come in. The other one may be different.'], [2, 'It wasn’t seen on the 2 days that have come in. The other 2 may be different.'], [4, 'There are no figures for these days.']] as const) {
+for (const [gone, said] of [[0, 'No ranking on these days.'], [1, 'It wasn’t seen on the 3 days that have been imported. The other one may be different.'], [2, 'It wasn’t seen on the 2 days that have been imported. The other 2 may be different.'], [4, 'There is no data for these days.']] as const) {
   test(`a followed search with ${gone} of 4 days missing never says more than is known`, async ({ page, api }) => {
     api.report!.rows = [ranked(null, null)]
     const none = { clicks: 0, impressions: 0, ctr: null, position: null }
@@ -344,7 +344,7 @@ for (const width of [390, 1440]) {
     await page.getByRole('button', { name: 'Top 3' }).click()
     await page.keyboard.press('Escape')
     await expect.poll(() => JSON.parse(api.reportsAsked.at(-1)!.filters ?? '[]')).toEqual([{ on: 'position', operator: 'at_most', value: '3', to: '' }])
-    await expect(page.getByText('Filters choose rows of the table. The figure above is for every row.')).toBeVisible()
+    await expect(page.getByText('Filters only change the table. The total above is for every row.')).toBeVisible()
     await expectNoPageOverflow(page)
     api.report!.rows = []
     await page.getByLabel('Find a search').fill('zz')

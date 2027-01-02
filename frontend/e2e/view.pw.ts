@@ -15,7 +15,7 @@ test('a link starts from what is on screen, and is made with what is chosen', as
   await dialog.getByLabel('CTR').uncheck()
   await dialog.getByLabel('Needs a password').check()
   await dialog.getByRole('button', { name: 'Create link' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText([/^Not every filter on your screen can be kept here.*Left out: .*Clicks.*2/, 'Set a password, or turn it off.'])
+  await expect(dialog.getByRole('alert')).toHaveText([/^Some of your filters can’t be used here.*Not applied: .*Clicks.*2/, 'Set a password, or turn it off.'])
   await dialog.getByLabel('Password', { exact: true }).fill('correct horse')
   await dialog.getByRole('button', { name: 'Create link' }).click()
   await expect(dialog.getByLabel('Link', { exact: true })).toHaveValue(/\/view\/view-token$/)
@@ -46,7 +46,7 @@ test('one list has both kinds of link, and a site’s can be changed and ended',
   expect(api.siteLinksSent.at(-1)).toEqual(['DELETE', '/site-links/v1', null])
 })
 
-test('a visitor sees the figures, sorts and searches them, and reaches the public pages', async ({ page, api }) => {
+test('a visitor sees the data, sorts and searches them, and reaches the public pages', async ({ page, api }) => {
   await page.goto('/view/view-token')
   await expect(page.getByRole('heading', { name: 'Example' })).toBeVisible()
   await expect(page.getByText('compared with 6 Oct to 2 Nov 2026')).toBeVisible()
@@ -62,7 +62,7 @@ test('a visitor sees the figures, sorts and searches them, and reaches the publi
   await expect(page.getByRole('navigation')).toHaveCount(0)
 })
 
-test('only the figures chosen are drawn, and the dates only move where they may', async ({ page, api }) => {
+test('only the data chosen are drawn, and the dates only move where they may', async ({ page, api }) => {
   api.view = { ...api.view!, measures: ['position'], mark: false }
   api.viewScreens.queries = { rows: [{ name: 'gutter guard', title: '', now: { position: 3.2 }, before: { position: 4 } }], total: 1, page: 1, page_size: 50, absent: false, notes: [] }
   await page.goto('/view/view-token')

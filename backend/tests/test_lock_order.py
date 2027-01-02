@@ -1687,7 +1687,7 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
     monkeypatch.setattr(webhooks, "_post", lambda url, body, headers, still_active: httpx.Response(200))
 
     def no_lookup(*args, **kwargs):
-        raise AssertionError("a test looked up a real address")
+        raise AssertionError("a test looked up a real URL")
 
     monkeypatch.setattr(webhooks.socket, "getaddrinfo", no_lookup)
     workspace = Workspace.objects.get()

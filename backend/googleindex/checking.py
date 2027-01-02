@@ -72,7 +72,7 @@ LASTING = (Problem.CONNECT, Problem.RECONNECT, Problem.KEYS, Problem.API_OFF, Pr
 # One page can fail for itself: Google says the same of a page outside a property as of a property
 # it won't let us read, and can fail on one page alone. This many in a row may be more than that.
 IN_A_ROW = 3
-BAD_ADDRESS = "Google didn't accept this address."
+BAD_ADDRESS = "Google didn't accept this URL."
 NO_ANSWER = "Google gave no answer for this page. It is asked again later."
 # When a page that got no answer has another turn. Just under `EVERY`, so it is the next one.
 ASK_AGAIN = timedelta(hours=5)

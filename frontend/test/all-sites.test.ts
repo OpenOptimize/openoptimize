@@ -10,11 +10,11 @@ const order = (found: SiteFigures[], by: 'clicks' | 'fall' | 'name', pinned: str
 describe('the order of All sites', () => {
   const found = [figures('a', 10, 12), figures('b', 500, 400), figures('c', 90, 190), figures('d', 5, null)]
   it('puts the most clicks lost first, and one that can’t be compared last', () => expect(order(found, 'fall')).toEqual(['c', 'a', 'b', 'd']))
-  it('puts one without figures last by clicks', () => expect(order(found.slice(1), 'clicks')).toEqual(['b', 'c', 'd', 'a']))
+  it('puts one without data last by clicks', () => expect(order(found.slice(1), 'clicks')).toEqual(['b', 'c', 'd', 'a']))
   it('keeps pinned sites first, in the same order among themselves', () => expect(order(found, 'clicks', ['a', 'c'])).toEqual(['c', 'a', 'b', 'd']))
 })
 
-it('finds a site by any words of its name or address', () => {
+it('finds a site by any words of its name or URL', () => {
   const lines = linesOf([site('x', 'Harbor Gutters'), site('y', 'Harbor Books')], [], [])
   expect(matching(lines, 'books harbor').map((l) => l.site.id)).toEqual(['y'])
   expect(matching(lines, 'x.example').map((l) => l.site.id)).toEqual(['x'])
@@ -29,12 +29,12 @@ describe('the way to a site’s Overview', () => {
   })
   it('spells the days out for one a day ahead', () => expect(overviewOf('a', figures('a', 1, 1, { last: '2026-12-01' }), dates)).toBe('/sites/a/overview?range=2026-11-03_2026-11-30'))
   it('leaves days the site doesn’t hold to its own screen', () => expect(overviewOf('a', figures('a', 1, null, { last: '2026-11-20' }), dates)).toBe('/sites/a/overview'))
-  it('says nothing of dates without figures', () => expect(overviewOf('a', null, dates)).toBe('/sites/a/overview'))
+  it('says nothing of dates without data', () => expect(overviewOf('a', null, dates)).toBe('/sites/a/overview'))
 })
 
 it('says why there is nothing to compare', () => {
-  expect(unfairness(figures('a', 1, null, { unfair: 'stopped' }))).toBe('No figures after 30 Nov')
-  expect(unfairness(figures('a', 1, null, { unfair: 'started' }))).toBe('Figures start 1 Jan 2026')
+  expect(unfairness(figures('a', 1, null, { unfair: 'stopped' }))).toBe('No data after 30 Nov')
+  expect(unfairness(figures('a', 1, null, { unfair: 'started' }))).toBe('Data starts 1 Jan 2026')
   expect(unfairness(figures('a', 1, 1))).toBe('')
 })
 
@@ -45,10 +45,10 @@ describe('why a site isn’t in the total of its group', () => {
     expect(why('overlaps', null, ['b'])).toBe('shares pages with B')
   })
   it('says what is missing', () => {
-    expect(why('waiting', null)).toBe('no figures yet')
+    expect(why('waiting', null)).toBe('no data yet')
     expect(why('waiting', figures('a', null, null, { state: 'counting' }))).toBe('still being added up')
-    expect(why('stopped')).toBe('no figures after 30 Nov')
+    expect(why('stopped')).toBe('no data after 30 Nov')
     expect(why('gaps')).toBe('some days are missing')
-    expect(why('none')).toBe('no figures for these dates')
+    expect(why('none')).toBe('no data for these dates')
   })
 })

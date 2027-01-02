@@ -37,7 +37,7 @@ export function SeoTests({ site, open, page, change, reload }: Props) {
     <>
       {data.total === 0 ? (
         <Blank title="No tests yet">
-          <p className="max-w-[48ch] text-muted-foreground">Say which pages you changed and when. Their clicks before and after are compared with those of similar pages that didn’t change.</p>
+          <p className="max-w-[48ch] text-muted-foreground">Changed some pages? Compare their clicks before and after with similar pages you didn’t change.</p>
           {add}
         </Blank>
       ) : (
@@ -88,7 +88,7 @@ function Detail({ site, test, gone }: { site: Site; test: SeoTest; gone: () => v
       await api.delete(`/sites/${site.id}/seo-tests/${test.id}`)
       gone()
     } catch (e) {
-      setWrong(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setWrong(e instanceof ApiError ? e.message : 'Couldn’t delete the test. Try again.')
       setBusy(false)
     }
   }
@@ -101,7 +101,7 @@ function Detail({ site, test, gone }: { site: Site; test: SeoTest; gone: () => v
   )
   return (
     <div className="space-y-5 pb-6 pt-1">
-      {can('manage') ? <Result site={site} test={test} sent={sent} /> : <><p className="text-muted-foreground">Owners and admins see what it did, as it comes from Search Console.</p><dl className={facts}>{sent}</dl></>}
+      {can('manage') ? <Result site={site} test={test} sent={sent} /> : <><p className="text-muted-foreground">Only owners and admins can see results.</p><dl className={facts}>{sent}</dl></>}
       {wrong && <Notice tone="over">{wrong}</Notice>}
       {can('change') && <button type="button" className="btn" disabled={busy} onClick={() => void remove()}>{sure ? 'Delete for good' : 'Delete test'}</button>}
     </div>
@@ -132,9 +132,9 @@ function Result({ site, test, sent }: { site: Site; test: SeoTest; sent: ReactNo
           <dd className="tabular-nums">{r.was.position === null ? 'None' : r.was.position.toFixed(1)} before, {r.now.position === null ? 'none' : r.now.position.toFixed(1)} after</dd>
         </>}
         {sent}
-        {r.similar_change !== null && <><dt>Similar pages</dt><dd className="tabular-nums">{percent(r.similar_change)} <span className="text-muted-foreground">is the middle one of {count(r.similar.length)}</span></dd></>}
-        {judged && <><dt>Likely effect</dt><dd className="tabular-nums">{range(r)} <span className="text-muted-foreground">from how far these pages drifted from similar ones over {plural(r.weeks, 'week')} before</span></dd></>}
-        {r.young.length > 0 && <><dt>Left out</dt><dd>{r.young.slice(0, ROWS).map((page) => <span key={page.address} className="block">{pageName(page, site)}</span>)}{r.young.length > ROWS && <span className="block text-muted-foreground">and {count(r.young.length - ROWS)} more</span>}<span className="text-muted-foreground">Too few weeks of figures before the change.</span></dd></>}
+        {r.similar_change !== null && <><dt>Similar pages</dt><dd className="tabular-nums">{percent(r.similar_change)} <span className="text-muted-foreground">is the median of {count(r.similar.length)}</span></dd></>}
+        {judged && <><dt>Likely effect</dt><dd className="tabular-nums">{range(r)} <span className="text-muted-foreground">based on how these pages usually differ from similar ones, over {plural(r.weeks, 'week')} before</span></dd></>}
+        {r.young.length > 0 && <><dt>Left out</dt><dd>{r.young.slice(0, ROWS).map((page) => <span key={page.address} className="block">{pageName(page, site)}</span>)}{r.young.length > ROWS && <span className="block text-muted-foreground">and {count(r.young.length - ROWS)} more</span>}<span className="text-muted-foreground">Too few weeks of data before the change.</span></dd></>}
         {r.cut_short > 0 && <><dt>Missing rows</dt><dd>Google sent only part of its list on {plural(r.cut_short, 'day')}. Pages with the fewest clicks may be missing.</dd></>}
         {r.updates.length > 0 && <><dt>Google updates</dt><dd>{r.updates.join(', ')}. Similar pages went through {r.updates.length === 1 ? 'it' : 'them'} too, but may have been affected differently.</dd></>}
         {r.changes.length > 0 && <><dt>Also changed</dt><dd>{r.changes.slice(0, ROWS).map((c, i) => <span key={i} className="block">{daysName(c.day, c.day)} · {pageName(c.page, site)}</span>)}{r.changes.length > ROWS && <span className="block text-muted-foreground">and {count(r.changes.length - ROWS)} more</span>}<span className="text-muted-foreground">Its effect can’t be told apart.</span></dd></>}
@@ -187,7 +187,7 @@ function TestDialog({ site, close, saved }: { site: Site; close: () => void; sav
       close()
       saved(test)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t start the test. Try again.')
       setBusy(false)
     }
   }
@@ -208,7 +208,7 @@ function TestDialog({ site, close, saved }: { site: Site; close: () => void; sav
             <span role="group" aria-label="Weeks to compare" className="seg">
               {LENGTHS.map((n) => <button key={n} type="button" aria-pressed={weeks === n} className="max-sm:h-9!" onClick={() => setWeeks(n)}>{n}</button>)}
             </span>
-            <span className="block text-[12.5px] text-muted-foreground">Needs {Math.max(3 * weeks, 6)} weeks of figures before that day. It can’t be changed later, as stopping when it looks good finds effects that aren’t there.</span>
+            <span className="block text-[12.5px] text-muted-foreground">Needs {Math.max(3 * weeks, 6)} weeks of data before that day. You can’t change this later. Stopping a test early can show an effect that isn’t real.</span>
           </div>
           <PagePicker site={site} chosen={pages} set={setPages} />
           {error && <Notice tone="over">{error}</Notice>}

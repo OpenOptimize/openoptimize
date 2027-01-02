@@ -76,7 +76,7 @@ const OUT: Record<string, [string, string]> = {
   keyword: ['Word from your keyword', 'It describes or does something, and your keyword already has it.'],
   shape: ['Not the name of a thing', 'Terms name things. The pages use this word to describe or to do something.'],
   phrase: ['Not the shape of a term', 'It is longer than a term can be, or does not read as the name of a thing.'],
-  off: ['Left out by you', 'You left this term out. Use it again from Left out, under Terms.'],
+  off: ['Excluded by you', 'You excluded this term. Use it again from Excluded, under Terms.'],
 }
 /** Why a word is not in the terms: a short label and one sentence behind it. */
 export const outReason = (out: string | undefined): [string, string] => OUT[out ?? ''] ?? ['Not in terms', 'It did not pass the checks every term has to pass.']

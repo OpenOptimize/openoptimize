@@ -95,7 +95,7 @@ class Rule(Schema):
         if not self.change:
             self.unit, self.against = "number", "before"
         elif self.metric == "position" and self.unit == "percent":
-            raise ValueError("A position moves by places, not by a percentage.")
+            raise ValueError("Use a number of positions, not a percentage.")
         elif self.test == "fell" and self.unit == "percent" and self.amount > 100:
             raise ValueError("Nothing can fall by more than 100%.")
         return self
@@ -150,7 +150,7 @@ def sentence(rule: Rule) -> str:
         said = f"{TITLES[rule.metric]} {words[rule.test]} {amount}{'%' if rule.metric == 'ctr' else ''}"
     said += " in 1 day" if rule.days == 1 else f" in {rule.days} days"
     if rule.against == "last_year":
-        said += ", against a year before"
+        said += ", compared to a year earlier"
     return "; ".join([said, *map(_filter_said, rule.filters)])
 
 
@@ -272,7 +272,7 @@ def look_at(workspace: Workspace, site: Site) -> Look:
     """What a run would be given now, to try a rule before it is saved."""
     day = upkeep.newest_day(workspace, site.id)
     if day is None:
-        raise CannotSay("There are no figures from Search Console yet.")
+        raise CannotSay("There is no data from Search Console yet.")
     return Look(workspace, site, day, Nothing())
 
 
@@ -312,7 +312,7 @@ def run(look: Look) -> list[Found]:
     return found
 
 
-NOT_IN = "Some of the days it needs aren’t in yet, or never came in."
+NOT_IN = "Some of the days it needs haven’t been imported."
 
 
 def _found(look: Look, own: OwnAlert, rule: Rule) -> Found | None:
@@ -360,7 +360,7 @@ def notes(rule: Rule) -> list[str]:
     """What the figures leave out."""
     said = []
     if any(f.on == "query" for f in rule.filters):
-        said.append("Google leaves out rare searches, so figures for searches are lower than the site’s own.")
+        said.append("Google leaves out rare searches, so totals for searches are lower than the site’s own.")
     if rule.metric in ("ctr", "position"):
         said.append(f"Days without impressions have no {'CTR' if rule.metric == 'ctr' else 'position'}.")
     return said

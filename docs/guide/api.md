@@ -343,7 +343,7 @@ first send, to make a new draft without looking for one that is there. If the ne
 starts as a draft, the publication's `status` setting becomes `draft` too.
 
 **Going live.** A token can publish, schedule or change a live post only where
-the connection has **API tokens can publish live** on, which it is not to begin
+the connection has **Access tokens can publish live** on, which it is not to begin
 with. Otherwise the answer is HTTP 403. The send must also carry
 `{"live": true}`, so a script can't publish by accident because someone chose
 **Published** on screen. Without it the answer is HTTP 409. Give the `revision`
@@ -376,7 +376,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
-gave and when it will be tried again. If the server's link key changed and
+gave and when it will be tried again. If the server's encryption key changed and
 the webhook's secret can no longer be read, the delivery fails at once, with
 no retries. Turn the webhook off and add it again. Expand a delivery to see each recorded
 attempt and its result.
@@ -410,7 +410,7 @@ post's as it now stands there, and are empty if there is none:
 
 #### Alerts
 
-To send a site's [alerts](alerts.md) to a webhook, choose it under **Where alerts go** in the
+To send a site's [alerts](alerts.md) to a webhook, choose it under **Send alerts to** in the
 site's Alerts, under **Settings**. It gets `alerts.changed` whatever events are picked here, so
 one used only for alerts can have none. There is no `brief`:
 
@@ -577,8 +577,8 @@ has to be made by an owner or admin.
   nothing for some of the days, `notes` names it: its pages can look as if they gained or lost clicks.
 - `notes` says all of this in words.
 - `matched` adds up every row that matches, not only those given. It is empty by `appearance`, because one
-  result can have several, and when nothing came in for the dates: that is unknown, not 0. `previous` is empty when
-  nothing came in for the dates compared with.
+  result can have several, and when nothing was imported for the dates: that is unknown, not 0. `previous` is empty when
+  nothing was imported for the dates compared with.
 
 Google doesn't give every combination: hours go with pages and nothing else, for example. A question
 with no answer gets a 400 that lists the splits there are. So does one for a split Google refused
@@ -794,7 +794,7 @@ GET /api/v1/sites/{id}/crawlers?start=2026-11-01&end=2026-11-30&kind=ai&compare=
 | --- | --- |
 | `/crawlers` | Requests by kind over time, each crawler with how many of its requests were checked, and the status codes given |
 | `/crawlers/pages` | Pages asked for, with who asked, the last visit and the answer |
-| `/crawlers/ai` | Every page in your sitemaps, and whether an AI crawler was given it (`read`), was turned away (`asked`) or never came (`never`), with its `visits` from AI tools |
+| `/crawlers/ai` | Every page in your sitemaps, and whether an AI crawler was given it (`read`), was blocked (`asked`) or never came (`never`), with its `visits` from AI tools |
 | `/crawlers/not-visited` | Pages in your sitemaps no crawler asked for |
 | `/crawlers/not-found` | Addresses that were never there, each with your closest page |
 | `/crawlers/page` | Who asked for the page at `address`, and the newest single requests |
@@ -813,7 +813,7 @@ GET /api/v1/sites/{id}/crawlers?start=2026-11-01&end=2026-11-30&kind=ai&compare=
 | `step` | `read`, `asked` or `never` | `ai` |
 | `visited` | `yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for in figures that aren't whole. Needs Google Analytics | `ai` |
 
-**Read `notes` first.** They say in words what is left out. `missing` lists the days nothing came in for: what
+**Read `notes` first.** They say in words what is left out. `missing` lists the days with no log data: what
 crawlers did then isn't known, so figures for such days are null and not 0. A field that isn't for that address gets a
 400 that names it.
 

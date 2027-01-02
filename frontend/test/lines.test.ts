@@ -34,7 +34,7 @@ describe('lines from several sources on one chart', () => {
     const picture = searchPicture({ title: 'Performance', site: { name: 'A', home: '' } }, { ...figures, others: [visits()] }, false)
     expect(picture.figures.map((f) => f.name)).toEqual(['Clicks, Google Search Console', 'Visits, Made-up Visits'])
     expect(picture.source).toBe('Google Search Console, Made-up Visits')
-    expect(picture.notes).toContain('Gaps have no figures.')
+    expect(picture.notes).toContain('Gaps have no data.')
     expect(searchPicture({ title: 'Performance', site: { name: 'A', home: '' } }, figures, false).figures[0]!.name).toBe('Clicks')
   })
 })

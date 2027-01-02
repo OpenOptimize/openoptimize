@@ -53,7 +53,7 @@ export function IndexPanel({ site, row: listed, over, busy, every, problem, now,
             {data?.meaning && <p className="mt-1">{data.meaning}</p>}
             {row.checked && <p className="mt-1 text-[12.5px] text-muted-foreground">Checked {shortDate(row.checked)}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {data?.link && askable && <a href={data.link} target="_blank" rel="noreferrer" className={primary}>Ask to index<ExternalLink aria-hidden className="size-3.5" /></a>}
+              {data?.link && askable && <a href={data.link} target="_blank" rel="noreferrer" className={primary}>Request indexing<ExternalLink aria-hidden className="size-3.5" /></a>}
               {data?.link && !askable && <a href={data.link} target="_blank" rel="noreferrer" className="btn max-sm:h-10!">Open in Search Console<ExternalLink aria-hidden className="size-3.5" /></a>}
               {onCheck && <button className="btn max-sm:h-10!" disabled={busy} onClick={onCheck}>Check now</button>}
             </div>
@@ -72,8 +72,8 @@ export function IndexPanel({ site, row: listed, over, busy, every, problem, now,
                 {data.fetch && <Fact name="Reading the page">{named(data.fetch)}</Fact>}
                 {data.robots && <Fact name="Crawling">{named(data.robots)}</Fact>}
                 {data.indexing && <Fact name="Indexing">{named(data.indexing)}</Fact>}
-                <Fact name="Google’s address">{data.google_canonical ? (row.google_address ? <a href={row.google_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.google_address)}</span></a> : 'This page') : 'Not given'}</Fact>
-                <Fact name="Your address">{data.user_canonical ? (row.own_address ? <a href={row.own_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.own_address)}</span></a> : 'This page') : row.crawled ? 'No canonical tag' : 'Not known'}</Fact>
+                <Fact name="Google’s URL">{data.google_canonical ? (row.google_address ? <a href={row.google_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.google_address)}</span></a> : 'This page') : 'Not given'}</Fact>
+                <Fact name="Your URL">{data.user_canonical ? (row.own_address ? <a href={row.own_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.own_address)}</span></a> : 'This page') : row.crawled ? 'No canonical tag' : 'Not known'}</Fact>
               </dl>
               <section>
                 <h3 className="mb-1 font-medium">Rich results</h3>
@@ -93,7 +93,7 @@ export function IndexPanel({ site, row: listed, over, busy, every, problem, now,
                 <ol className="divide-y">{data.history.map((c, n) => <Changed key={c.seen} now={c} before={data.history[n + 1]} short={short} />)}</ol>
               </section>
               <Addresses title="In sitemaps" none="In no sitemap Google knows of." list={data.sitemaps} short={short} />
-              <Addresses title="Linked from" none="Google names no page linking here." list={data.linked_from} short={short} />
+              <Addresses title="Linked from" none="No referring page reported." list={data.linked_from} short={short} />
             </div>
           )}
         </div>
@@ -110,8 +110,8 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 export function differences(now: IndexChange, before: IndexChange | undefined, short: (address: string) => string): string[] {
   if (!before) return []
   const said: string[] = []
-  if (now.google_address !== before.google_address) said.push(now.google_address ? `Google picked ${short(now.google_address)}` : 'Google no longer picks another address')
-  if (now.own_address !== before.own_address) said.push(now.own_address ? `Canonical tag names ${short(now.own_address)}` : 'Canonical tag no longer names another address')
+  if (now.google_address !== before.google_address) said.push(now.google_address ? `Google picked ${short(now.google_address)}` : 'Google no longer picks another URL')
+  if (now.own_address !== before.own_address) said.push(now.own_address ? `Canonical tag names ${short(now.own_address)}` : 'Canonical tag no longer names another URL')
   if (now.robots !== before.robots && now.robots) said.push(`Crawling: ${named(now.robots).toLowerCase()}`)
   if (now.indexing !== before.indexing && now.indexing) said.push(`Indexing: ${named(now.indexing).toLowerCase()}`)
   if (now.fetch !== before.fetch && now.fetch) said.push(`Reading the page: ${named(now.fetch).toLowerCase()}`)
@@ -129,7 +129,7 @@ function Changed({ now, before: earlier, short }: { now: IndexChange; before: In
       <span className="min-w-0">
         <span className={turned ? (now.status === 'indexed' ? 'font-medium text-good' : 'font-medium text-over') : 'font-medium'}>{now.reason || STATUS[now.status]}</span>
         {differences(now, before, short).map((d) => <span key={d} className="block wrap-anywhere text-[12.5px] text-muted-foreground">{d}</span>)}
-        {!before && <span className="block text-[12.5px] text-muted-foreground">{earlier ? 'First check at this address' : 'First check'}</span>}
+        {!before && <span className="block text-[12.5px] text-muted-foreground">{earlier ? 'First check at this URL' : 'First check'}</span>}
         {now.address && <span className="block wrap-anywhere text-[12.5px] text-muted-foreground">As {short(now.address)}</span>}
       </span>
     </li>

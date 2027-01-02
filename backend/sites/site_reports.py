@@ -78,7 +78,7 @@ def _card(built: linkreport.Built, which: str, total: int) -> Card:
         return Card(None, many, "The home page wasn’t read, so clicks from it aren’t known.")
     said = f"From the links on {cover.read:,} of {counted(cover.listed, 'page')}."
     if which in ("broken", "redirected") and built.unchecked:
-        said += f" {counted(built.unchecked, 'address', 'addresses')} not checked."
+        said += f" {counted(built.unchecked, 'URL', 'URLs')} not checked."
     return Card(total, one if total == 1 else many, said)
 
 
@@ -131,8 +131,8 @@ def _how(which: str, few: int, deep: int) -> list[str]:
     by_view = {
         "none": [text, "Pages that no other page read links to in its text. The home page is left out."],
         "few": [text, f"Pages that 1 to {few} other pages link to in their text, and that Google showed."],
-        "broken": ["Links to an address that answers 404 or 410, one row for each page holding one."],
-        "redirected": ["Links to an address that sends the reader on, one row for each page holding one."],
+        "broken": ["Links to a URL that answers 404 or 410, one row for each page holding one."],
+        "redirected": ["Links to a URL that sends the reader on, one row for each page holding one."],
         "deep": [f"Pages {deep} or more links from the home page, or with no path from it, by any link."],
         "words": [text, "The words of links in other pages’ text."],
         "most": [text, "Pages by how many other pages link to them."],

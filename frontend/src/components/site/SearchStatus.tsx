@@ -26,7 +26,7 @@ export function SearchStatus({ search, none = false }: { search: SiteSearch | nu
           </div>
         </div>
       )}
-      {search.state === 'waiting' && !search.problem && <Notice>No figures from Google yet.<Link to="/settings/sites" className={act}>Import them</Link></Notice>}
+      {search.state === 'waiting' && !search.problem && <Notice>No data from Google yet.<Link to="/settings/sites" className={act}>Import data</Link></Notice>}
       {/* An import still running explains both of these. */}
       {!search.importing && search.missing && (
         <Notice>
@@ -34,7 +34,7 @@ export function SearchStatus({ search, none = false }: { search: SiteSearch | nu
           <Link to="/settings/sites" className={act}>Import again</Link>
         </Notice>
       )}
-      {!search.importing && !search.missing && search.partial && <Notice>Google left some pages out, so figures can be too low.</Notice>}
+      {!search.importing && !search.missing && search.partial && <Notice>Google left some pages out of its data, so totals may be low.</Notice>}
     </>
   )
 }

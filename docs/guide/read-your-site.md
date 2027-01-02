@@ -61,8 +61,8 @@ Disallow: /private/
 
 ## Allow it through a firewall or bot protection
 
-When a site turns reads away (`401`, `403` or `429`), **Sites**, **Pages**
-and **Opportunities** tell owners and admins how many pages were turned away, and link here. So does a page that
+When a site blocks OpenOptimize (`401`, `403` or `429`), **Sites**, **Pages**
+and **Opportunities** tell owners and admins how many pages were blocked, and link here. So does a page that
 couldn't be scored for that reason. OpenOptimize can then pay a
 page-reading service to fetch those pages, which costs money, so it is better
 to let the plain reads through.

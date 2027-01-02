@@ -35,7 +35,7 @@ ACTIVE = (Job.Status.QUEUED, Job.Status.RUNNING)
 # How long the screen still says how one ended.
 TOLD_FOR = {Job.Status.FAILED: timedelta(days=1), Job.Status.DONE: timedelta(hours=1)}
 
-NO_ACCESS = "The person who asked for this no longer has access."
+NO_ACCESS = "The person who started this no longer has access. Start it again."
 USED_UP = "Google's checks for today are used up. Choose the rest tomorrow."
 CHANGED = "The site's Search Console connection changed. Try again."
 # How many pages Google may refuse before it has answered for one, for that to be about the property.
@@ -44,8 +44,8 @@ Problem = SiteShare.Problem
 WHY = {
     Problem.CONNECT: "Google isn't connected.",
     Problem.RECONNECT: "Google no longer accepts the connection. Reconnect it in Settings.",
-    Problem.KEYS: "Google refused this install's keys.",
-    Problem.API_OFF: "The Search Console API is off in this install's Google project.",
+    Problem.KEYS: "Google refused this server's keys.",
+    Problem.API_OFF: "The Search Console API is off in this server's Google project.",
     Problem.NO_ACCESS: "The connected Google account can't check these pages in Search Console.",
     Problem.QUOTA: "Google says its limit is used up for now. Try again later.",
     Problem.UNREACHABLE: "Google isn't answering. Try again soon.",

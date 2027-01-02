@@ -59,7 +59,7 @@ def test_days_not_held_are_said_and_not_compared(ask, site):  # noqa: F811
     said = ask(compare="last_year")
     assert said["compared_with"] is None and said["notes"][0].startswith("Not compared")
     AnalyticsPart.objects.filter(day=ago(6)).delete()
-    assert any("1 day of these dates have no figures" in note for note in ask()["notes"])
+    assert any("1 day of these dates have no data" in note for note in ask()["notes"])
     AnalyticsPart.objects.filter(kind=Kind.DEVICE).delete()
     said = ask(what="devices")
     assert said["rows"] == [] and any("doesn't mean 0" in note for note in said["notes"])
@@ -100,7 +100,7 @@ def test_nothing_chosen_or_not_an_admin(ask, site):  # noqa: F811
     assert "no Google Analytics property" in ask(status=404)["detail"]
     Held(site, days=[1])
     AnalyticsPart.objects.all().delete()
-    assert "have been imported" in ask(status=404)["detail"]
+    assert "has been imported" in ask(status=404)["detail"]
     ask(status=404, at="0" * 32)
     Membership.objects.update(role="member")
     # A token does no more than its maker still can.

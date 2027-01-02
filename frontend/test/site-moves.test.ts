@@ -18,10 +18,10 @@ describe('a move', () => {
     expect([clicksNow(report({ clicks_new: 4 })), clicksNow(report({ clicks_new: null })), clicksNow(report({ clicks_old: null }))]).toEqual([4, null, null])
   })
   it('says how much is across', () => {
-    expect(progress(report({ counts: { across: 3, missing: 1 }, clicks: { across: 90, missing: 10 } }))).toBe('3 of 4 old pages are across, with 90% of the clicks before the move.')
-    expect(progress(report({ counts: { missing: 1 }, clicks: { missing: 0 } }))).toBe('0 of 1 old page is across.')
+    expect(progress(report({ counts: { across: 3, missing: 1 }, clicks: { across: 90, missing: 10 } }))).toBe('3 of 4 old pages have moved, with 90% of the clicks before the move.')
+    expect(progress(report({ counts: { missing: 1 }, clicks: { missing: 0 } }))).toBe('0 of 1 old page has moved.')
     expect(progress(report({ clicks_new: null, counts: { waiting: 2, missing: 1 } }))).toBe('2 old pages have a new page, of 3.')
-    expect(progress(report({ clicks_before: null }))).toMatch(/^No figures from before the move/)
+    expect(progress(report({ clicks_before: null }))).toMatch(/^No data from before the move/)
     expect(progress(report({}))).toBe('Google showed none of the old pages just before the move.')
   })
 })

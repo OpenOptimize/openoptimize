@@ -132,8 +132,8 @@ export const dayName = (iso: string, year = false) => dayOnly(iso, year)
 export const daysName = (start: string, end: string) =>
   start === end ? dayName(end, true) : `${dayName(start, start.slice(0, 4) !== end.slice(0, 4))} to ${dayName(end, true)}`
 
-export const noFigures = (importing: boolean) => (importing ? 'Figures for these dates are still importing' : 'No figures for these dates')
+export const noFigures = (importing: boolean) => (importing ? 'Data for these dates is still importing' : 'No data for these dates')
 
 /** The days whose figures never came in, and what that does to the rest. */
 export const missingSaid = ({ days, first, last }: NonNullable<SiteSearch['missing']>) =>
-  `${days === 1 ? `${daysName(first, last)} is missing` : `${plural(days, 'day')} between ${daysName(first, last).replace(' to ', ' and ')} are missing`}, so figures can be too low.`
+  `${days === 1 ? `${daysName(first, last)} is missing` : `${plural(days, 'day')} between ${daysName(first, last).replace(' to ', ' and ')} are missing`}, so totals may be low.`

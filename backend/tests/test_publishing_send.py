@@ -615,7 +615,7 @@ TERMINAL = [
         "GET",
         "wp/v2/users/me",
         httpx.Response(301, headers={"location": "https://b.example/"}),
-        "another address",
+        "another URL",
     ),
 ]
 

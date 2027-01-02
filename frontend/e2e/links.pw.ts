@@ -10,7 +10,7 @@ for (const width of [390, 1440]) {
     await open(page, width)
     await expect(panel(page).getByRole('button', { name: 'Back' })).toBeVisible()
     await expect(panel(page)).toContainText('Gutter People40 pages read')
-    for (const [group, title] of [['Good matches', GUARDS], ['Check the fit', BLOWERS], ['No words yet', LADDERS]] as const) {
+    for (const [group, title] of [['Good matches', GUARDS], ['Check the fit', BLOWERS], ['Needs a mention', LADDERS]] as const) {
       await expect(panel(page).getByRole('region', { name: group }).getByRole('listitem')).toHaveCount(1)
       await expect(panel(page).getByRole('region', { name: group })).toContainText(title)
     }
@@ -107,7 +107,7 @@ test('the view follows the draft as it is written, and links already there are l
   await expect(panel(page).getByRole('region', { name: 'Good matches' })).toContainText('We do roof ladder hire too.')
 })
 
-test('what was found is explained, with figures only where the server sent them', async ({ page, api }) => {
+test('what was found is explained, with data only where the server sent them', async ({ page, api }) => {
   set(api)
   api.blocks = [paragraph('See what gutter guards cost here.')]
   await open(page, 1440)
@@ -122,9 +122,9 @@ test('a large site shows a few at a time, and says how many there are', async ({
   api.linkPages.read = 12_000
   api.linkPages.targets = api.linkPages.targets.slice(0, 500)
   await open(page, 1440)
-  const none = panel(page).getByRole('region', { name: 'No words yet' })
+  const none = panel(page).getByRole('region', { name: 'Needs a mention' })
   await expect(none.getByRole('listitem')).toHaveCount(10)
-  await none.getByRole('button', { name: 'Show more: No words yet' }).click()
+  await none.getByRole('button', { name: 'Show more: Needs a mention' }).click()
   await expect(none.getByRole('listitem')).toHaveCount(30)
   await expect(panel(page)).toContainText('These are the 500 most related of 703 pages.')
   await expect(panel(page)).toContainText('12,000 pages read')
@@ -165,7 +165,7 @@ test('no site means no button, and a failure can be tried again', async ({ page,
   await expect(panel(page).getByRole('button', { name: /^Compare: / })).toBeVisible()
   await expect(panel(page).getByRole('button', { name: /^Links: / })).toHaveCount(0)
   set(api)
-  api.linkPagesFail = 'The pages to link to could not be worked out. Try again.'
+  api.linkPagesFail = "Couldn't load link suggestions. Try again."
   await open(page, 1440)
   await expect(panel(page).getByRole('alert')).toHaveText(api.linkPagesFail)
   api.linkPagesFail = ''
@@ -173,7 +173,7 @@ test('no site means no button, and a failure can be tried again', async ({ page,
   await expect(row(page, GUARDS)).toBeVisible()
 
   // A skip the server refuses is put back.
-  api.skipRefused = 'That page is not one this draft could link to now.'
+  api.skipRefused = "This page can't be linked right now. Reload the list and try again."
   await row(page, GUARDS).getByRole('button', { name: /^Skip/ }).click()
   await expect(panel(page).getByRole('alert')).toHaveText(api.skipRefused)
   await expect(row(page, GUARDS)).toBeVisible()
@@ -194,7 +194,7 @@ test('undo takes out the link put in from the row, not another to the same page'
   // The writer links the page themselves, higher up.
   await draft(page).locator('p', { hasText: 'Filler paragraph 5 ' }).dblclick({ position: { x: 12, y: 12 } })
   await page.getByRole('button', { name: 'Link', exact: true }).click()
-  await page.getByLabel('Page or address').fill(`${HOME}/guards`)
+  await page.getByLabel('Page or URL').fill(`${HOME}/guards`)
   await page.getByRole('button', { name: 'Add link', exact: true }).click()
   await expect(inDraft(page, '/guards')).toHaveText(['Filler', 'gutter guards'])
   await page.keyboard.press('ArrowRight')
@@ -206,13 +206,13 @@ test('undo takes out the link put in from the row, not another to the same page'
   await expect(row(page, GUARDS).getByRole('button', { name: /^Undo link/ })).toHaveCount(0)
 })
 
-test('undo takes out a link whose address was spelled another way since', async ({ page, api }) => {
+test('undo takes out a link whose URL was spelled another way since', async ({ page, api }) => {
   set(api)
   await open(page, 1440)
   await row(page, GUARDS).getByRole('button', { name: /^Add link/ }).click()
   await inDraft(page, '/guards').click()
   await page.getByRole('button', { name: 'Link', exact: true }).click()
-  await page.getByLabel('Page or address').fill(`${HOME}/guards/`)
+  await page.getByLabel('Page or URL').fill(`${HOME}/guards/`)
   await page.getByRole('button', { name: 'Update link' }).click()
   await expect(inDraft(page, '/guards/')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
@@ -249,7 +249,7 @@ test('undo takes out a link split over two paragraphs, and one made after it is 
   // A link of the writer's own to another page, among them.
   await inDraft(page, '/guards').last().dblclick({ position: { x: 45, y: 8 } })
   await page.getByRole('button', { name: 'Link', exact: true }).click()
-  await page.getByLabel('Page or address').fill('https://council.example.org/')
+  await page.getByLabel('Page or URL').fill('https://council.example.org/')
   await page.getByRole('button', { name: /^(Add|Save|Change|Update) link$/ }).click()
   await expect(draft(page).locator('a[href="https://council.example.org/"]')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
@@ -273,7 +273,7 @@ test('a skip is kept when an older list of pages arrives after it', async ({ pag
   await expect(row(page, GUARDS)).toHaveCount(0)
 })
 
-test('a sentence is scrolled to while Find is open, and the draft’s own page is a whole address', async ({ page, api }) => {
+test('a sentence is scrolled to while Find is open, and the draft’s own page is a whole URL', async ({ page, api }) => {
   set(api)
   api.linkPages.own = ['gutters.example.com.au/mine', `${HOME}/mine`]
   await open(page, 1440)

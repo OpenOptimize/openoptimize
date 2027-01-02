@@ -34,7 +34,7 @@ test('the chart is read with the arrow keys, by figure, and a week left out is a
   await expect(site.getByText('Good up to 0.1')).toBeVisible()
 })
 
-test('the device, the result and the order are in the address and in what is asked', async ({ page, api }) => {
+test('the device, the result and the order are in the URL and in what is asked', async ({ page, api }) => {
   await open(page)
   await page.getByRole('button', { name: 'Desktop' }).click()
   await expect(page.getByRole('region', { name: 'Whole site' }).getByText('Doesn’t pass')).toBeVisible()
@@ -44,11 +44,11 @@ test('the device, the result and the order are in the address and in what is ask
   await expect(page).toHaveURL(/form=desktop&state=none&sort=lcp/)
 })
 
-test('a page shows both devices, and keeps the past of one with no figures now', async ({ page }) => {
+test('a page shows both devices, and keeps the past of one with no data now', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: /part 2/ }).first().click()
   const panel = page.getByRole('complementary', { name: /part 2/ })
-  await expect(panel.getByRole('region', { name: 'Phone' }).getByText('4.6 s')).toBeVisible()
+  await expect(panel.getByRole('region', { name: 'Mobile' }).getByText('4.6 s')).toBeVisible()
   const desktop = panel.getByRole('region', { name: 'Desktop' })
   await expect(desktop.getByText('No data', { exact: true })).toBeVisible()
   await expect(desktop.getByRole('img')).toBeVisible()
@@ -62,7 +62,7 @@ test('without a key it says who has to add one', async ({ page, api }) => {
   Object.assign(standing, { ready: false, on: false, site: { phone: { ...NONE, state: 'unknown', checked: null }, desktop: { ...NONE, state: 'unknown', checked: null } } })
   standing.shares.phone.pages = { passes: 0, fails: 0, unsure: 0, none: 0, unknown: 120 }
   await open(page)
-  await expect(page.getByText('Whoever runs this install has to add a Google key')).toBeVisible()
+  await expect(page.getByText('The person who runs this server has to add a Google key')).toBeVisible()
   await expect(page.getByRole('link', { name: 'How to add the key' })).toBeVisible()
   standing.ready = true
   await page.reload()
@@ -74,9 +74,9 @@ test('without a key it says who has to add one', async ({ page, api }) => {
 test('a refused key is said, and can be tried again', async ({ page, api }) => {
   api.vitals!.standing.problem = 'key'
   await open(page)
-  await expect(page.getByText('Google refused this install’s key')).toBeVisible()
+  await expect(page.getByText('Google refused this server’s key')).toBeVisible()
   await page.getByRole('button', { name: 'Try again now' }).click()
-  await expect(page.getByText('Google refused this install’s key')).toBeHidden()
+  await expect(page.getByText('Google refused this server’s key')).toBeHidden()
 })
 
 test('without Search Console it is the share of pages', async ({ page, api }) => {

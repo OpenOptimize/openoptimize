@@ -52,10 +52,10 @@ export function overviewOf(id: string, figures: SiteFigures | null, dates: AllSi
 
 /** Why there is no change to show, or no figures. */
 export function unfairness({ unfair, first, last }: SiteFigures): string {
-  if (unfair === 'stopped') return last ? `No figures after ${dayName(last)}` : ''
-  if (unfair === 'started') return first ? `Figures start ${dayName(first, true)}` : ''
+  if (unfair === 'stopped') return last ? `No data after ${dayName(last)}` : ''
+  if (unfair === 'started') return first ? `Data starts ${dayName(first, true)}` : ''
   if (unfair === 'gaps') return 'Some days are missing'
-  return unfair === 'none' ? 'No figures for these dates' : ''
+  return unfair === 'none' ? 'No data for these dates' : ''
 }
 
 /** Why a site isn't in its group's total. */
@@ -63,8 +63,8 @@ export function whyLeft({ why, by }: LeftSite, name: (id: string) => string, fig
   const others = by.map(name).join(', ')
   if (why === 'inside') return `already counted in ${others}`
   if (why === 'overlaps') return `shares pages with ${others}`
-  if (!figures && why !== 'waiting') return { stopped: 'its figures end before these dates do', started: 'its figures start after these dates do', gaps: 'some days are missing', none: 'no figures for these dates' }[why]
-  if (why === 'waiting' || !figures) return figures?.state === 'counting' ? 'still being added up' : 'no figures yet'
-  const said = unfairness({ ...figures, unfair: why }) || 'No figures for these dates'
+  if (!figures && why !== 'waiting') return { stopped: 'its data ends before these dates do', started: 'its data starts after these dates do', gaps: 'some days are missing', none: 'no data for these dates' }[why]
+  if (why === 'waiting' || !figures) return figures?.state === 'counting' ? 'still being added up' : 'no data yet'
+  const said = unfairness({ ...figures, unfair: why }) || 'No data for these dates'
   return said[0]!.toLowerCase() + said.slice(1)
 }

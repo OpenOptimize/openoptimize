@@ -293,7 +293,7 @@ def test_the_newest_days_are_only_given_when_asked_for(ask, owner, fake):  # noq
         ({"dimensions": ["page"], "sort": "clicks_change"}, "Compare"),
         ({"dimensions": ["day"], "compare": "previous"}, "Leave out"),
         ({"start": "2026-02-02", "end": "2026-02-01"}, "after the last"),
-        ({"source": "image"}, "no figures"),
+        ({"source": "image"}, "no data"),
         (
             {"filters": [{"dimension": "query", "operator": "matches", "values": ["("]}]},
             "regular expression",
@@ -403,7 +403,7 @@ def test_a_property_without_a_period_is_never_passed_off_as_a_change(ask, owner,
     gone = D2 if stopped else D1
     assert said["partial"] and said["whole"]["partial"] and said["days"]["missing"] == [str(gone)]
     [note] = [n for n in said["notes"] if "shop.example.com" in n]
-    assert "has no figures for 1 day" in note and f"of {gone} to {gone}" in note
+    assert "has no data for 1 day" in note and f"of {gone} to {gone}" in note
     # Not said where both have the day.
     both = D1 if stopped else D2
     fine = ask(site, start=str(both), end=str(both), dimensions=["page"])
@@ -534,7 +534,7 @@ def test_the_time_is_for_the_whole_answer(ask, site, monkeypatch):
 
 def quiet(said: dict) -> bool:
     """Whether nothing is said to be missing."""
-    alarms = ("no figures", "too low", "short too", "less than Google")
+    alarms = ("no data", "too low", "short too", "less than Google")
     whole = said["whole"] is None or not said["whole"]["partial"]
     return whole and not said["days"]["missing"] and not any(a in n for a in alarms for n in said["notes"])
 

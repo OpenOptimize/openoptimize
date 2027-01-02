@@ -43,7 +43,7 @@ export function KeepOrDelete({ product, histories, erase, onChange, disabled }: 
   return (
     <fieldset className="box px-3 py-2.5" disabled={disabled}>
       <legend className="sr-only">{PRODUCTS[product].name} history</legend>
-      <p>No other site uses {histories.map((h) => h.name).join(' or ')}. What should happen to what was imported?</p>
+      <p>No other site uses {histories.map((h) => h.name).join(' or ')}. What should happen to the imported data?</p>
       <ul className="mt-1 text-[12.5px] text-muted-foreground">
         {histories.map((h) => <li key={h.id} className="wrap-anywhere">{h.name}: {numbered(h)}{span(h.history)}</li>)}
       </ul>
@@ -77,7 +77,7 @@ export function EraseHistory({ product, id, onClose }: { product: GoogleProduct;
       await api.post(`${PRODUCTS[product].path}/${id}/delete`, { name: typed, days: shown.days, first: shown.first, last: shown.last, parts: shown.parts })
       onClose()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t delete that data. Try again.')
       setBusy(false)
     }
   }

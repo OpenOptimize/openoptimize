@@ -212,7 +212,7 @@ test('a brief built before keywords were kept as terms says why there is no coun
   await page.locator('.card.page').getByRole('button', { name: /^Score \d+ of 100\. Open the brief\.$/ }).click()
   const brief = page.getByRole('complementary', { name: 'Brief' })
   await brief.locator('[data-opens="keyword:0"]').click()
-  await expect(brief.locator('.ev')).toContainText('No count: this brief was built before keywords were kept as terms.')
+  await expect(brief.locator('.ev')).toContainText('No count: this brief is from an older version.')
   await expect(brief.locator('.ev')).toContainText('The checks below still apply.')
 })
 

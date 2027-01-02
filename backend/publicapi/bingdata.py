@@ -32,7 +32,7 @@ METHODS = {
 
 
 class BingRow(Schema):
-    name: str = Field(description="A day, a query or an address, as `what` says.")
+    name: str = Field(description="A day, a query or a URL, as `what` says.")
     clicks: int | None = None
     impressions: int | None = None
     ctr: float | None = None
@@ -40,18 +40,18 @@ class BingRow(Schema):
     crawled: int | None = None
     errors: int | None = None
     in_index: int | None = None
-    links: int | None = Field(None, description="Links to the address, as Bing counts them.")
+    links: int | None = Field(None, description="Links to the URL, as Bing counts them.")
     http_code: int | None = None
     issues: list[str] = []
 
 
 class BingOut(Schema):
-    url: str = Field(description="The Bing site the figures are of.")
+    url: str = Field(description="The Bing site the data is of.")
     imported_at: datetime | None
-    start: date | None = Field(description="The dates answered for, for figures by date.")
+    start: date | None = Field(description="The dates answered for, for data by date.")
     end: date | None
     total_rows: int
-    notes: list[str] = Field(description="What the figures leave out. Read them before using the figures.")
+    notes: list[str] = Field(description="What the data leaves out. Read this before using it.")
     rows: list[BingRow]
 
 
@@ -75,7 +75,7 @@ def _notes(workspace, row: BingSite, what: str, covers_more: bool) -> list[str]:
     return notes
 
 
-@router.get("/sites/{site_id}/bing", response=BingOut, summary="Read a site's Bing figures")
+@router.get("/sites/{site_id}/bing", response=BingOut, summary="Read a site's Bing data")
 def bing(
     request: HttpRequest,
     site_id: UUID,

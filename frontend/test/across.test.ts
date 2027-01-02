@@ -19,20 +19,20 @@ describe('several sites together', () => {
     expect(toSite('a', 'x', 'pages', null)).toBe('/sites/a/search-console?by=pages&q=x&open=x')
   })
   it('says why there is nothing', () => {
-    expect(nothing(found({ counted: [], counting: true }), 'pages', 'fell', '')).toBe('Figures are still being added up')
-    expect(nothing(found({ counted: [] }), 'pages', 'fell', '')).toBe('No sites with figures for all of these dates')
+    expect(nothing(found({ counted: [], counting: true }), 'pages', 'fell', '')).toBe('Data is still being added up')
+    expect(nothing(found({ counted: [] }), 'pages', 'fell', '')).toBe('No sites with data for all of these dates')
     expect(nothing(found({}), 'pages', 'rose', '')).toBe('No pages rose')
     // As the server says it: with nothing to compare, no site was looked at.
     const uneven = { counted: [], even: false }
     expect(nothing(found(uneven), 'pages', 'fell', '')).toBe('Choose two periods of the same length')
     expect(nothing(found({ ...uneven, dates: { ...dates!, compare: 'none' } }), 'pages', 'fell', '')).toBe('Choose dates to compare with')
-    expect(nothing(found({ ...uneven, dates: { ...dates!, compare: '' } }), 'pages', 'fell', '')).toBe('No earlier figures to compare with. Try fewer days')
-    expect(nothing(found({ ...uneven, dates: null }), 'pages', 'fell', '')).toBe('No sites have figures yet')
+    expect(nothing(found({ ...uneven, dates: { ...dates!, compare: '' } }), 'pages', 'fell', '')).toBe('No earlier data to compare with. Try fewer days')
+    expect(nothing(found({ ...uneven, dates: null }), 'pages', 'fell', '')).toBe('No sites have data yet')
     expect(nothing(found({}), 'competing', 'fell', '')).toBe('No two sites compete for a search')
     expect(nothing(found({}), 'searches', 'fell', 'x')).toBe('No searches match')
   })
-  it('says why a site is left out without its figures at hand', () => {
-    expect(whyLeft({ site_id: 'a', why: 'stopped', by: [] }, () => '', null)).toBe('its figures end before these dates do')
-    expect(whyLeft({ site_id: 'a', why: 'waiting', by: [] }, () => '', null)).toBe('no figures yet')
+  it('says why a site is left out without its data at hand', () => {
+    expect(whyLeft({ site_id: 'a', why: 'stopped', by: [] }, () => '', null)).toBe('its data ends before these dates do')
+    expect(whyLeft({ site_id: 'a', why: 'waiting', by: [] }, () => '', null)).toBe('no data yet')
   })
 })

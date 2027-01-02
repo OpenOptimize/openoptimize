@@ -22,7 +22,7 @@ function useSend(path: string) {
       // A full load, so the app starts with the new session and its fresh CSRF token.
       window.location.assign('/briefs')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t set up your account. Try again.')
       setBusy(false)
     }
   }

@@ -143,7 +143,7 @@ A test says nothing until all its weeks have figures. Then it gives a range:
 
 About 1 test in 20 of a change that did nothing says it did something. It
 is more often wrong for pages with few clicks, and when you test a page *because*
-it just had a bad month, as such pages tend to recover by themselves. A page with a season of
+it just had a bad month, as such pages tend to recover on their own. A page with a season of
 its own, such as a gift guide in December, can look like it worked when it only came round again. In made-up tests
 of ordinary pages with a year of figures, 300 clicks a week and four weeks a side, a change of 40%
 was found about three times in four, and one of 20% about one time in three. With only 16 weeks of
@@ -166,7 +166,7 @@ slash at the end or `www.` isn't listed.
 
 If a page moved without a redirect, say so:
 
-1. In **Changes → Moved pages**, press **Join pages**.
+1. In **Changes → Moved pages**, press **Merge pages**.
 2. Type the old address and the new one. For many at once, choose **A list** and
    paste them, with an old and a new address on each line.
 3. Give the day it moved, if you know it, to have it marked on charts.

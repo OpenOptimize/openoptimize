@@ -126,7 +126,7 @@ def test_a_large_sitemap_is_read_up_to_the_limit_and_marked_incomplete(site_web,
     )
     found = sitemaps.discover(["https://example.com/sitemap.xml"])
     assert len(found.addresses) == 3 and not found.complete
-    assert "Stopped at 3 page addresses." in found.problems
+    assert "Stopped at 3 page URLs." in found.problems
 
 
 def test_a_run_cut_short_leaves_the_whole_sitemap_for_the_next(site_web, monkeypatch):
@@ -257,7 +257,7 @@ def test_a_sitemap_on_a_private_address_is_never_read(site_web):
     answers["intranet.example"] = ["10.0.0.1"]
     found = sitemaps.discover(["https://intranet.example/sitemap.xml"])
     assert found.addresses == [] and requests == []
-    assert "not a public address" in found.problems[0]
+    assert "not a public URL" in found.problems[0]
 
 
 def test_a_sitemap_index_never_loops(site_web):

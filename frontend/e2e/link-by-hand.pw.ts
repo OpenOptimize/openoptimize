@@ -99,7 +99,7 @@ test('a link of the writer’s own is not offered to Undo because one was put th
   await expect(draft(page).locator('a')).toHaveCount(0)
   await fit()
   await page.getByRole('button', { name: 'Link', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Page or address' }).fill('https://other.example.org/x')
+  await page.getByRole('textbox', { name: 'Page or URL' }).fill('https://other.example.org/x')
   await page.getByRole('button', { name: 'Add link', exact: true }).click()
   await expect(draft(page).locator('a')).toHaveCount(1)
   await fit()
@@ -182,13 +182,13 @@ test('words across paragraphs are not one link, and a search alone lists pages',
   await expect(panel(page)).toContainText('No page matches “nowhere”.')
 })
 
-test('the toolbar’s Link field finds pages by title and still takes an address', async ({ page, api }) => {
+test('the toolbar’s Link field finds pages by title and still takes a URL', async ({ page, api }) => {
   set(api)
   api.linkable = [{ address: `${HOME}/contact`, title: 'Contact our team' }]
   await page.setViewportSize({ width: 1440, height: 844 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   await pick(page, 'They pay for themselves.', 'themselves'.length, 1)
-  const field = page.getByRole('textbox', { name: 'Page or address' })
+  const field = page.getByRole('textbox', { name: 'Page or URL' })
   await page.getByRole('button', { name: 'Link', exact: true }).click()
   await field.fill('contact')
   await page.getByRole('button', { name: /Contact our team/ }).press('Enter')

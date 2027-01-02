@@ -184,7 +184,7 @@ export function OrganizeDialog({ open, onOpenChange, folders, tags, onChange }: 
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Folders and tags</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            Group briefs by client or site with folders, and by campaign or anything else with tags. A brief sits in one folder and can carry several tags. Deleting a folder or tag never deletes its briefs.
+            Use folders for clients or sites, and tags for anything else. A brief sits in one folder and can carry several tags. Deleting a folder or tag never deletes its briefs.
           </DialogDescription>
         </DialogHeader>
         <GroupList kind="folders" items={folders} onChange={onChange} />

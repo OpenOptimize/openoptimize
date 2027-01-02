@@ -15,7 +15,7 @@ the site's name. Everyone who sees the site's pages sees its **page groups**. **
 **Suggestions** has groups you may want: folders with five pages or more, and words that searches share when they also lead to the same pages. Select
 **Preview** to see what one finds, change it if you like, then save it.
 
-New pages and searches that match the rules join by themselves, with the figures they had before.
+New pages and searches that match the rules are added automatically, with the data they had before.
 
 | For | Use |
 | --- | --- |
@@ -23,7 +23,7 @@ New pages and searches that match the rules join by themselves, with the figures
 | Pages from a list | URL, is in a list, and paste them |
 | Pages whose briefs have a tag | Brief tag, is |
 | Searches with a word | Query, contains |
-| Questions, or searches with buying words | Kind of query, is |
+| Questions, or commercial searches | Query intent, is |
 | A pattern | URL or Query, matches regex |
 
 To choose by hand, put pages or searches in **Always include**, with or without rules. Those in **Always leave out** are never in the group,

@@ -62,7 +62,7 @@ class ReportIn(Strict):
     )
     start: Day | None = Field(default=None, description="28 days up to `end` when left out.")
     end: Day | None = Field(default=None, description="The newest final day when left out.")
-    search: str = Field(default="", max_length=300, description="Only rows with this in the name or address.")
+    search: str = Field(default="", max_length=300, description="Only rows with this in the name or URL.")
     sort: str = Field(
         default="", max_length=100, description="A column's `key`, or `name`. The report's own when left out."
     )
@@ -92,12 +92,12 @@ class ReportLedOut(Schema):
     pages: list[str]
     led: list[int | None] = Field(
         description="By day, which of `pages` was first, from 0, or one past the last for some other page. "
-        "Null on a day the search wasn't shown or that hasn't come in."
+        "Null on a day the search wasn't shown or that hasn't been imported."
     )
 
 
 class ReportRowOut(Schema):
-    name: str = Field(description="The search, or the page's address.")
+    name: str = Field(description="The search, or the page's URL.")
     page: str = Field(description="The page to work on. Empty when there is none.")
     values: dict[str, float | str | None] = Field(description="By column. Null is unknown, and never 0.")
     why: str = Field(description="Why it is here, in words.")
@@ -122,7 +122,7 @@ class ReportDaysOut(Schema):
     kind: Literal["days"]
     title: str
     start: str = Field(description="The first day. There is a value for each day from it.")
-    values: list[int | None] = Field(description="Null on a day that hasn't come in.")
+    values: list[int | None] = Field(description="Null on a day that hasn't been imported.")
 
 
 class ReportAnswer(Schema):
@@ -142,8 +142,8 @@ class ReportAnswer(Schema):
     sort: str
     descending: bool
     rows: list[ReportRowOut]
-    how: list[str] = Field(description="How it was worked out.")
-    notes: list[str] = Field(description="What it leaves out. Read these before using the figures.")
+    how: list[str] = Field(description="How it was calculated.")
+    notes: list[str] = Field(description="What it leaves out. Read these before using the data.")
     chart: ReportStepsOut | ReportDaysOut | None = None
 
 
@@ -217,7 +217,7 @@ def _asked(workspace: Workspace, site_id: UUID, report: Report, payload: ReportI
     start = payload.start or max(first, end - timedelta(days=DEFAULT_DAYS - 1))
     # The screen would show those it has instead. Here that would answer another question.
     if any(day and not first <= day <= last for day in (payload.start, payload.end)):
-        raise HttpError(400, f"There are figures from {first} to {last} only")
+        raise HttpError(400, f"Data only runs from {first} to {last}")
     if start > end:
         raise HttpError(400, "The first day has to be before the last")
     return asked_of(workspace, site_id, f"{start}_{end}", report.compare)
@@ -262,14 +262,14 @@ def _warnings(report: Report, asked: Asked, site_id: UUID) -> list[str]:
     these = "these dates" if report.dates else f"the last {DEFAULT_DAYS} days"
     said = []
     if stand and stand.problem:
-        said.append(f"Search Console has a problem, so new figures may not be coming in: {stand.problem}")
+        said.append(f"Search Console has a problem, so new data may not be importing: {stand.problem}")
     if stand and stand.importing:
-        said.append("An import from Google is still running, so figures can be too low.")
+        said.append("An import from Google is still running, so totals may be low.")
     if len(days) == 1:
-        said.append(f"One day of {these} hasn't come in: {days[0]}.")
+        said.append(f"One day of {these} hasn't been imported: {days[0]}.")
     elif days:
-        said.append(f"{len(days)} days of {these} haven't come in, between {days[0]} and {days[-1]}.")
+        said.append(f"{len(days)} days of {these} haven't been imported, between {days[0]} and {days[-1]}.")
     # Missing days make figures partial by themselves.
     if out["cut_short"] or (out["partial"] and not days):
-        said.append("Google left some pages out, so figures can be too low.")
+        said.append("Google left some pages out, so totals may be low.")
     return said

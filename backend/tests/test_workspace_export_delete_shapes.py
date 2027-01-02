@@ -313,7 +313,7 @@ def test_a_token_whose_link_key_has_changed_is_still_redacted(owner, two_workspa
 
 def test_a_link_key_pasted_into_a_draft_is_redacted(owner, two_workspaces):
     # The link key unseals share link tokens and webhook secrets (decision 0042), so it
-    # is as secret as the install's other keys. It is set apart from `SECRET_KEY` here, so
+    # is as secret as the server's other keys. It is set apart from `SECRET_KEY` here, so
     # this fails unless the redactor looks for the link key itself.
     key = "link-key-sentinel-0123456789abcdef"
     brief = Brief.objects.filter(workspace=two_workspaces["a"], keyword="alpha keyword").get()
@@ -327,7 +327,7 @@ def test_a_link_key_pasted_into_a_draft_is_redacted(owner, two_workspaces):
     assert b"my link key is redacted" in files["drafts.json"]
 
 
-# --- the rest of the install's secrets (issue 226) ---------------------------------
+# --- the rest of the server's secrets (issue 226) ---------------------------------
 
 # Each is set only for the test and is not a real credential.
 _ENV_SECRETS = {

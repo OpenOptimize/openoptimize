@@ -131,7 +131,7 @@ type Offer = { figures: boolean; compared: boolean; offer?: Field[]; countries?:
 /** The first is what a new one starts on. */
 const PAGES: Field[] = ['address', ...FIELDS.map(([f]) => f).filter((f) => f !== 'address' && f !== 'country' && f !== 'device')]
 const box = 'h-9 min-w-0 rounded-lg border bg-background px-2.5 text-foreground outline-none focus:ring-2 focus:ring-ring max-sm:h-10'
-const HINTS: Partial<Record<Operator, string>> = { matches: 'As in Search Console, e.g. ^how|^what', not_matches: 'As in Search Console, e.g. ^how|^what' }
+const HINTS: Partial<Record<Operator, string>> = { matches: 'Same regex as Search Console, such as ^how|^what', not_matches: 'Same regex as Search Console, such as ^how|^what' }
 
 export function Filters({ filters, figures, compared, offer = PAGES, countries = [] }: Offer & { filters: Used }) {
   const { group, set, problem, waiting } = filters
@@ -250,7 +250,7 @@ export function Conditions({ group, set, fields, given, first, inside = false, r
       ) : <Row key={n} label={`${rules ? 'Rule' : inside ? 'Condition' : 'Filter'} ${n + 1}`} filter={item} put={(next) => put(n, next)} drop={() => drop(n)} fields={fields} given={given} rules={rules} />))}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" onClick={() => set({ ...group, items: [...group.items, make(first)] })}><Plus className="size-3.5" />{rules ? 'Add rule' : inside ? 'Add to group' : 'Add filter'}</button>
-        {!inside && group.items.length > 0 && <button type="button" className="btn" onClick={() => set({ ...group, items: [...group.items, { join: other, items: [make(first), make(first)] }] })}><Plus className="size-3.5" />{rules ? 'Add a set of rules' : 'Add group'}</button>}
+        {!inside && group.items.length > 0 && <button type="button" className="btn" onClick={() => set({ ...group, items: [...group.items, { join: other, items: [make(first), make(first)] }] })}><Plus className="size-3.5" />{rules ? 'Add rule group' : 'Add group'}</button>}
       </div>
     </>
   )

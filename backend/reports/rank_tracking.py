@@ -35,7 +35,7 @@ SETTINGS = (
         "Suggested target keywords",
         OUT,
         ((OUT, "Leave out"), (IN, "Follow")),
-        help="Those a person chose and those of briefs are always followed.",
+        help="Searches you chose and searches from briefs are always followed.",
     ),
     Choice(
         "moved",
@@ -49,7 +49,7 @@ SETTINGS = (
 SOURCES: dict[Why, str] = {
     "added": "Someone chose to follow this",
     "chosen": "This is the target keyword chosen for the page",
-    "brief": "This is the keyword of the page’s brief",
+    "brief": "Keyword from this page’s brief",
     "suggested": "This is the target keyword suggested for the page",
 }
 
@@ -158,13 +158,16 @@ def _why(
     place = "The page" if one.page else "The site"
     if best is None and none:
         return (
-            f"{SOURCES[why]}. There are no figures for {place.lower()} on these dates, so whether it was "
+            f"{SOURCES[why]}. There is no data for {place.lower()} on these dates, so whether it was "
             "seen isn't known. Check in settings that a Search Console property covers it."
         )
     if (best is None or worst is None) and lacks:
-        return f"{SOURCES[why]}. Too few of these days have come in to say whether {place.lower()} was seen."
+        return (
+            f"{SOURCES[why]}. Too few of these days have been imported to say "
+            f"whether {place.lower()} was seen."
+        )
     if best is None or worst is None:
-        when = "the days that have come in" if gone else "these dates"
+        when = "the imported days" if gone else "these dates"
         return (
             f"{SOURCES[why]}. {place} wasn't seen for it on {when}. Google leaves out rare searches, so "
             "it may have been shown a few times."
@@ -198,13 +201,15 @@ def _moved(row: Row, unknown: frozenset[str]) -> str:
 def _card(found: Found) -> Card:
     total = len(found.rows)
     if not total:
-        return Card(0, "searches followed", "Choose searches to follow, or give your pages target keywords.")
+        return Card(
+            0, "searches followed", "Choose searches to follow, or set target keywords on your pages."
+        )
     said = [_moved(row, found.unknown) for row in found.rows]
     up, down, unseen = said.count(UP), said.count(DOWN), said.count(UNSEEN)
-    when = " on the days that have come in" if found.partly else ""
+    when = " on the imported days" if found.partly else ""
     lost = f" {unseen:,} {'wasn’t' if unseen == 1 else 'weren’t'} seen{when}." if unseen else ""
     if found.unknown:
-        lost += f" Too few days have come in for {len(found.unknown):,}."
+        lost += f" Too few days have been imported for {len(found.unknown):,}."
     of = f"of {counted(total, 'search', 'searches')}"
     if not found.compared:
         first = sum(1 for r in found.rows if (r.values["position"] or FIRST_PAGE) < FIRST_PAGE)
@@ -254,8 +259,8 @@ def work(ask: Ask) -> Answer:
         descending=down,
         how=[
             "Positions are Google's own, from Search Console: the average of where the site appeared, each "
-            "time it was shown, in every country and on every device. Nobody searches Google to check, so it "
-            "isn't where the site is right now.",
+            "time it was shown, in every country and on every device. These aren't live checks, so today's "
+            "ranking may differ.",
             "It goes back over everything stored, whenever a search was added. Choose longer dates for more.",
             "A page's target keyword is followed for that page. A search can be for the whole site too.",
             "Every time it was shown counts equally, so a day with one impression says little.",
@@ -282,7 +287,7 @@ def _left_out(ask: Ask, found: Found) -> list[str]:
     if whole and appearances.only_by_page(ask.workspace, ask.site.id, (ask.first, ask.last)):
         out.append(BY_PAGE)
     if found.rows and not found.compared:
-        out.insert(0, "There are too few figures from before these dates to say what changed.")
+        out.insert(0, "There is too little data from before these dates to say what changed.")
     return out
 
 
@@ -290,7 +295,7 @@ REPORT = Report(
     key=KEY,
     filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="Rank tracking",
-    about="Your average position for the searches you follow",
+    about="Average position for the searches you follow",
     order=1200,
     work=work,
     card=lambda ask: _card(_found(ask)),

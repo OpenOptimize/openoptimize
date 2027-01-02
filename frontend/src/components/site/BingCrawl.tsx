@@ -17,7 +17,7 @@ const action = 'btn flex-none max-sm:h-10'
 const small = 'block text-[12.5px] text-muted-foreground'
 const CHARTS = [['in_index', 'Pages in Bing’s index'], ['crawled', 'Pages crawled'], ['errors', 'Crawl errors']] as const
 const CODES = [
-  ['code_2xx', 'OK (2xx)'], ['code_301', 'Moved (301)'], ['code_302', 'Moved (302)'], ['code_4xx', 'Client error (4xx)'], ['code_5xx', 'Server error (5xx)'],
+  ['code_2xx', 'OK (2xx)'], ['code_301', 'Redirect (301)'], ['code_302', 'Moved (302)'], ['code_4xx', 'Client error (4xx)'], ['code_5xx', 'Server error (5xx)'],
   ['other_codes', 'Other codes'], ['blocked_by_robots', 'Blocked by robots.txt'], ['dns_failures', 'DNS failures'], ['timeouts', 'Timeouts'],
 ] as const
 const day = (moment: string) => dayName(moment.slice(0, 10), true)
@@ -51,7 +51,7 @@ export function BingCrawlView({ site }: { site: Site }) {
     <>
       <div className="@container min-h-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">
         <div className="space-y-6">
-          {data.days.length === 0 ? <Notice>{data.note || 'Bing has given no crawl figures for this site.'}</Notice> : (
+          {data.days.length === 0 ? <Notice>{data.note || 'Bing has given no crawl data for this site.'}</Notice> : (
             <section aria-label="Crawling" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-muted-foreground">{dayName(data.days[0]!.day, true)} to {dayName(data.days.at(-1)!.day, true)}</p>
@@ -82,7 +82,7 @@ export function BingCrawlView({ site }: { site: Site }) {
             </section>
           )}
           <section aria-labelledby="bing-issues">
-            <h2 id="bing-issues" className="font-semibold">Addresses with problems{issues.data && issues.data.total > 0 && ` (${count(issues.data.total)})`}</h2>
+            <h2 id="bing-issues" className="font-semibold">URLs with crawl errors{issues.data && issues.data.total > 0 && ` (${count(issues.data.total)})`}</h2>
             {!issues.data ? <Loading error={issues.error} reload={issues.reload} /> : issues.data.rows.length === 0 ? <p className="text-muted-foreground">{issues.data.note || 'Bing lists none.'}</p> : (
               <ul className="divide-y">
                 {issues.data.rows.map((row) => (
@@ -106,7 +106,7 @@ export function BingCrawlView({ site }: { site: Site }) {
                 {data.sitemaps.map((s) => (
                   <li key={`${s.parent} ${s.url}`} className="py-2.5">
                     <a href={s.url} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline" title={s.url}>{shortAddress(s.url, site.home)}</a>
-                    <span className={small}>{[s.status, s.url_count === null ? '' : plural(s.url_count, 'address', 'addresses'), s.last_crawled ? `read ${day(s.last_crawled)}` : ''].filter(Boolean).join(', ')}</span>
+                    <span className={small}>{[s.status, s.url_count === null ? '' : plural(s.url_count, 'URL', 'URLs'), s.last_crawled ? `read ${day(s.last_crawled)}` : ''].filter(Boolean).join(', ')}</span>
                   </li>
                 ))}
               </ul>

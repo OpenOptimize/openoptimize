@@ -226,8 +226,8 @@ def test_figures_google_never_gave_are_not_0(owner, site):  # noqa: F811
 def test_every_list_of_the_site_can_be_exported(owner, site):  # noqa: F811
     page = own_page(site, GUIDE)
     heads = {
-        "pages": "Title,Address,Target keyword",
-        "opportunities": "Title,Address,Target keyword,Keyword position,Why,Potential clicks",
+        "pages": "Title,URL,Target keyword",
+        "opportunities": "Title,URL,Target keyword,Keyword position,Why,Potential clicks",
         "ideas": "Query,Impressions,Position,Shown now,Title,Has a brief",
         f"pages/{page.id}/searches": "Query,Clicks,Impressions,CTR,Position",
     }

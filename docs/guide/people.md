@@ -18,7 +18,7 @@ can do. Only owners and admins have it.
 
 Owners and admins manage people, tokens, webhooks, settings and exports.
 Viewers and guests don't see share links. Only owners and admins see the list
-of people, in **Settings**, **People**. A guest's menu has **My briefs**
+of people, in **Settings**, **People**. A guest's menu has **Briefs shared with me**
 instead of the full list.
 
 An organization always has at least one owner. The only owner can't be made
@@ -32,7 +32,7 @@ OpenOptimize email it.
 
 1. Open **Settings → People** and choose **Invite**.
 2. Enter their email and choose a role. Only an owner can invite an owner.
-3. Choose **Make invite link**, then copy the link and send it to them, or
+3. Choose **Create invite link**, then copy the link and send it to them, or
    choose **Send by email**.
 
 Someone new chooses a name and a password and joins. Someone whose email
@@ -50,7 +50,7 @@ person.
 
 Invite the person as a **Guest** first. Then open the brief, choose
 **Share**, and select them under **Guests with a login**. Clear them to take
-the brief away. They see only the briefs selected for them, in **My briefs**,
+the brief away. They see only the briefs selected for them, in **Briefs shared with me**,
 across every organization that has given them one.
 
 A guest has a login of their own. To share a brief with a writer who has no

@@ -23,13 +23,13 @@ export function MyBriefs() {
       if (b.workspace_id !== workspace.id) await switchTo(b.workspace_id)
       navigate(`/briefs/${b.id}`)
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t load your briefs. Try again.')
     }
   }
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="My briefs" sub="The briefs you have been given as a guest, in every organization you write for." />
+      <Head title="Briefs shared with me" sub="Briefs shared with you as a guest." />
       {(error || problem) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{problem || error?.message}</Notice></div>}
       <div tabIndex={0} role="region" aria-label="Briefs given to me" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <div className="min-w-[620px]">
@@ -51,7 +51,7 @@ export function MyBriefs() {
             </button>
           ))}
         </div>
-        {!loading && data && data.length === 0 && <p className="px-6 py-16 text-center text-muted-foreground">No briefs have been given to you as a guest.</p>}
+        {!loading && data && data.length === 0 && <p className="px-6 py-16 text-center text-muted-foreground">No briefs yet. They show here when a team gives you one to write.</p>}
         {loading && !data && <p className="px-6 py-16 text-center text-muted-foreground">Loading…</p>}
       </div>
     </div>

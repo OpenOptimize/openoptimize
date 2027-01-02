@@ -78,7 +78,7 @@ class DatedOut(Schema):
     start: date
     end: date
     compared_with: PeriodOut | None
-    notes: list[str] = Field(description="What to know before using these figures, in words.")
+    notes: list[str] = Field(description="What to know before using this data, in words.")
 
 
 class GroupFigures(Schema):
@@ -146,9 +146,9 @@ def _asked(workspace: Workspace, site: Site, given: GroupPeriodIn) -> tuple[perf
     if stand.state == "connect":
         raise query.Refused("This site has no Search Console property. Choose one in Settings, Sites.")
     if stand.first is None or stand.last is None:
-        raise query.Refused("This site has no Search Console figures yet.")
+        raise query.Refused("This site has no Search Console data yet.")
     if given.source not in performance.types(workspace, site.id):
-        raise query.Refused(f"There are no figures for {given.source.label} yet.")
+        raise query.Refused(f"There is no data for {given.source.label} yet.")
     if given.device and not kinds.SOURCES[given.source].devices:
         raise query.Refused(f"Google gives no devices for {given.source.label}.")
     first = min(performance.first_day(workspace, site.id, given.source, stand.first), stand.last)
@@ -157,11 +157,11 @@ def _asked(workspace: Workspace, site: Site, given: GroupPeriodIn) -> tuple[perf
     if start > end:
         raise query.Refused("The first day is after the last.")
     if start > stand.last or end < first:
-        raise query.Refused(f"There are only figures from {first} to {stand.last}.")
+        raise query.Refused(f"There is only data from {first} to {stand.last}.")
     notes = []
     held = max(start, first), min(end, stand.last)
     if held != (start, end):
-        notes.append(f"There are only figures from {first} to {stand.last}, so other days are not included.")
+        notes.append(f"There is only data from {first} to {stand.last}, so other days are not included.")
     periods = [held]
     if given.compare:
         length = held[1] - held[0] + timedelta(days=1)

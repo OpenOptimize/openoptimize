@@ -396,7 +396,7 @@ export class MockApi {
   google: GoogleStatus = {
     configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', accounts: [],
   }
-  /** What Google says when asked whether each connection still works. */
+  /** Status by reason when asked whether each connection still works. */
   googleCheck: GoogleAccount['problem'] = ''
   aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
   /** For those that differ. */
@@ -453,7 +453,7 @@ export class MockApi {
   /** Those people set up, the rules tried, and what trying one says. */
   ownAlerts: OwnAlert[] = []
   ownTried: OwnRule[] = []
-  ownAnswer: OwnTried | string = 'There are no figures from Search Console yet.'
+  ownAnswer: OwnTried | string = 'There is no data from Search Console yet.'
   alertsMarked: { alerts: string[]; status: AlertStatus; until?: string }[] = []
   alertChecks: AlertCheck[] = []
   /** What an alert says beyond its row, for one the made-up details don't fit. */
@@ -584,7 +584,7 @@ export class MockApi {
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** Where the site puts posts, or nothing when it can't be told. */
   address = 'https://example.com/news/'
-  /** The WordPress sites connected, as Settings → Publishing lists them, and what was sent to change them. */
+  /** The WordPress sites connected, as Settings → Integrations, by editing the site lists them, and what was sent to change them. */
   connections: PublishConnection[] = []
   /** How sending the draft stands, and what each press of Send leads to, one step for each time it is asked. */
   publications: Publication[] = []
@@ -619,7 +619,7 @@ export class MockApi {
   bingWarnings: BingWarning[] = []
   /** Whether the WordPress found has an approval screen to send people to. */
   approves = true
-  /** Whether it has one that this install's own address can't use. */
+  /** Whether it has one that this server's own address can't use. */
   approvalNeedsHttps = false
   /** The workspace's score split, as Settings → Scoring saves it. */
   split = { ...split }
@@ -663,7 +663,7 @@ export class MockApi {
     if (method === 'POST' && path === '/session/workspace') {
       if (this.failSwitches > 0) {
         this.failSwitches -= 1
-        return json({ detail: 'Something went wrong. Try again.' }, 500)
+        return json({ detail: 'Couldn’t load this. Check your connection and try again.' }, 500)
       }
       this.movedTo = null
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
@@ -932,7 +932,7 @@ export class MockApi {
     if (path === '/stop-emails') {
       const { token } = route.request().postDataJSON() as { token: string }
       this.stopped.push(token)
-      return token === 'mail-token' ? route.fulfill({ status: 204 }) : json({ detail: 'That address doesn’t work. Copy all of it from the email.' }, 404)
+      return token === 'mail-token' ? route.fulfill({ status: 204 }) : json({ detail: 'That URL doesn’t work. Copy all of it from the email.' }, 404)
     }
     if (method === 'GET' && path === '/site-links') return json(this.siteLinks.links)
     if (method === 'GET' && /^\/sites\/[^/]+\/links$/.test(path)) return json(this.siteLinks)
@@ -972,7 +972,7 @@ export class MockApi {
         return route.fulfill({ status: 204 })
       }
       this.viewAsked.push([id ?? what ?? '', Object.fromEntries(url.searchParams)])
-      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, brand: null, report: false, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
+      if (this.viewPassword) return what ? json({ detail: 'Enter the password for this link.' }, 403) : json({ locked: true, brand: null, report: false, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
       if (what === 'site-icons') return json({ icons: {}, waiting: false })
       if (what === 'report') return this.reportSeen ? json(this.reportSeen) : json({ detail: 'This link doesn’t show that.' }, 404)
       if (what === 'screens') return this.viewScreens[id!] ? json(this.viewScreens[id!]) : json({ detail: 'This link doesn’t show that.' }, 404)
@@ -1318,7 +1318,7 @@ export class MockApi {
       }
       const { address, ...said } = route.request().postDataJSON() as PlaceIn & { address: string }
       this.placesSent.push({ ...said, address })
-      if (said.kind === 'slack' && address && !address.startsWith('https://hooks.slack.com/')) return json({ detail: 'That isn\'t a Slack address. It starts with https://hooks.slack.com/' }, 400)
+      if (said.kind === 'slack' && address && !address.startsWith('https://hooks.slack.com/')) return json({ detail: 'That isn\'t a Slack URL. It starts with https://hooks.slack.com/' }, 400)
       const title = said.kind === 'email' ? all.people.find((p) => p.id === said.person)!.email : said.kind === 'webhook' ? all.webhooks.find((w) => w.id === said.webhook)!.url : said.name || 'Slack'
       const next: AlertPlace = { ...said, id: place[1] ?? `place-${all.places.length + 1}`, title, sent: null, problem: '' }
       all.places = place[1] ? all.places.map((p) => (p.id === place[1] ? next : p)) : [...all.places, next]

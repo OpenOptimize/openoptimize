@@ -46,7 +46,7 @@ export function AlertPanel({ id, sites, one, changed, over, busy, problem, mark,
               <div className="flex flex-wrap gap-2"><Actions status={alert.status} over={alert.over} busy={busy} mark={mark} /></div>
               <div className="space-y-2">
                 <p className="wrap-anywhere">{alert.what} <About alert={alert} /></p>
-                {alert.returned > 0 && <p className="text-[12.5px] text-muted-foreground">{alert.returned === 1 ? 'It was over once and came back.' : `It was over ${count(alert.returned)} times and came back.`}</p>}
+                {alert.returned > 0 && <p className="text-[12.5px] text-muted-foreground">{alert.returned === 1 ? 'This cleared once and then came back.' : `This cleared ${count(alert.returned)} times and then came back.`}</p>}
               </div>
               {alert.figures.some((f) => f.before !== null) && (
                 <dl className="flex flex-wrap gap-x-8 gap-y-3">
@@ -56,8 +56,8 @@ export function AlertPanel({ id, sites, one, changed, over, busy, problem, mark,
               {alert.series && <Series series={alert.series} began={beganOn(alert)} site={site} />}
               {alert.items.length > 0 && <Behind key={alert.id} alert={alert} site={site} />}
               <p className="text-[12.5px] text-muted-foreground">
-                {alert.day && !alert.over && <>Last found in the figures for {dayName(alert.day, true)}. </>}
-                {alert.check_title && <Link to={`/sites/${alert.site}/alerts?tab=settings#${alert.check}`} className="underline underline-offset-2">Change this check</Link>}
+                {alert.day && !alert.over && <>Last seen in data for {dayName(alert.day, true)}. </>}
+                {alert.check_title && <Link to={`/sites/${alert.site}/alerts?tab=settings#${alert.check}`} className="underline underline-offset-2">Edit this check</Link>}
               </p>
             </>
           )}
@@ -86,7 +86,7 @@ function About({ alert }: { alert: AlertDetail }) {
   if (!said.length) return null
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger render={<button type="button" aria-label={`How this was worked out. ${said.join(' ')}`} onClick={() => setOpen(true)} className="inline-grid size-5 place-items-center rounded-md align-[-4px] text-muted-foreground hover:text-foreground" />}><CircleHelp aria-hidden className="size-3.5" /></TooltipTrigger>
+      <TooltipTrigger render={<button type="button" aria-label={`How this was calculated. ${said.join(' ')}`} onClick={() => setOpen(true)} className="inline-grid size-5 place-items-center rounded-md align-[-4px] text-muted-foreground hover:text-foreground" />}><CircleHelp aria-hidden className="size-3.5" /></TooltipTrigger>
       <TooltipContent className="space-y-1.5">{said.map((s) => <p key={s}>{s}</p>)}</TooltipContent>
     </Tooltip>
   )
@@ -95,7 +95,7 @@ function About({ alert }: { alert: AlertDetail }) {
 /** As it is stored, which is what Pages looks in. */
 const pathOf = (address: string) => address.replace(/^https?:\/\/[^/]+/i, '') || '/'
 
-const HEADS: Record<AlertItem['kind'], string> = { page: 'Pages', search: 'Searches', other: 'Behind it' }
+const HEADS: Record<AlertItem['kind'], string> = { page: 'Pages', search: 'Searches', other: 'Cause' }
 
 function Behind({ alert, site }: { alert: AlertDetail; site: Site | undefined }) {
   const [all, setAll] = useState(false)

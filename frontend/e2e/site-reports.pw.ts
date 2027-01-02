@@ -11,14 +11,14 @@ test('a report starts from what is on screen, and is built from the sections cho
   await page.getByRole('link', { name: 'Build a report' }).click()
   await page.getByRole('button', { name: 'Build report' }).click()
   await expect(page.getByRole('alert')).toHaveText('Give the report a title.')
-  await page.getByLabel('Title', { exact: true }).fill('For Kim')
+  await page.getByLabel('Report title', { exact: true }).fill('For Kim')
   await page.getByRole('button', { name: 'Take out Totals and chart' }).click()
   await page.getByRole('button', { name: 'Take out Top pages' }).click()
   await page.getByRole('button', { name: 'Notes', exact: true }).click()
   await page.getByLabel('Note', { exact: true }).fill('It went well.')
   await page.getByRole('button', { name: 'Move Notes up' }).click()
   await page.getByLabel('Heading for Top queries').fill('What people searched')
-  await page.getByRole('button', { name: 'Fixed' }).click()
+  await page.getByRole('button', { name: 'Snapshot', exact: true }).click()
   await page.getByRole('button', { name: 'Build report' }).click()
   await expect(page.getByRole('heading', { name: 'November in search' })).toBeVisible()
   expect(api.siteReportsSent).toEqual([['POST', '/sites/s1/site-reports', {
@@ -32,7 +32,7 @@ test('what a section needs is said before it is saved', async ({ page, api }) =>
   api.siteReports.reports = [siteReport({ sections: [{ kind: 'queries_up', heading: '', rows: 10, text: '' }] })]
   await page.goto('/sites/s1/site-reports/r1/edit')
   await page.getByRole('checkbox', { name: 'Clicks' }).uncheck()
-  await expect(page.getByText('This needs clicks, and dates to compare with.')).toBeVisible()
+  await expect(page.getByText('Needs the Clicks metric and a comparison period.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Queries that fell' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('alert').last()).toContainText('Take out “Queries that rose”')
@@ -71,7 +71,7 @@ test('whoever has the link reads the report, with nothing of the app', async ({ 
   await page.goto('/view/view-token')
   await expect(page.getByRole('heading', { name: 'November in search' })).toBeVisible()
   await expect(page.getByText('Next month: the buying guide')).toBeVisible()
-  await expect(page.getByText('Figures as they were on')).toBeVisible()
+  await expect(page.getByText('Snapshot from')).toBeVisible()
   const pages = page.getByRole('region', { name: 'Top pages' })
   await expect(pages.getByRole('link', { name: /How to look after your gutters/ })).toHaveAttribute('href', 'https://www.example.com/guides/gutters/')
   await expect(page.getByRole('region', { name: 'Queries that fell' })).toContainText('None for these dates.')
@@ -98,11 +98,11 @@ test('a live report’s link is emailed on a schedule, and the list says when', 
 })
 
 test('without mail set up, the form says so and the link still works', async ({ page, api }) => {
-  api.cannotEmail = 'Email isn’t set up on this install.'
+  api.cannotEmail = 'Email isn’t set up on this server.'
   api.siteReports.reports = [siteReport({ fixed: false, kept_at: null })]
   await page.goto('/sites/s1/site-reports/r1')
   await page.getByRole('button', { name: 'Share', exact: true }).click()
-  await expect(page.getByText('Email isn’t set up on this install.')).toBeVisible()
+  await expect(page.getByText('Email isn’t set up on this server.')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Email it on a schedule' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Create link' }).click()
   await expect(page.getByLabel('Link', { exact: true })).toBeVisible()
@@ -124,10 +124,10 @@ test('it prints on white, every page of it, without the app', async ({ page, api
   api.view = { ...api.view!, report: true }
   for (const at of ['/view/view-token', '/sites/s1/site-reports/r1']) {
     await page.goto(at)
-    await expect(page.getByText('Figures as they were on')).toBeVisible()
+    await expect(page.getByText('Snapshot from')).toBeVisible()
     await page.emulateMedia({ media: 'print' })
     await expect(page.getByRole('button', { name: /Print/ })).toBeHidden()
-    await expect(page.getByRole('button', { name: /Make a picture/ })).toBeHidden()
+    await expect(page.getByRole('button', { name: /as image/ })).toBeHidden()
     // The whole report is laid out, not only what fits the window.
     const [page_, shown] = await page.evaluate(() => [document.body.scrollHeight, document.querySelector('article')!.scrollHeight])
     expect(page_).toBeGreaterThanOrEqual(shown!)
@@ -144,17 +144,17 @@ for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     for (const at of ['/view/view-token', '/sites/s1/site-reports/r1', '/sites/s1/site-reports', '/sites/s1/site-reports/r1/edit']) {
       await page.goto(at)
-      await expect(page.getByText(at.endsWith('edit') ? 'Limit to' : 'November in search').first()).toBeVisible()
+      await expect(page.getByText(at.endsWith('edit') ? 'Filters' : 'November in search').first()).toBeVisible()
       await expectNoPageOverflow(page)
     }
   })
 }
 
-test('a report with no figures left can still be changed or deleted', async ({ page, api }) => {
+test('a report with no data left can still be changed or deleted', async ({ page, api }) => {
   api.reportSeen = null
-  api.reportProblem = 'Google gives no such figures.'
+  api.reportProblem = 'Google gives no such data.'
   await page.goto('/sites/s1/site-reports/r1')
-  await expect(page.getByText('Google gives no such figures.')).toBeVisible()
+  await expect(page.getByText('Google gives no such data.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete this report' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Edit' }).click()
@@ -167,9 +167,9 @@ test('the keyboard keeps its place, and leaving with changes is asked about', as
   await button('Move Top queries up').press('Enter')
   await expect(button('Move Top queries down')).toBeFocused()
   await button('Take out Top queries').press('Enter')
-  await expect(button('Take out Headline figures')).toBeFocused()
-  await button('Take out Headline figures').press('Enter')
-  await expect(button('Headline figures')).toBeFocused()
+  await expect(button('Take out Headline metrics')).toBeFocused()
+  await button('Take out Headline metrics').press('Enter')
+  await expect(button('Headline metrics')).toBeFocused()
   let asked = ''
   page.once('dialog', (d) => { asked = d.message(); void d.dismiss() })
   await page.getByRole('link', { name: 'Settings', exact: true }).click()

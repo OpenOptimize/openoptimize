@@ -75,12 +75,12 @@ for (const width of [390, 1366]) {
       await expect.poll(() => api.publishing).toMatchObject([{ method: 'POST', path: SEND, body: { as_new: true } }])
     })
 
-    test('a post with the same address is shown, with neither choice suggested', async ({ page, api }) => {
+    test('a post with the same URL is shown, with neither choice suggested', async ({ page, api }) => {
       api.found = { ...CLASH, other: 'gutter cleaning cost' }
       const dialog = await openSend(page)
       await expect(dialog).toContainText('Another post has the same slug.')
       await expect(dialog).toContainText('WordPress would add a number to a new draft’s slug.')
-      await expect(dialog).toContainText('what is there now can’t be got back')
+      await expect(dialog).toContainText('the current version can’t be restored')
       await expect(dialog).toContainText('The brief “gutter cleaning cost” last sent to it.')
       const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the post' })]
       const look = (el: Element) => { const { backgroundColor, color, borderColor } = getComputedStyle(el); return [backgroundColor, color, borderColor] }
@@ -91,10 +91,10 @@ for (const width of [390, 1366]) {
       await expect.poll(() => api.publishing.at(-1)).toMatchObject({ path: SEND, body: { overwrite: 'v1', live: false } })
     })
 
-    test('a page at almost the same address is shown, and not suggested', async ({ page, api }) => {
+    test('a page at almost the same URL is shown, and not suggested', async ({ page, api }) => {
       api.found = { ...PAGE, by: 'near' }
       const dialog = await openSend(page)
-      await expect(dialog).toContainText('This page has the same address as the one this draft came from, except for the part after “?”.')
+      await expect(dialog).toContainText('This page has the same URL as the one this draft came from, except for the part after “?”.')
       await expect(dialog).not.toContainText('slug')
       const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the live page' })]
       const [a, b] = await Promise.all([fresh.boundingBox(), update.boundingBox()])
@@ -122,7 +122,7 @@ for (const width of [390, 1366]) {
       await page.getByRole('textbox', { name: 'Meta description' }).fill('How to clean gutters.')
       await page.getByRole('button', { name: 'Send to WordPress' }).click()
       await expect(page.getByRole('dialog')).toContainText('Updating replaces its title, text, SEO title and meta description.')
-      await expect(page.getByTestId('address-moves')).toHaveText('Its live address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
+      await expect(page.getByTestId('address-moves')).toHaveText('Its live URL would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
       await expectNoPageOverflow(page)
       await shot(page, 'moves')
     })
@@ -139,7 +139,7 @@ for (const width of [390, 1366]) {
     test('a page that can’t be found is said before it is sent as new', async ({ page, api }) => {
       api.cameFrom = 'https://example.com/old-page/'
       const dialog = await openSend(page)
-      await expect(page.getByTestId('missing')).toHaveText('This draft came from example.com/old-page. OpenOptimize couldn’t find a post at that address, so this will be sent as a new one.')
+      await expect(page.getByTestId('missing')).toHaveText('This draft came from example.com/old-page. OpenOptimize couldn’t find a post at that URL, so this will create a new post.')
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
       const [said, facts] = await Promise.all([page.getByTestId('missing').boundingBox(), dialog.getByRole('term').first().boundingBox()])
       expect(said!.y).toBeLessThan(facts!.y)
@@ -251,16 +251,16 @@ test('a send that couldn’t check asks the same, and looks again', async ({ pag
   await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
 })
 
-test('a page and a post are said to share an address only when they would', async ({ page, api }) => {
+test('a page and a post are said to share a URL only when they would', async ({ page, api }) => {
   api.connections = [connection()]
   api.found = { ...PAGE, by: 'slug', link: 'https://example.com/guides/clean-gutters/' }
   const dialog = await openSend(page)
   await expect(dialog).toContainText('Another page has the same slug.')
-  await expect(dialog).not.toContainText('same address')
+  await expect(dialog).not.toContainText('same URL')
   await page.keyboard.press('Escape')
   api.found = { ...PAGE, by: 'slug', link: 'https://example.com/news/the-keyword/' }
   await page.getByRole('button', { name: 'Send to WordPress' }).click()
-  await expect(dialog).toContainText('A new one would have the same address, and visitors would see only one of them.')
+  await expect(dialog).toContainText('A new one would have the same URL, and visitors would see only one of them.')
 })
 
 test('overwriting a live post that would move says so', async ({ page, api }) => {
@@ -270,7 +270,7 @@ test('overwriting a live post that would move says so', async ({ page, api }) =>
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByLabel('Slug').fill('gutter-guide')
   await page.getByRole('button', { name: 'Choose what to do' }).click()
-  await expect(page.getByTestId('address-moves')).toHaveText('Its live address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
+  await expect(page.getByTestId('address-moves')).toHaveText('Its live URL would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
   await expect(page.getByRole('button', { name: 'Overwrite the live page' })).toBeEnabled()
   // All in one row.
   const tops = await Promise.all(['Cancel', 'Send as a new draft', 'Overwrite the live page'].map(async (name) => (await page.getByRole('dialog').getByRole('button', { name }).boundingBox())!.y))
@@ -286,8 +286,8 @@ test('a private page that would move says so', async ({ page, api }) => {
   await page.getByLabel('Slug').fill('gutter-guide')
   await page.getByRole('button', { name: 'Choose what to do' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('alert')).toContainText('Updating it would change its address.')
-  await expect(page.getByTestId('address-moves')).toHaveText('Its address would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
+  await expect(dialog.getByRole('alert')).toContainText('Updating it would change its URL.')
+  await expect(page.getByTestId('address-moves')).toHaveText('Its URL would change from example.com/guides/clean-gutters to example.com/guides/gutter-guide.')
   await expect(dialog.getByRole('button', { name: 'Update the post' })).toBeVisible()
 })
 

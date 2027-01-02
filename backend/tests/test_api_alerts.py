@@ -101,7 +101,7 @@ def test_an_empty_list_says_what_it_cannot_tell(made, site, ask):
     assert ask(**at)["notes"][0] == "No check has looked at this site yet."
 
     def cannot(look):
-        raise CannotSay("It needs two weeks of figures.")
+        raise CannotSay("It needs two weeks of data.")
 
     made.found = cannot
     go(site)

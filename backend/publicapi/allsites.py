@@ -31,11 +31,11 @@ Left = Literal["inside", "overlaps", "waiting", "stopped", "started", "gaps", "n
 NO_GROUP = "Group not found"
 SLOW = "That took too long. Choose fewer days, or a group of fewer sites."
 WHY = {
-    "stopped": "its figures end before these dates do",
-    "started": "its figures start after these dates do",
-    "gaps": "some of these days never came in",
-    "none": "it has no figures for these dates",
-    "waiting": "it has no figures yet, or they are still being added up",
+    "stopped": "its data ends before these dates do",
+    "started": "its data starts after these dates do",
+    "gaps": "some of these days haven't been imported",
+    "none": "it has no data for these dates",
+    "waiting": "it has no data yet, or it is still being added up",
 }
 
 
@@ -53,11 +53,11 @@ class SiteGroupRow(Schema):
 
 class AllSitesRow(SiteRef):
     home: str
-    first: date | None = Field(description="Its first day with figures.")
-    last: date | None = Field(description="Its newest day with figures.")
+    first: date | None = Field(description="Its first day with data.")
+    last: date | None = Field(description="Its newest day with data.")
     figures: ComparedOut | None = Field(description="Null when none of these days are known.")
     partial: bool = Field(description="Whether these can be too low.")
-    why: str = Field(description="Why there is nothing to compare, or no figures. Empty otherwise.")
+    why: str = Field(description="Why there is nothing to compare, or no data. Empty otherwise.")
 
 
 class LeftRow(SiteRef):
@@ -73,12 +73,12 @@ class TotalRow(Schema):
 
 
 class AllSitesAnswer(Schema):
-    start: date | None = Field(description="Null before any site has figures.")
+    start: date | None = Field(description="Null before any site has data.")
     end: date | None
     compared_with: PeriodOut | None
     sites: list[AllSitesRow] = Field(description="Those with a Search Console property.")
     total: TotalRow | None = Field(description="Of the group asked for. There is none without one.")
-    notes: list[str] = Field(description="What to know before using these figures, in words.")
+    notes: list[str] = Field(description="What to know before using this data, in words.")
 
 
 class StoppedRow(Schema):
@@ -109,7 +109,7 @@ class FallRow(SiteRef):
 
 
 class AttentionAnswer(Schema):
-    stopped: list[StoppedRow] = Field(description="Sites whose figures no longer come in.")
+    stopped: list[StoppedRow] = Field(description="Sites with no new data.")
     falls: list[FallRow] = Field(description="Worst first.")
     seasonal: list[SiteRef] = Field(
         description="Those that fell at this time last year too, and by little more now."
@@ -122,7 +122,7 @@ class PartRow(SiteRef):
 
 
 class MovedRow(Schema):
-    name: str = Field(description="The search, or the page's address.")
+    name: str = Field(description="The search, or the page's URL.")
     clicks: int
     previous: int
     change: int
@@ -161,7 +161,7 @@ class MoveRow(Schema):
 
 
 class MovePageRow(Schema):
-    old: list[str] = Field(description="Its old addresses, most clicks first.")
+    old: list[str] = Field(description="Its old URLs, most clicks first.")
     new: str | None
     matched_by: Literal["redirect", "person", "address", ""] = Field(
         description="`person`: someone joined the two under Changes, and the site may not redirect it yet."
@@ -169,7 +169,7 @@ class MovePageRow(Schema):
     state: moves.State = Field(
         description="`missing`: no new page found. `home`: sent to the new home page. `elsewhere`: sent to "
         "another site. `broken`: the new page doesn't open. `unseen`: Google hasn't shown it yet. `across`: "
-        "it has. `waiting`: the new site has no figures from after the move."
+        "it has. `waiting`: the new site has no data from after the move."
     )
     clicks_before: int
     clicks_old_now: int | None
@@ -273,26 +273,20 @@ def _about(asked: Asked, answer: reading.Answer, *, compares: bool = True) -> li
     """What stands between the question and the answer: figures not in yet, and dates with none."""
     notes = []
     if answer.counting:
-        notes.append(
-            "Some sites' figures are still being added up, so they are missing or old. Ask again soon."
-        )
+        notes.append("Some sites' data is still being added up, so it is missing or old. Ask again soon.")
     if answer.dates is None:
-        return [*notes, "No site has figures yet."]
+        return [*notes, "No site has data yet."]
     first, last = answer.dates.first, answer.dates.last
     start, end = answer.dates.periods[0]
     if asked.start and asked.end:
         if asked.end < first or asked.start > last:
-            none = f"There are no figures for those dates. They run from {first} to {last}."
+            none = f"There is no data for those dates. It runs from {first} to {last}."
             raise HttpError(400, " ".join([none, *notes]))
         if (asked.start, asked.end) != (start, end):
-            notes.append(
-                f"There are only figures for part of those dates, so these are for {start} to {end}."
-            )
+            notes.append(f"There is only data for part of those dates, so this is for {start} to {end}.")
     if compares and asked.compare != "none" and answer.dates.compare != asked.compare:
         instead = INSTEAD.get(answer.dates.compare, "with nothing")
-        notes.append(
-            f"The figures start on {first}, too late for that comparison: these are compared {instead}."
-        )
+        notes.append(f"The data starts on {first}, too late for that comparison: this compares {instead}.")
     return notes
 
 
@@ -339,7 +333,7 @@ def compare_sites(request: HttpRequest, asked: Query[Asked]):
     if any(row.unfair for row in answer.rows):
         notes.append("A site that lacks some of these days has no change, and `why` says what it lacks.")
     if any(row.partial for row in answer.rows):
-        notes.append("Figures marked `partial` can be too low: Google gave less than all of some days.")
+        notes.append("Data marked `partial` can be too low: Google gave less than all of some days.")
     if held is None:
         notes.append("Don't add sites up: two can cover the same pages. Ask for a group to get a total.")
     return {
@@ -450,7 +444,7 @@ def across_sites(
     if what == "competing" and found.top:
         notes.append(f"{found.top} more are left out, as every site there averages position 3 or better.")
     if not found.even and answer.dates:
-        notes.append("Nothing is said to rise or fall, as there are no earlier figures to compare with.")
+        notes.append("Nothing is said to rise or fall, as there is no earlier data to compare with.")
     if found.partial:
         notes.append("Google gave less than all of some of these days, so a fall can be only that.")
 
@@ -538,7 +532,7 @@ def read_move(
     shown = [p for p in found.pages if show == "all" or p.state not in ("across", "waiting")]
     notes = []
     if found.counting:
-        notes.append("The figures are still being added up. Ask again soon.")
+        notes.append("The data is still being added up. Ask again soon.")
     if found.unread:
         notes.append(
             f"{found.unread} old pages haven't been read since the move, so where they lead isn't known."

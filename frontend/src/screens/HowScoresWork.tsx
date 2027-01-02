@@ -17,7 +17,7 @@ const facts = [
   ['Where terms come from', 'Words and phrases the ranking pages share that are more common there than in everyday English. Brand names, menus and footers are left out.'],
   ['Where weights come from', 'Each term\'s weight, 0.5 to 3.0, comes from TF-IDF: how often the ranking pages use it, against how rare it is in everyday English. Target keywords and terms you add count for at least 2.0.'],
   ['Where ranges come from', 'From the pages that use the term: the lower quartile to the second highest, adjusted for page length.'],
-  ['Same draft, same score', 'The content score is worked out by fixed rules, not AI. The same brief and draft always get the same score.'],
+  ['Same draft, same score', 'The content score is calculated by fixed rules, not AI. The same brief and draft always get the same score.'],
 ] as const
 
 /**
@@ -49,7 +49,7 @@ export function HowScoresWork() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="How scores work" sub="How the content score and AI search score are worked out.">
+      <Head title="How scores work" sub="How the content score and AI search score are calculated.">
         <a className="btn" href={DOCS} target="_blank" rel="noreferrer">Read the full method</a>
       </Head>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-8 overflow-y-auto px-6 pb-10 max-lg:grid-cols-1 max-lg:gap-6 max-sm:px-4 max-sm:pb-8">
@@ -102,7 +102,7 @@ export function HowScoresWork() {
               </div>
             ))}
           </div>
-          <p className="mt-2.5 text-[12.5px] text-muted-foreground">Pressing Check has a small AI model mark the facts the draft covers. Anyone who can edit the draft can change a mark. Everything else is worked out by fixed rules, as you type.</p>
+          <p className="mt-2.5 text-[12.5px] text-muted-foreground">Pressing Check has a small AI model mark the facts the draft covers. Anyone who can edit the draft can change a mark. Everything else is calculated by fixed rules, as you type.</p>
 
           <h2 className="mt-8 font-semibold">AI search tips</h2>
           <p className="mt-1 text-muted-foreground">Good practice shown under the AI search score. They earn no points.</p>
@@ -211,7 +211,7 @@ function WorkedExample({ id, workspace }: { id: string; workspace: ScoreSplit | 
           </tbody>
         </table>
       )}
-      <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here. Points use the exact figures.</p>
+      <p className="mt-4 text-[12.5px] text-muted-foreground">Percentages are rounded, so they may not add up exactly.</p>
     </>
   )
 }

@@ -45,7 +45,7 @@ EASIER = 0.5
 STOPPED, BACK = 0.05, 0.25
 # A check adds up more than a screen does. Well under what a job may take without a sign of life.
 SECONDS = 240
-TOO_MUCH = "There are too many figures to work this out in time."
+TOO_MUCH = "This site has too much data for this check to finish."
 
 
 def newest_day(workspace: Workspace, site_id: UUID) -> date | None:
@@ -143,7 +143,7 @@ def _number(value: float) -> str:
 
 
 class CountingStopped(Schema):
-    least: int = Field(default=20, ge=5, title="Fewest visits usual on those days")
+    least: int = Field(default=20, ge=5, title="Minimum usual sessions on those days")
 
 
 # How many days with next to nothing.
@@ -260,8 +260,8 @@ def counting_stopped(look: Look) -> list[Found]:
             series_name="Visits",
             notes=[
                 "Compared with the quietest of the same weekdays in the four weeks before. Days with no "
-                "figures, and weekdays that are always quiet, are left out.",
-                "Visits that weren't counted can't be added later.",
+                "data, and weekdays that are always quiet, are left out.",
+                "Google Analytics can’t recover the missing visits later.",
             ],
             began=now.began,
         )
@@ -273,12 +273,12 @@ def counting_stopped(look: Look) -> list[Found]:
 
 class VisitsFell(Schema):
     percent: float = Field(default=25, ge=5, le=100, title="Fell by at least (%)")
-    least: int = Field(default=30, ge=1, title="Fewest visits lost in a week")
+    least: int = Field(default=30, ge=1, title="Minimum sessions lost in a week")
 
 
 class KeyEventsFell(Schema):
     percent: float = Field(default=30, ge=5, le=100, title="Fell by at least (%)")
-    least: int = Field(default=10, ge=1, title="Fewest key events lost in a week")
+    least: int = Field(default=10, ge=1, title="Minimum key events lost in a week")
 
 
 def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
@@ -295,18 +295,16 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
         out = _out([one for one in stops if not one.lasts and not one.settled])
         now, before = days.week(day), days.usual(began, out)
         if now is None or before is None:
-            raise CannotSay("Some of the weeks it compares aren't in yet, or never came in.")
+            raise CannotSay("Not enough data: some of the weeks compared haven’t been imported.")
         usual, lowest, week_before = before
         expected = usual
         last_year, then = days.week(day - YEAR), days.usual(began - YEAR, out_then)
         had_stopped = bool(days_in([_span(day - YEAR, WEEK)]) & out_then)
-        notes = ["A usual week is the middle one of the four before the fall that were counted whole."]
+        notes = ["A usual week is the median of the full weeks among the four before the drop."]
         if had_stopped:
-            notes.append(
-                "Counting had stopped at this time last year, so nothing tells if it falls every year."
-            )
+            notes.append("Counting had stopped at this time last year, so this could be seasonal.")
         elif last_year is None or then is None or then[0] < limits.least:
-            notes.append("There are too few figures for last year to tell whether it falls every year.")
+            notes.append("There is too little data for last year to tell whether it falls every year.")
         elif then[0] - last_year >= CHANCE * sqrt(then[0]):
             # No further than last year's own dip explains.
             expected = usual * last_year / then[0]
@@ -440,7 +438,7 @@ def _behind(look: Look, p: AnalyticsProperty) -> Found:
         subject=str(p.id),
         title="One Google Analytics property is behind the others",
         severity=LOOK,
-        what="This site adds up several properties, and new days don't come in for this one. Until they do, "
+        what="This site uses several properties, and this one has stopped importing. Until it starts again, "
         "alerts can't compare the site's visits. Turn on its automatic imports, or take it off the site.",
         items=[Item(What.OTHER, name_of(p))],
     )
@@ -452,13 +450,13 @@ def _failing(
     return [
         Found(
             subject=str(p.id),
-            title="Google sign-in ended"
+            title="Reconnect your Google account"
             if said[p.id] == upkeep.RECONNECT
-            else "Google Analytics figures stopped coming in",
+            else "Google Analytics import stopped",
             severity=LOOK,
             what=said[p.id],
             items=[Item(What.OTHER, name_of(p))],
-            notes=["Other alerts can wait until figures come in again."],
+            notes=["Other Google Analytics alerts may not run until imports start again."],
         )
         for p in found
         if p.id in said and (said[p.id] in AT_ONCE or (p.imported_at or p.first_asked_at or quiet) <= quiet)
@@ -486,7 +484,7 @@ def register() -> None:
     )
     add(
         "imports",
-        "Figures stopped coming in",
+        "Import stopped",
         Imports,
         imports,
         "Says when the Google sign-in ended, no import has finished for a while, or one property is far "

@@ -12,13 +12,13 @@ import { pagesWith, saliencePct, typeName, type Entity } from '@/lib/entities'
 import { SiteIcon } from './SiteIcon'
 
 export type ScoredTerm = Term & TermResult
-export const tierLabel = { essential: 'Essential', important: 'Important', nice: 'Nice to have', longtail: 'Long tail' } as const
+export const tierLabel = { essential: 'Essential', important: 'Important', nice: 'Nice to have', longtail: 'Minor' } as const
 export const tiers = ['essential', 'important', 'nice', 'longtail'] as const
 export const rangeText = (t: Pick<Term, 'min' | 'max'>) => (t.min === t.max ? `${t.min}` : `${t.min}–${t.max}`)
 
 const signals = [
   ['prevalence', 'Pages', 'Share of the ranking pages that use it.'],
-  ['specificity', 'Specificity', 'How particular it is to this topic, compared with everyday English.'],
+  ['specificity', 'Topic relevance', 'How particular it is to this topic, compared with everyday English.'],
   ['headings', 'Headings', 'Share of the ranking pages that use it in a title or subheading.'],
   ['relevance', 'Keyword match', 'Share of its words that are in your keyword.'],
 ] as const
@@ -87,7 +87,7 @@ export function GoogleNlp({ entity, domains, pages }: { entity: Entity; domains:
       <h3 className="font-semibold">Google NLP</h3>
       <dl className="ev-rows mt-1!">
         <div>
-          <dt><Explained label="Salience">How central the word is to a page, from 0 to 100%, as judged by Google's Natural Language API. This is the average over the pages that were read. It is not a Google Search figure.</Explained></dt>
+          <dt><Explained label="Salience">How central the word is to a page, from 0 to 100%, as judged by Google's Natural Language API. This is the average over the pages that were read. It is not Google Search data.</Explained></dt>
           <dd>
             {saliencePct(entity.average)}
             {domains[top] && <span className="block text-[12px] text-muted-foreground">Highest {saliencePct(entity.salience[top] ?? 0)}, {domains[top]}</span>}
@@ -271,7 +271,7 @@ export function ScoreEvidence({ brief, result, target, canChange = false }: { br
             </li>
           ))}
         </ol>
-        {rangesSet(brief) && <div className="ev-part-note">Against their own ranges, so they do not compare with a score against a range set for this brief.</div>}
+        {rangesSet(brief) && <div className="ev-part-note">These use the original ranges, so they aren’t comparable with your score.</div>}
         {skipped.length > 0 && (
           <div className="ev-part-note">
             Left out: {skipped.map((c) => `${c.added ? '' : `${c.rank}. `}${c.domain} (${c.excluded!.toLowerCase()})`).join('; ')}.
@@ -279,7 +279,7 @@ export function ScoreEvidence({ brief, result, target, canChange = false }: { br
         )}
       </div>
       <p className="ev-note">
-        Built from {read.length - own} pages ranking for "{brief.keyword}" in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by address (+)`}, fetched {shortDate(brief.fetchedAt)}.
+        Built from {read.length - own} pages ranking for "{brief.keyword}" in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by URL (+)`}, fetched {shortDate(brief.fetchedAt)}.
         Builder {brief.builder}, scorer {result.scorer}. A typical page runs {brief.words.min.toLocaleString('en-AU')} to {brief.words.max.toLocaleString('en-AU')} words{brief.words.goal ? `, and the word goal ${canChange ? 'you set' : 'set for this brief'} is ${brief.words.goal.toLocaleString('en-AU')}` : ''}; word count is a guide and carries no weight.
       </p>
       {showRecipe && <p className="ev-note"><Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link></p>}

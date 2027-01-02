@@ -101,9 +101,9 @@ def fallen(page: History, known: Read, least: float, percent: float) -> Fallen |
 
 def _card(ask: Ask, found: Found) -> Card:
     if len(found.pages.months) < 2:
-        return Card(None, "", f"This needs at least {DAYS * 2} days of figures.")
+        return Card(None, "", f"Needs at least {DAYS * 2} days of data.")
     if found.pages.nothing:
-        return Card(None, "", "Too many days haven't come in yet to tell.")
+        return Card(None, "", "Not enough days imported yet.")
     out = ask.settings["seasonal"] == OUT and found.seasonal
     more = monthly.more_unknown(found.pages)
     if not found.listed:
@@ -114,7 +114,7 @@ def _card(ask: Ask, found: Found) -> Card:
     which = "1 page is" if len(found.listed) == 1 else f"{len(found.listed):,} pages are"
     return Card(
         lost,
-        "clicks below their best",
+        "clicks lost since their best month",
         f"{which} well down on {'its' if len(found.listed) == 1 else 'their'} best 28 days.{seasonal}{more}",
     )
 
@@ -184,9 +184,9 @@ def work(ask: Ask) -> Answer:
 
 def _empty(found: Found) -> str:
     if len(found.pages.months) < 2:
-        return f"This needs at least {DAYS * 2} days of figures"
+        return f"Needs at least {DAYS * 2} days of data"
     if found.pages.nothing:
-        return "Too little has come in to tell"
+        return "Not enough data yet"
     return "No page is well down on its best"
 
 
@@ -198,8 +198,7 @@ def _how(ask: Ask, found: Found) -> list[str]:
         f"Each page's last {DAYS} days are set beside its best {DAYS} days in the {back} of {DAYS} days "
         "before.",
         f"It is listed when it is down by at least {ask.settings['percent']:g}% and "
-        f"{counted(math.ceil(found.pages.least), 'click')}, and by more than chance: at least {CHANCE} × the "
-        "square root of both months' clicks added together.",
+        f"{counted(math.ceil(found.pages.least), 'click')}, and by more than normal variation.",
         "An earlier month with a day missing is passed over.",
     ]
 
@@ -211,7 +210,7 @@ def _left_out(ask: Ask, found: Found) -> list[str]:
     out = []
     if months <= YEAR:
         out.append(
-            f"There aren't yet {DAYS * (YEAR + 1)} days of figures to compare with this time last year, so "
+            f"There aren't yet {DAYS * (YEAR + 1)} days of data to compare with this time last year, so "
             "seasonal dips are listed too."
         )
     elif found.seasonal and ask.settings["seasonal"] == OUT:
@@ -226,7 +225,7 @@ REPORT = Report(
     key=KEY,
     filters=("address", "clicks", "position"),
     title="Pages losing clicks",
-    about="Pages well down on their own best month",
+    about="Pages getting far fewer clicks than in their best month",
     order=300,
     work=work,
     card=card,

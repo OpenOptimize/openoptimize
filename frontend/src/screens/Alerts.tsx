@@ -17,7 +17,7 @@ import type { AlertList, AlertRow, AlertStatus, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const STATUSES: [AlertStatus, string][] = [['open', 'Open'], ['snoozed', 'Snoozed'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed']]
-const NONE: Record<AlertStatus, string> = { open: 'Nothing needs a look', snoozed: 'Nothing is snoozed', resolved: 'Nothing is resolved yet', dismissed: 'Nothing is dismissed' }
+const NONE: Record<AlertStatus, string> = { open: 'No open alerts', snoozed: 'Nothing is snoozed', resolved: 'Nothing is resolved yet', dismissed: 'Nothing is dismissed' }
 
 const Refused = () => <div className="card h-full"><Blank title="Only owners and admins can see Alerts"><Link to="/briefs" className="btn">Briefs</Link></Blank></div>
 
@@ -54,7 +54,7 @@ export function AllAlerts() {
   if (sites?.length === 1) return <Navigate to={`/sites/${sites[0]!.id}/alerts${search}`} replace />
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Alerts for all sites" />
+      <Head title="All alerts" />
       {sites ? <List sites={sites} /> : failed ? <Blank title="This didn’t load"><button className="btn" onClick={() => void loadSites()}>Try again</button></Blank> : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>}
     </div>
   )
@@ -108,7 +108,7 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
       // The buttons for several went with the selection.
       if (!open) list.current?.focus()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t update the alert. Try again.')
     }
     setBusy(false)
   }
@@ -191,13 +191,13 @@ function Waiting({ site, sites, list }: { site?: Site; sites: Site[]; list: Aler
     const named = sites.filter((s) => list.some((w) => w.site === s.id))
     return (
       <p className="text-[12.5px] text-muted-foreground">
-        Some checks can’t answer yet for {named.map((s, n) => <span key={s.id}>{n > 0 && ', '}<Link to={`/sites/${s.id}/alerts`} className="underline underline-offset-2 hover:text-foreground">{s.name}</Link></span>)}.
+        Some checks don’t have enough data yet for {named.map((s, n) => <span key={s.id}>{n > 0 && ', '}<Link to={`/sites/${s.id}/alerts`} className="underline underline-offset-2 hover:text-foreground">{s.name}</Link></span>)}.
       </p>
     )
   }
   return (
     <p className="text-[12.5px] text-muted-foreground" title={list.map((w) => w.title).join(', ')}>
-      {plural(list.length, 'check')} can’t answer yet. {reasons.length === 1 ? reasons[0] : <Link to={`/sites/${site.id}/alerts?tab=settings`} className="underline underline-offset-2 hover:text-foreground">See why</Link>}
+      {plural(list.length, 'check')} {list.length === 1 ? 'doesn’t' : 'don’t'} have enough data yet. {reasons.length === 1 ? reasons[0] : <Link to={`/sites/${site.id}/alerts?tab=settings`} className="underline underline-offset-2 hover:text-foreground">See why</Link>}
     </p>
   )
 }
@@ -205,8 +205,8 @@ function Waiting({ site, sites, list }: { site?: Site; sites: Site[]; list: Aler
 function None({ status, site, data }: { status: AlertStatus; site?: Site; data: AlertList }) {
   let said: ReactNode = null
   if (status === 'open' && site) {
-    if (data.checked) said = <p className="text-muted-foreground">Checked with the figures up to {dayName(data.checked, true)}.</p>
-    else if (data.waiting.length === 0) return <Blank title="No alerts yet"><p className="text-muted-foreground">Alerts start once the site has data, such as from Search Console, and a check is on.</p><Link to="/settings/sites" className="btn">Site settings</Link></Blank>
+    if (data.checked) said = <p className="text-muted-foreground">Checked against data up to {dayName(data.checked, true)}.</p>
+    else if (data.waiting.length === 0) return <Blank title="No alerts yet"><p className="text-muted-foreground">Alerts warn you when clicks, indexing or crawling change sharply. They start once the site has data, such as from Search Console, and a check is on.</p><Link to="/settings/sites" className="btn">Open settings</Link></Blank>
   }
   return <Blank title={NONE[status]}>{said}</Blank>
 }

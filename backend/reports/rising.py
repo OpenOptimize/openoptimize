@@ -85,9 +85,9 @@ def _found(ask: Ask) -> Found:
 
 def _card(found: Found) -> Card:
     if len(found.pages.months) < 2:
-        return Card(None, "", f"This needs at least {DAYS * 2} days of figures.")
+        return Card(None, "", f"Needs at least {DAYS * 2} days of data.")
     if found.pages.nothing:
-        return Card(None, "", "Too many days haven't come in yet to tell.")
+        return Card(None, "", "Not enough days imported yet.")
     more = monthly.more_unknown(found.pages)
     if not found.listed:
         return Card(0, "pages", f"None is well up on the months before.{more}")
@@ -169,8 +169,8 @@ def work(ask: Ask) -> Answer:
 
 def _empty(pages: Pages) -> str:
     if len(pages.months) < 2:
-        return f"This needs at least {DAYS * 2} days of figures"
-    return "Too little has come in to tell" if pages.nothing else "No page is well up on the months before"
+        return f"Needs at least {DAYS * 2} days of data"
+    return "Not enough data yet" if pages.nothing else "No rising pages right now"
 
 
 def _how(ask: Ask, pages: Pages) -> list[str]:
@@ -188,7 +188,7 @@ REPORT = Report(
     key=KEY,
     filters=("address", "clicks", "impressions", "position"),
     title="Rising pages",
-    about="Pages well up on the months before",
+    about="Pages getting more clicks than in previous months",
     order=500,
     work=work,
     card=card,

@@ -449,7 +449,7 @@ MAIL_FAILED = (
 
 def _send_link(request: HttpRequest, message_for, to: str, path: str, what: str) -> dict:
     if not settings.MAIL_CONFIGURED:
-        raise HttpError(409, "Email is not set up on this install. Copy the link instead.")
+        raise HttpError(409, "Email is not set up on this server. Copy the link instead.")
     address = mail.install_address(request)
     message = message_for(to, f"{address}{path}", request.user, address)
     try:

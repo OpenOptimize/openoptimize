@@ -76,7 +76,7 @@ const named = (row: SearchRow) => DIMENSIONS.flatMap((d) => (row[d] === undefine
 
 export function formatAnswer(a: SearchAnswer, offset = 0): string {
   const against = a.compared_with ? `, compared with ${a.compared_with.start} to ${a.compared_with.end}` : ''
-  const lines = [`${a.source}, ${a.start} to ${a.end}${against}. ${a.final ? 'Final figures' : 'NOT FINAL: these can still change'}, counted by ${a.counted}.`]
+  const lines = [`${a.source}, ${a.start} to ${a.end}${against}. ${a.final ? 'Final data' : 'NOT FINAL: these can still change'}, counted by ${a.counted}.`]
   // First, so they are read before the numbers they are about.
   lines.push(...a.notes.map((n) => `Note: ${n}`))
   if (a.whole) lines.push(`Total for these days${a.whole.partial ? ' (SHORT: see the notes)' : ''}, counted by ${a.whole.counted}: ${figures(a.whole)}`)
@@ -97,7 +97,7 @@ export function formatAnswer(a: SearchAnswer, offset = 0): string {
 
 export function formatSites(sites: SiteSummary[]): string {
   if (sites.length === 0) return 'No sites. They are added in the app, under Settings, Sites.'
-  return sites.map((s) => `- ${s.name} [${s.id}]: ${s.home}${s.search_console ? '' : ' (no Search Console property)'}${s.crawlers ? ' (has crawler figures)' : ''}`).join('\n')
+  return sites.map((s) => `- ${s.name} [${s.id}]: ${s.home}${s.search_console ? '' : ' (no Search Console property)'}${s.crawlers ? ' (has crawler data)' : ''}`).join('\n')
 }
 
 export function formatSources(data: SearchSources): string {
@@ -165,7 +165,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     'list_sites',
     {
       title: 'List sites',
-      description: 'List the workspace’s websites with their IDs, and whether each has Search Console data and crawler figures to ask about.',
+      description: 'List the workspace’s websites with their IDs, and whether each has Search Console data and crawler data to ask about.',
       inputSchema: z.strictObject({}),
       annotations: READS,
     },
@@ -194,7 +194,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     {
       title: 'Query Search Console',
       description:
-        'Ask anything of a site’s stored Search Console figures: clicks, impressions, CTR and average position, split by any of day, week, month, hour, page, query, country, device, search appearance and branded or not, with filters and a period to compare with. ' +
+        'Ask anything of a site’s stored Search Console data: clicks, impressions, CTR and average position, split by any of day, week, month, hour, page, query, country, device, search appearance and branded or not, with filters and a period to compare with. ' +
         'Reads stored data, which can go back further than Google’s 16 months, and never calls Google. ' +
         'Splits leave out rare searches, so never present the sum of rows as the total: `whole` is the total. Read the notes in the answer and pass on any that matter.',
       inputSchema: z.strictObject({
@@ -210,7 +210,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
           .array(z.strictObject({ metric: z.enum(METRICS), at_least: z.number().optional(), at_most: z.number().optional() }))
           .max(10)
           .optional()
-          .describe('Only rows with figures between these. A ctr of 0.05 is 5%'),
+          .describe('Only rows with data between these. A ctr of 0.05 is 5%'),
         sort: z.enum([...METRICS, ...DIMENSIONS]).optional().describe('Default: most clicks first, or oldest first by day'),
         descending: z.boolean().optional().describe('Default true, but days, weeks, months and hours come in order'),
         limit: z.number().int().min(1).max(5000).optional().describe('Rows to return, up to 5,000 (default 50)'),

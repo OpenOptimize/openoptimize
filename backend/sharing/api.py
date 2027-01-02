@@ -41,9 +41,9 @@ stopping = Router()
 
 NO_SITE = "That site is no longer here."
 NO_REPORT = "That report is no longer here."
-NO_LINK = "That link has ended, or is no longer here."
+NO_LINK = "This link has expired or been removed. Ask the person who sent it for a new one."
 LONGEST = timedelta(days=3653)
-NOT_NOW = "These figures can’t be shown right now. Try again later."
+NOT_NOW = "This data can’t be shown right now. Try again later."
 
 
 # --- the people here ----------------------------------------------------------------------
@@ -201,7 +201,7 @@ def _checked(payload: SiteLinkIn) -> dict:
         raise HttpError(400, "Use a password of at least 8 characters.")
     given = {"name": payload.name.strip(), "ends": payload.ends}
     if (payload.shows is None) == (payload.report_id is None):
-        raise HttpError(400, "Choose figures or a report to share, not both.")
+        raise HttpError(400, "Choose data or a report to share, not both.")
     if payload.shows is None:
         return {**given, "shows": {}}
     refuse_figures(shows := payload.shows)
@@ -214,7 +214,7 @@ def _checked(payload: SiteLinkIn) -> dict:
 def refuse_figures(shows: About) -> None:
     """Refuse what Google never gives for the kind of search."""
     if set(shows.measures) == {"position"} and not performance.places(shows.type):
-        raise HttpError(400, "Google gives no position for this kind of search. Choose another figure.")
+        raise HttpError(400, "Google gives no position for this kind of search. Choose another metric.")
     if any(part.on == "query" for part in shows.only) and "queries" not in performance.lists(shows.type):
         raise HttpError(400, "Google gives no queries for this kind of search, so they can’t be filtered.")
     if shows.device and "devices" not in performance.lists(shows.type):
@@ -256,7 +256,7 @@ def change_link(request: HttpRequest, site_link_id: UUID, payload: SiteLinkIn):
         if link is None or link.revoked:
             raise HttpError(404, NO_LINK)
         if link.report_id != payload.report_id:
-            raise HttpError(400, "A link stays to what it was made for. Make another.")
+            raise HttpError(400, "You can’t change what a link shares. Create a new link instead.")
         for name, value in given.items():
             setattr(link, name, value)
         if payload.password is not None:
@@ -365,7 +365,7 @@ def stop_emails(request: HttpRequest, payload: StopIn):
     """For whoever got an email. A press of a button, as mail programs open links by themselves."""
     limits.miss(request)
     if not emails.stop(payload.token):
-        raise HttpError(404, "That address doesn’t work. Copy all of it from the email.")
+        raise HttpError(404, "That URL doesn’t work. Copy all of it from the email.")
     return Status(204, None)
 
 
@@ -432,7 +432,7 @@ def open_screen(request: HttpRequest, token: str, screen: str, asked: Query[Aske
     with _answering():
         seen = _view(link, asked)
         if seen.asked is None:
-            raise HttpError(400, "There are no figures for these dates.")
+            raise HttpError(400, "There is no data for these dates.")
         said = SCREENS[screen].answer(seen, asked)
     return SCREENS[screen].out(**said).model_dump(mode="json")
 

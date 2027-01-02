@@ -4,9 +4,9 @@ import type { OverviewBox } from './types'
 
 export type BoxName = 'performance' | 'each-figure' | 'work' | 'queries' | 'gaining' | 'losing'
 export const BOXES: { name: BoxName; title: string; about?: string; shown: boolean }[] = [
-  { name: 'performance', title: 'Performance', about: 'Everything on one chart', shown: true },
-  { name: 'each-figure', title: 'A chart for each figure', about: 'Clicks, impressions, CTR and position', shown: false },
-  { name: 'work', title: 'Pages to work on', shown: true },
+  { name: 'performance', title: 'Performance', about: 'One combined chart', shown: true },
+  { name: 'each-figure', title: 'Separate charts', about: 'Clicks, impressions, CTR and position', shown: false },
+  { name: 'work', title: 'Top opportunities', shown: true },
   { name: 'queries', title: 'Top queries', shown: true },
   { name: 'gaining', title: 'Gaining clicks', shown: true },
   { name: 'losing', title: 'Losing clicks', shown: true },

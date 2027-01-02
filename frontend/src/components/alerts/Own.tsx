@@ -42,7 +42,7 @@ export function OwnAlerts({ site }: { site: Site }) {
         <button className="btn max-sm:h-10" onClick={() => setEditing('new')}><Plus aria-hidden className="size-3.5" />New alert</button>
       </div>
       {(problem || error) && <div className="mb-2.5"><Notice tone="over">{problem || error!.message}{!problem && <button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button>}</Notice></div>}
-      {data?.length === 0 && <p className="text-[13px] text-muted-foreground">Choose a figure to watch, such as clicks to one part of the site.</p>}
+      {data?.length === 0 && <p className="text-[13px] text-muted-foreground">Get an alert on any metric you choose, such as clicks to your blog.</p>}
       {!!data?.length && (
         <ul className="box divide-y">
           {data.map((own) => (
@@ -176,7 +176,7 @@ function OwnDialog({ site, own, close }: { site: Site; own: OwnAlert | null; clo
           <Tried tried={tried} form={form} filled={!!rule} opens={!own || (own.on && !own.alert)} />
           <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
             <label className="space-y-1.5"><span className="block text-[12.5px] text-muted-foreground">Name (optional)</span><Input value={form.name} maxLength={120} onChange={(e) => put({ name: e.target.value })} className="max-sm:h-10" /></label>
-            <label className="space-y-1.5" title="Says nothing while there are fewer impressions than this. It keeps small numbers from setting it off."><span className="block text-[12.5px] text-muted-foreground">Fewest impressions</span><Input type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={form.least} onChange={(e) => put({ least: e.target.value })} className="max-sm:h-10 sm:w-32" /></label>
+            <label className="space-y-1.5" title="No alert below this many impressions, so small numbers don’t set it off."><span className="block text-[12.5px] text-muted-foreground">Minimum impressions</span><Input type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={form.least} onChange={(e) => put({ least: e.target.value })} className="max-sm:h-10 sm:w-32" /></label>
             <div className="space-y-1.5"><span aria-hidden className="block text-[12.5px] text-muted-foreground">Level</span><Pick label="Level" value={form.severity} set={(s) => { setLeveled(true); put({ severity: s as AlertSeverity }) }} options={Object.entries(LEVELS)} /></div>
           </div>
           {problem && <Notice tone="over">{problem}</Notice>}
@@ -228,7 +228,7 @@ function Narrowed({ site, list, set }: { site: Site; list: OwnFilter[]; set: (li
 function Tried({ tried: { tried, rule, problem, fresh, again }, form, filled, opens }: { tried: ReturnType<typeof useTried>; form: Form; filled: boolean; opens: boolean }) {
   if (!filled) return <div role="status" className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">{form.test === 'fell' && form.unit === 'percent' && Number(form.amount) > 100 ? 'Nothing can fall by more than 100%.' : 'Fill in the rest to see how often it would have told you.'}</div>
   if (fresh && problem) return <Notice tone="over">{problem}<button type="button" className="ml-2 font-semibold underline underline-offset-2" onClick={again}>Try again</button></Notice>
-  if (!tried || !rule) return <div role="status" className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">Looking at the last 90 days…</div>
+  if (!tried || !rule) return <div role="status" className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">Testing on the last 90 days…</div>
   const { times, days, unknown, empty, unit, notes } = tried
   const name = `${FIGURES.find(([m]) => m === rule.metric)![1]}, ${rule.days === 1 ? 'each day' : `${rule.days} days to each day`}`
   const now = days.at(-1)?.holds
@@ -236,11 +236,11 @@ function Tried({ tried: { tried, rule, problem, fresh, again }, form, filled, op
   return (
     <section aria-label="The last 90 days" aria-busy={!fresh} className={`space-y-3 rounded-[10px] border px-4 py-3 ${fresh ? '' : 'opacity-60'}`}>
       <p role="status">
-        {none ? <b className="font-semibold">It can’t say yet. Some of the days it needs aren’t in.</b>
+        {none ? <b className="font-semibold">Can’t test this yet. Some days haven’t been imported.</b>
           : empty ? <b className="font-semibold">Nothing matches these filters.</b>
-            : <b className="font-semibold">{times.length === 0 ? 'It wouldn’t have told you anything' : `It would have told you ${plural(times.length, 'time')}`} in the last 90 days.</b>}
-        {now && opens && ' It holds now, so an alert opens once you save.'}
-        {unknown > 0 && !none && ` ${plural(unknown, 'day')} can’t be judged, as figures are missing.`}
+            : <b className="font-semibold">{times.length === 0 ? 'You wouldn’t have had any alerts' : `You would have had ${plural(times.length, 'alert')}`} in the last 90 days.</b>}
+        {now && opens && ' It’s true now, so saving opens an alert.'}
+        {unknown > 0 && !none && ` ${plural(unknown, 'day')} can’t be judged, because data is missing.`}
       </p>
       {!empty && !none && (
         <div>

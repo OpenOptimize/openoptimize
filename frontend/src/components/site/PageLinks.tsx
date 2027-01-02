@@ -26,7 +26,7 @@ export function PageLinks({ site, page }: { site: Site; page: string }) {
       </section>
       <section>
         <h3 className="font-medium">Links on this page <span className="tabular-nums text-muted-foreground">{data.out?.length ?? ''}</span></h3>
-        {data.out === null ? <p className="mt-1 text-muted-foreground">Not known until this page is read.</p>
+        {data.out === null ? <p className="mt-1 text-muted-foreground">Read this page to see its links.</p>
           : data.out.length === 0 ? <p className="mt-1 text-muted-foreground">It links to no other page of the site.</p>
           : <List key={page} rows={data.out.map((r) => ({ key: r.address, name: r.title || shortAddress(r.address, site.home), href: r.address, said: said(r.words, r.in_text), warn: warning(r, site) }))} />}
       </section>
@@ -34,10 +34,10 @@ export function PageLinks({ site, page }: { site: Site; page: string }) {
   )
 }
 
-const said = (words: string[], inText: boolean): string => `${words.length ? words.map((w) => `“${w}”`).join(', ') : 'No words'}${inText ? '' : ' · Menu or footer'}`
+const said = (words: string[], inText: boolean): string => `${words.length ? words.map((w) => `“${w}”`).join(', ') : 'No anchor text'}${inText ? '' : ' · Menu or footer'}`
 
 function warning(r: PageLinkOut, site: Site): string | undefined {
-  if (r.broken) return `Broken: answers ${r.status}`
+  if (r.broken) return `Broken: returns ${r.status}`
   if (r.redirected) return r.final ? `Redirects to ${shortAddress(r.final, site.home)}` : 'Redirects'
   return undefined
 }

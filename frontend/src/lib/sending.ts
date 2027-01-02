@@ -34,7 +34,7 @@ export const onlyLinked = (row: Publication) => Boolean(row.post?.linked && !row
 /** The same for a send of this draft's, which may be the first to a post that was there already. */
 export const askedOf = (row: Publication, asks: Asks) => (
   asks.why === 'unsure' && onlyLinked(row) ? 'This is the first update of a post that was already there.'
-    : asks.why === 'live' && row.post?.status === 'private' ? 'Updating it would change its address.'
+    : asks.why === 'live' && row.post?.status === 'private' ? 'Updating it would change its URL.'
     : asks.why === 'unchecked' && asks.seen ? UNREAD : ASKED[asks.why]
 )
 
@@ -212,8 +212,8 @@ export function leftOut(what: LeftOut): string[] {
   return [
     ...(what.raced ? ['Someone changed the post in WordPress at the same moment. Their version is among the post’s revisions there.'] : []),
     ...(what.older
-      ? ['An earlier try had reached WordPress after all. The post is the draft as it was then, without the changes made since.']
-      : what.adopted ? ['The post was already in WordPress, so nothing was sent this time. Look it over there.'] : []),
+      ? ['An earlier attempt did reach WordPress. That post doesn’t have your latest changes. Send again to update it.']
+      : what.adopted ? ['The post was already in WordPress, so nothing was sent this time. Check it in WordPress.'] : []),
     ...(seo.length && what.seo_nowhere ? [`This site has no SEO plugin that takes the ${fields}, so ${seo.length > 1 ? 'they were' : 'it was'} not sent.`] : []),
     ...(seo.length && !what.seo_nowhere && (what.adopted || what.recovered) ? [`The ${fields} in WordPress may not match. Check ${seo.length > 1 ? 'them' : 'it'} there.`] : []),
     ...(seo.length && !what.seo_nowhere && !what.adopted && !what.recovered ? [`The site did not keep the ${fields}. Add ${seo.length > 1 ? 'them' : 'it'} in WordPress.`] : []),

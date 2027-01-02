@@ -35,17 +35,17 @@ for (const width of [390, 1440]) {
     await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toEqual(wanted)
     await expectNoPageOverflow(page)
     await page.keyboard.press('Escape')
-    await expect(used(page).getByRole('listitem')).toHaveText(['Kind of query: Question', 'Country: Australia or Query matches regex ^gutter'])
+    await expect(used(page).getByRole('listitem')).toHaveText(['Query intent: Question', 'Country: Australia or Query matches regex ^gutter'])
     await expectNoPageOverflow(page)
     // The link opens the same view.
     await page.reload()
     await expect(used(page).getByRole('listitem')).toHaveCount(2)
-    await page.getByRole('button', { name: 'Remove filter: Kind of query: Question' }).click()
+    await page.getByRole('button', { name: 'Remove filter: Query intent: Question' }).click()
     await expect(used(page).getByRole('listitem')).toHaveCount(1)
   })
 }
 
-test('a pasted list is one filter, and one too long for the address is kept', async ({ page, api }) => {
+test('a pasted list is one filter, and one too long for the URL is kept', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await open(page)
   await page.getByRole('button', { name: 'Add filter' }).click()
@@ -71,7 +71,7 @@ test('what filters leave out of the totals is said', async ({ page, api }) => {
   await page.getByRole('button', { name: 'Top 3' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByText(/^These totals leave out searches Google anonymizes/)).toBeVisible()
-  await expect(page.getByText('Filters on figures change the list, not the chart.')).toBeVisible()
+  await expect(page.getByText('Metric filters only change the table, not the chart.')).toBeVisible()
 })
 
 test('filters stay on every list, and a kind of search without queries has none on them', async ({ page, api }) => {

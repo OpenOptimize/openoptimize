@@ -95,7 +95,7 @@ def run(job: Job) -> None:
             jobs.finish(job)
     except (_Over, importing._Stopped, importing._Reconnected, google.GoogleError, jobs.JobFailed) as e:
         # The next look says what is wrong, if anything still is.
-        log.info("Provisional figures were not refreshed: %s", type(e).__name__)
+        log.info("Provisional data was not refreshed: %s", type(e).__name__)
 
 
 def _refresh(job: Job) -> None:

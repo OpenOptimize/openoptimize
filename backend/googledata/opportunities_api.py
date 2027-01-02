@@ -341,7 +341,7 @@ def optimize_pages(request: HttpRequest, site_id: UUID, payload: OptimizeStartIn
     """Build a brief for each of these pages without one, once the person has agreed to the cost."""
     workspace, wanted, have, _without = _to_optimize(request, site_id, payload.pages)
     if not wanted and not (have and payload.writer):
-        raise HttpError(400, "None of those pages needs a brief that can be built.")
+        raise HttpError(400, "No briefs to build: these pages already have one or have no target keyword.")
     try:
         said = optimizing.start(
             workspace,

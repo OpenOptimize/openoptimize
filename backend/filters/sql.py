@@ -77,7 +77,7 @@ class Compiler:
         for part in parts(group):
             if part.dimension not in (None, by):
                 raise Refused(
-                    f"“{FIELDS[part.on][1]}” can't be joined with a figure by “or” in this list. "
+                    f"“{FIELDS[part.on][1]}” can't be joined with a metric by “or” in this list. "
                     "Put them in separate filters, or choose another list."
                 )
         metrics = frozenset(part.on for part in parts(group) if part.dimension is None)

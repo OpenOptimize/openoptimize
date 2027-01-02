@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { shortAddress } from '@/lib/sites'
 import type { DayRange, Mark, NamedPage, Site } from '@/lib/types'
@@ -47,7 +47,7 @@ export function NoteDialog({ site, note, days, pages, saved, close }: Props) {
       saved()
       close()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t save the note. Try again.')
       setBusy(false)
     }
   }
@@ -63,7 +63,6 @@ export function NoteDialog({ site, note, days, pages, saved, close }: Props) {
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{note ? 'Edit note' : 'Add note'}</DialogTitle>
-            <DialogDescription className="sr-only">What changed, when, and on which pages</DialogDescription>
           </DialogHeader>
           <textarea aria-label="What changed" placeholder="What changed?" value={text} maxLength={500} rows={3} ref={box} disabled={busy} onChange={(e) => setText(e.target.value)} className={`${field} h-auto! resize-y py-2`} />
           <div className="grid grid-cols-2 gap-3">

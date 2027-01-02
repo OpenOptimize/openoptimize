@@ -37,9 +37,9 @@ export function Three({ of, picked, pick }: { of: Vitals; picked: VitalsMetric; 
 
 export function AboutFigures() {
   return (
-    <Explain of="these figures">
+    <Explain of="this data">
       {METRIC_KEYS.map((m) => <p key={m}><b className="font-semibold">{METRICS[m].name}</b> ({METRICS[m].full}): {METRICS[m].says} Good is {figure(m, METRICS[m].good)} or less.</p>)}
-      <p>Each is what three in four visits were at least as good as, from people using Chrome over 28 days. The bar shows how many visits were good, middling and poor.</p>
+      <p>Scores are the 75th percentile of Chrome visits over 28 days. The bar shows good, needs improvement and poor.</p>
     </Explain>
   )
 }
@@ -132,13 +132,13 @@ export function Figures({ of, height }: { of: Vitals; height: number }) {
   return (
     <>
       <p className="flex items-center"><b className={`text-[15px] font-semibold ${tone(of.state)}`}>{name}</b><Explain of={name}>{meaning}</Explain></p>
-      {of.error === 'bad-address' && of.state === 'none' && <p className="text-muted-foreground">Google doesn’t take this address.</p>}
+      {of.error === 'bad-address' && of.state === 'none' && <p className="text-muted-foreground">Google can’t check this URL.</p>}
       {of.error === 'no-answer' && <p className="text-muted-foreground">Google didn’t answer the last time.</p>}
       {of.last_day && of.first_day && <p className="text-[12.5px] text-muted-foreground">{daysName(of.first_day, of.last_day)}</p>}
       {of.last_day && of.state !== 'none' && <div className="mt-3"><Three of={of} picked={metric} pick={setMetric} /></div>}
       {of.history.length > 1 && (
         <div className="mt-4">
-          {of.state === 'none' && <h4 className="mb-2">When Google last had figures</h4>}
+          {of.state === 'none' && <h4 className="mb-2">When Google last had data</h4>}
           {of.state === 'none' && <div className="seg mb-3" role="group" aria-label="Figure">{METRIC_KEYS.map((m) => <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)}>{METRICS[m].name}</button>)}</div>}
           <VitalsChart weeks={of.history} metric={metric} height={height} />
         </div>

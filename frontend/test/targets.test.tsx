@@ -67,7 +67,7 @@ describe('your own targets', () => {
     expect(evidence(own, true)).toMatch(/Paragraphs: 1 to 3 \(this draft has 2\) Set by you\. Ranking pages: 18 to 41/)
     expect(evidence(own, true)).toContain('the word goal you set is 8')
     expect(evidence(own, false)).toContain('Set for this brief. The ranking pages gave no range')
-    expect(evidence(own, true)).toContain('they do not compare')
+    expect(evidence(own, true)).toContain('they aren’t comparable')
     expect(evidence(built, true)).not.toMatch(/Set by you|goal|do not compare/)
     expect([rangesSet(built), rangesSet(own), rangesSet({ ...built, words: own.words })]).toEqual([false, true, false])
   })

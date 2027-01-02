@@ -45,20 +45,20 @@ function section(part: SiteReportSaid['sections'][number], compared: boolean): s
 export function formatSiteReport(r: SiteReportSaid): string {
   const lines = [`# ${r.title}`, `${r.site}, ${r.home}`]
   if (r.period) lines.push(`${r.period.start} to ${r.period.end}${r.compared_with ? `, compared with ${r.compared_with.start} to ${r.compared_with.end}` : ''}`)
-  else lines.push('There are no figures for its dates.')
+  else lines.push('There is no data for its dates.')
   const only = [r.source, r.country && `country ${r.country}`, r.device && `device ${r.device}`].filter(Boolean)
   lines.push(`Search: ${only.join(', ')}${r.filtered ? '. ONLY SOME of the site’s pages or searches' : ''}`)
-  if (r.fixed && r.kept_at) lines.push(`Fixed: the figures are as they were on ${day(r.kept_at)}.`)
+  if (r.fixed && r.kept_at) lines.push(`Snapshot: the data is as it was on ${day(r.kept_at)}.`)
   return [...lines, ...r.sections.flatMap((part) => section(part, r.compared_with !== null))].join('\n')
 }
 
 const formatSiteReports = (reports: SiteReportRow[]) =>
-  reports.map((r) => `- ${r.title} [${r.id}]: ${r.fixed && r.kept_at ? `figures as they were on ${day(r.kept_at)}` : 'follows the dates'}`).join('\n') || 'This site has no reports. They are built in the app, from Share on a site’s screens.'
+  reports.map((r) => `- ${r.title} [${r.id}]: ${r.fixed && r.kept_at ? `data as it was on ${day(r.kept_at)}` : 'stays live'}`).join('\n') || 'This site has no reports. They are built in the app, from Share on a site’s screens.'
 
 const formatLinks = (links: SharedLink[]) =>
   links
     .map((l) => {
-      const said = [l.report_id ? `a report [${l.report_id}]` : 'figures', l.open ? 'open' : 'ended', l.has_password && 'with a password', l.open && l.ends && `ends ${day(l.ends)}`, l.last_used ? `last opened ${day(l.last_used)}` : 'never opened']
+      const said = [l.report_id ? `a report [${l.report_id}]` : 'site data', l.open ? 'open' : 'ended', l.has_password && 'with a password', l.open && l.ends && `ends ${day(l.ends)}`, l.last_used ? `last opened ${day(l.last_used)}` : 'never opened']
       return `- ${l.name || 'No name'}: ${said.filter(Boolean).join(', ')}`
     })
     .join('\n') || 'Nothing of this site is shared with a link.'
@@ -68,7 +68,7 @@ export function registerSharing(server: McpServer, api: OpenOptimizeApi): void {
     'list_site_reports',
     {
       title: 'List the reports built on a site',
-      description: 'List the reports people built in the app on a site, the last changed first, and whether each keeps its figures or follows the dates. For the ready-made search reports, use list_reports.',
+      description: 'List the reports people built in the app on a site, the last changed first, and whether each is a snapshot or stays live. For the ready-made search reports, use list_reports.',
       inputSchema: z.strictObject({ site_id: site }),
       annotations: READS,
     },
@@ -83,8 +83,8 @@ export function registerSharing(server: McpServer, api: OpenOptimizeApi): void {
     {
       title: 'Read a report someone built',
       description:
-        'Read what a report says, section by section: notes people wrote, headline figures, and lists such as top pages and what rose or fell. ' +
-        'The figures are the ones anyone with a link to it sees. Pass on any note that matters. For anything it doesn’t cover, use query_search_console.',
+        'Read what a report says, section by section: notes people wrote, headline data, and lists such as top pages and what rose or fell. ' +
+        'The data is the ones anyone with a link to it sees. Pass on any note that matters. For anything it doesn’t cover, use query_search_console.',
       inputSchema: z.strictObject({ id: z.string().min(1).describe('The report ID, from list_site_reports') }),
       annotations: READS,
     },
@@ -98,7 +98,7 @@ export function registerSharing(server: McpServer, api: OpenOptimizeApi): void {
     'list_shared_links',
     {
       title: 'List the links that share a site',
-      description: 'List every link that lets someone without an account see a site’s figures or a report: who it is for, whether it still opens, and when it was last opened. The links’ addresses are not given: they are in the app, under Shared links.',
+      description: 'List every link that lets someone without an account see a site’s data or a report: who it is for, whether it still opens, and when it was last opened. The links’ URLs are not given: they are in the app, under Shared links.',
       inputSchema: z.strictObject({ site_id: site }),
       annotations: READS,
     },

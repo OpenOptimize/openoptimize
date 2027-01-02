@@ -12,12 +12,12 @@ Select a card to see the pages or searches behind it. Reports are for owners and
 | Report | What it shows |
 | --- | --- |
 | **Close to the top** | Searches at positions 4 to 20, and the clicks each could add at a higher position |
-| **Low CTR for its position** | Searches clicked far less than your others at the same position |
+| **Low CTR for its position** | Searches with a lower CTR than your usual for that position |
 | **Pages losing clicks** | Pages well down on their own best 28 days, without those that dip at this time each year |
 | **Pages competing for one search** | Searches where Google keeps changing which of your pages it puts first, and the clicks at stake |
-| **Rising pages** and **Steady pages** | Pages well up on the months before, and pages that have stayed level |
+| **Rising pages** and **Steady pages** | Pages getting more clicks than in previous months, and pages that have stayed level |
 | **New and lost searches** and **pages** | What your site has started or stopped appearing for |
-| **Searches by position** | How many searches you appear for at positions 1 to 3, 4 to 10, 11 to 20 and lower, over time |
+| **Searches by position** | How many searches you rank for at positions 1 to 3, 4 to 10, 11 to 20 and lower, over time |
 | **Days and weekdays** | Every day on a calendar, and the days of the week each page does best on |
 | **Pages by month** | Each page in every month, shaded against its own best |
 | **Rank tracking** | Your average position each day for the searches you follow |
@@ -27,9 +27,11 @@ the search itself before you change a page.
 
 ## Work through a report
 
-- Select a row to see why it is there, with its figures over time.
+- Select a row to see why it is there, with its data over time.
 - **Optimize** builds a brief for the page, and **Continue** opens the one it has, as in [Pages](site-pages.md#start-work-on-a-page).
-- **How it's worked out** says which rules and days were used, and what is left out.
+- **How it's calculated** says which rules and days were used, and what is left out.
+
+**Pages losing clicks** only lists a fall larger than normal variation: at least 3 × the square root of both periods' clicks added together.
 - A dash means the figure isn't known. It never means 0.
 
 ## Change and save a report

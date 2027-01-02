@@ -159,7 +159,7 @@ def test_a_page_is_set_beside_its_own_best_month(fixture_site):  # noqa: F811
     assert said["card"] == {
         "value": 160,
         "kind": "count",
-        "label": "clicks below their best",
+        "label": "clicks lost since their best month",
         "sentence": "1 page is well down on its best 28 days.",
     }
     assert "Its best was 200, from 7 January 2026 to 3 February 2026." in said["rows"][0]["why"]
@@ -217,7 +217,7 @@ def test_too_few_days_are_in_to_tell(fixture_site):  # noqa: F811
     assert (said["rows"], said["card"]["value"], said["empty"]) == (
         [],
         None,
-        "Too little has come in to tell",
+        "Not enough data yet",
     )
     assert said["card"] == get(client, site, f"{FALLS}/card")
 
@@ -320,7 +320,7 @@ def test_a_page_with_no_whole_month_before_isnt_judged(fixture_site):  # noqa: F
     assert (said["rows"], said["card"]["value"], said["empty"]) == (
         [],
         None,
-        "Too little has come in to tell",
+        "Not enough data yet",
     )
     assert "1 page isn't judged" in said["left_out"][-1]
 

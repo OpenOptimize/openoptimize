@@ -9,7 +9,7 @@ import { originalText, rangesSet, setBy, type TargetChange } from '@/lib/targets
 import { measuresOf, pageFigure, pagesOf, sitsText, sortPages, usualText, type Measure, type PageSort } from '@/lib/compare'
 
 const figure = (n: number) => n.toLocaleString('en-AU')
-const SHORT = { words: 'Words', headings: 'Heads', paragraphs: 'Paras', images: 'Images', grade: 'Grade' } as const
+const SHORT = { words: 'Words', headings: 'Headings', paragraphs: 'Paragraphs', images: 'Images', grade: 'Grade' } as const
 
 /** The usual range as a band, with the draft's figure marked on the same scale. */
 function RangeBar({ measure: { yours, range, sits, id } }: { measure: Measure }) {
@@ -56,7 +56,7 @@ export function CompareView({ brief, result, setTargets }: { brief: Brief; resul
   return (
     <div className="ev">
       <h2 className="ev-title">Your draft and the ranking pages</h2>
-      <p className="ev-sub">Only figures marked Scored count toward the content score.</p>
+      <p className="ev-sub">Only numbers marked Scored count toward the content score.</p>
       <table className="ev-table mt-3!">
         <thead>
           <tr><th scope="col">Figure</th><th scope="col" className="n">Yours</th><th scope="col" className="pl-4!">{changed ? 'Range' : 'Usual range'}</th></tr>
@@ -83,7 +83,7 @@ export function CompareView({ brief, result, setTargets }: { brief: Brief; resul
         </tbody>
       </table>
 
-      {rangesSet(brief) && <p className="ev-note">A score against a range set for this brief does not compare with the ranking pages’ scores, which are against their own.</p>}
+      {rangesSet(brief) && <p className="ev-note">This brief’s ranges were changed, so your score isn’t comparable with the ranking pages’ scores.</p>}
 
       <h3 className="ev-h">Ranking pages</h3>
       {/* Outside the table: the position is in each page's own heading, so no column is headed by it. */}
@@ -117,7 +117,7 @@ export function CompareView({ brief, result, setTargets }: { brief: Brief; resul
         ))}
       </table>
       <p className="ev-note">
-        The usual range for words{measures.some((m) => m.id === 'grade' && m.range) && ' and reading grade'} is the middle half of the ranking pages.{ranged && ` For the scored figures it runs from the lower quarter to the ${few ? 'highest' : 'second-highest'} page.`}
+        The usual range for words{measures.some((m) => m.id === 'grade' && m.range) && ' and reading grade'} covers the middle 50% of ranking pages.{ranged && ` For the scored data it runs from the lower quarter to the ${few ? 'highest' : 'second-highest'} page.`}
         {least && ' This older brief asks for a least number of headings only.'}
         {mainSets && ` Only the pages found for “${brief.keyword}” set the ranges.`} Headings are the subheadings, without the title.
       </p>

@@ -164,7 +164,7 @@ make a new one. Webhooks made before stop sending until you make them again.
 To keep the key, set `DJANGO_SECRET_KEY` (or `OPENOPTIMIZE_LINK_KEY` for
 links and webhooks alone) in `.env` and back up `.env` apart from the
 database. If you already use the generated key, set it to that same value (read it with
-`docker compose exec web cat /data/secret_key`): a new value counts as a change. See the install guide's "The link key".
+`docker compose exec web cat /data/secret_key`): a new value counts as a change. See the install guide's "The encryption key".
 
 ### Serving over https
 

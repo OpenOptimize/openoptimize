@@ -38,7 +38,7 @@ export function Score({ row, title = '', dated = false, ask, busy = false }: { r
           <span className="absolute -top-1 h-3.5 w-0.5 rounded-full bg-muted-foreground" style={{ left: `${GOOD}%` }} />
         </span>
       </span>
-      {row.score_old && <span className="flex items-center gap-1.5 text-[12px] text-over">Old keyword{button}</span>}
+      {row.score_old && <span className="flex items-center gap-1.5 text-[12px] text-over">Keyword changed{button}</span>}
       {dated && on && <span className="block text-[12.5px] text-muted-foreground">Scored {on}</span>}
     </span>
   )
@@ -71,10 +71,10 @@ export function ScoreDialog({ site, pages, pick, close, started }: { site: Site;
         <DialogHeader>
           <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{title}</DialogTitle>
           <DialogDescription render={<div />} className="space-y-1 text-[13.5px]">
-            {!data && !error && <p>Working out the cost…</p>}
+            {!data && !error && <p>Calculating the cost…</p>}
             {data && data.pages > 0 && <p>Up to {usd(data.cost)}.</p>}
             {data && data.pages > 0 && data.without_keyword > 0 && <p>{plural(data.without_keyword, 'page')} without a target keyword will be skipped.</p>}
-            {data && !data.pages && data.without_keyword > 0 && <p>A page is scored against its target keyword.</p>}
+            {data && !data.pages && data.without_keyword > 0 && <p>Scores need a target keyword. Add one first.</p>}
           </DialogDescription>
         </DialogHeader>
         {(problem || error) && <Notice tone="over">{problem || error!.message}</Notice>}
@@ -84,7 +84,7 @@ export function ScoreDialog({ site, pages, pick, close, started }: { site: Site;
               <button className="btn justify-center max-sm:h-10" onClick={close}>Cancel</button>
               <button className={primary} onClick={() => { close(); pick() }}>Add keyword</button>
             </>
-          ) : data && !data.pages ? <button className={primary} onClick={close}>OK</button> : (
+          ) : data && !data.pages ? <button className={primary} onClick={close}>Done</button> : (
             <>
               <button className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>Cancel</button>
               <button className={primary} disabled={!data || busy} onClick={() => void start()}>Score</button>

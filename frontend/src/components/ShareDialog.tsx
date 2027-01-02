@@ -15,7 +15,7 @@ export const viewUrl = (token: string) => `${window.location.origin}/view/${toke
 export function CopyLink({ token, url = linkUrl, className = 'btn' }: { token: string | null; url?: (token: string) => string; className?: string }) {
   const [copied, setCopied] = useState(false)
   if (token === null) {
-    return <button type="button" className={className} disabled title="This link still opens, but it can’t be shown again because the server’s link key changed. End it and make a new one to send it again.">Can’t copy</button>
+    return <button type="button" className={className} disabled title="This link still opens, but it can’t be shown again because this server’s encryption key changed. End it and create a new one.">Can’t copy</button>
   }
   const copy = async () => {
     await navigator.clipboard.writeText(url(token))
@@ -44,7 +44,7 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
       await reload()
       onChange?.()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t update the link. Try again.')
     }
     setBusy(false)
   }
@@ -84,7 +84,7 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
                 <div className="text-[12.5px] text-muted-foreground">{access(l)} · {l.last_used ? `opened ${ago(l.last_used).toLowerCase()}` : 'not opened yet'}</div>
               </div>
               <CopyLink token={l.token} />
-              <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.delete(`/links/${l.id}`))}>End</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.delete(`/links/${l.id}`))}>End link</button>
             </li>
           ))}
         </ul>

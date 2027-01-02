@@ -44,29 +44,29 @@ What = Literal[
     "robots",
 ]
 OF_A_PAGE = (
-    "The address of one of the site's pages, to have only what is about it. A page that moved can be asked "
-    "for by any address it had."
+    "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked "
+    "for by any URL it had."
 )
-NO_PAGE = "That address isn't one of this site's pages."
+NO_PAGE = "That URL isn't one of this site's pages."
 
 READ_AS_FOUND = (
     "A page change happened some time between `since` and `found`, the two reads it was seen in. Something "
     "changed and changed back between two reads isn't here."
 )
 NOT_READ = "None of this site's pages have been read yet, so changes to them aren't known."
-NOT_REREAD = "This site's pages aren't read again by themselves, so later changes to them aren't known."
+NOT_REREAD = "This site's pages aren't automatically read again, so later changes to them aren't known."
 UNKNOWN_WEEKS = (
     "Clicks go up and down for many reasons. `up` and `down` say only that the change is bigger than this "
     "site's clicks ordinarily change, not that the update did it."
 )
-OFF = "This install doesn't read Google's list of updates, so newer ones can be missing."
+OFF = "This server doesn't read Google's list of updates, so newer ones can be missing."
 NEVER = "Google's list of updates hasn't been read yet."
 FAILED = "Google's list of updates couldn't be read last time, so the newest can be missing."
 MIGHT = (
     "About one test in twenty of a change that did nothing says it did something. Pages picked because "
-    "they had just done badly tend to recover by themselves."
+    "they had just done badly tend to recover on their own."
 )
-YOUNG = "Left out, with too few weeks of figures before the change: {}."
+YOUNG = "Left out, with too few weeks of data before the change: {}."
 CUT_SHORT = (
     "On {} of the days read, Google gave no more rows, so pages with the fewest clicks may be missing "
     "and count as having none."
@@ -77,7 +77,7 @@ FIRST_SEEN = "The day of a redirect is when it was first seen, which can be afte
 
 class PageOut(Schema):
     address: str
-    title: str = Field(description="Empty for an address that is none of the pages known here.")
+    title: str = Field(description="Empty for a URL that is none of the pages known here.")
 
 
 class SiteChangeOut(Schema):
@@ -131,7 +131,7 @@ class SaidOut(Schema):
     headings: list[tuple[int, str]] | None = Field(description="Each as its level and its words.")
     words: int | None
     text: str | None
-    links: list[tuple[str, str]] | None = Field(description="Each as its address and its words.")
+    links: list[tuple[str, str]] | None = Field(description="Each as its URL and its words.")
     canonical: str | None
     robots: str | None
 
@@ -186,8 +186,8 @@ class TestOut(Schema):
     name: str
     changed: date = Field(description="The day the pages changed.")
     weeks: int = Field(description="How many weeks are compared on each side of it.")
-    ready: date = Field(description="The last day of figures it waits for.")
-    over: bool = Field(description="Whether there are figures up to that day.")
+    ready: date = Field(description="The last day of data it waits for.")
+    over: bool = Field(description="Whether there is data up to that day.")
     pages: list[PageOut]
     by: str
     brief: UUID | None = Field(description="For a test of an update sent from here.")
@@ -247,7 +247,7 @@ class MoveOut(Schema):
     how: Literal["redirect", "person"]
     day: date | None = Field(description="Null when it isn't known.")
     by: str
-    apart: bool = Field(description="Someone separated the two, so each has its own figures.")
+    apart: bool = Field(description="Someone separated the two, so each has its own data.")
 
 
 class MovesOut(Listed):

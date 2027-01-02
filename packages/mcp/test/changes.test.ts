@@ -81,12 +81,12 @@ describe('tools for what changed', () => {
     const update = { id: 'u1', name: 'December core update', link: '', announced: null, start: '2026-12-02', end: '2026-12-15', source: 'web', state: 'none', ready: null, clicks_before: 400, clicks_after: 380, change: -0.05, ordinary: { low: -0.12, high: 0.14, count: 40 }, also: ['Spam update'] }
     const { said } = await ask('get_search_updates', {}, { items: [update, { ...update, state: 'early', ready: '2027-01-12', change: null, also: [] }], read: null, notes: [] })
     expect(said).toContain('December core update, 2026-12-02 to 2026-12-15: no clear change\n  web clicks 400 before and 380 after (-5%). Ordinary here: -12% to +14%')
-    expect(said).toContain('too early to say (needs figures up to 2027-01-12)')
+    expect(said).toContain('too early to say (needs data up to 2027-01-12)')
   })
 
   it('lists tests, page changes and moves', async () => {
     const test = { id: 't1', name: 'Titles', changed: '2026-11-01', weeks: 4, ready: '2026-11-29', over: false, pages: [page], by: 'Sam', brief: null, score: 81, score_before: null }
-    expect((await ask('list_seo_tests', { page: 2 }, listed([test]))).said).toContain('Titles [t1]: changed 2026-11-01, 4 weeks each side, needs figures up to 2026-11-29. Dog grooming (https://example.com/a). Content score not known before and 81 after')
+    expect((await ask('list_seo_tests', { page: 2 }, listed([test]))).said).toContain('Titles [t1]: changed 2026-11-01, 4 weeks each side, needs data up to 2026-11-29. Dog grooming (https://example.com/a). Content score not known before and 81 after')
     const row = { id: 'c1', page, found: '2026-11-08T00:00:00Z', since: null, changed: ['text'], words: 120, words_before: 90 }
     expect((await ask('list_page_changes', { what: 'text' }, listed([row]))).said).toContain('2026-11-08 Dog grooming (https://example.com/a): text [c1], 90 words before and 120 now')
     const move = { id: 'm1', old: 'https://example.com/old', page, how: 'redirect', day: null, by: '', apart: false }

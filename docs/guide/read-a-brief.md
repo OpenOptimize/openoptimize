@@ -149,7 +149,7 @@ says so, because rebuilding can change your draft's score.
 
 ### Leave a term out
 
-If a term does not belong in your piece, open it and choose **Leave out**, at the
+If a term does not belong in your piece, open it and choose **Exclude term**, at the
 bottom. It stops counting toward the score, and the other terms keep their
 weights. Left-out terms are listed at the bottom under **Left out**. Click one
 to use it again.

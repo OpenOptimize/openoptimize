@@ -21,7 +21,7 @@ from briefs import limits, linktokens
 from .models import SiteLink
 
 GONE = "This link is no longer active"
-LOCKED = "This link needs its password."
+LOCKED = "Enter the password for this link."
 WRONG = "That isn’t the password."
 COOKIE = "oo_view"
 SALT = "sharing.gate"

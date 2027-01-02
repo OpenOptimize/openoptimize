@@ -47,7 +47,7 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   expect(api.writes).toEqual(['POST /new-sites', 'DELETE /sites/s1'])
 })
 
-test('members and viewers have no Sites section, and its address sends them to their briefs', async ({ page, api }) => {
+test('members and viewers have no Sites section, and its URL sends them to their briefs', async ({ page, api }) => {
   api.sites = [site('au', 'Example AU', true)]
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const role of ['member', 'viewer'] as const) {
@@ -113,7 +113,7 @@ test('an owner finds a site\'s pages and sees how many and the most reading them
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/settings/sites')
   const section = page.getByRole('region', { name: 'Sites' })
-  await expect(section.getByText('Pages not found yet')).toBeVisible()
+  await expect(section.getByText('No pages listed yet')).toBeVisible()
   await section.getByRole('button', { name: 'Find pages for Example AU' }).click()
   await expect(section.getByText(/1,240 pages found/)).toBeVisible()
   await expect(section.getByText(/costs at most US\$6\.20/)).toBeVisible()
@@ -138,7 +138,7 @@ test('an owner reads a site\'s pages and sees them being read, then what was rea
   await expect(section.getByText(/1,200 pages read · 28 couldn't be read · 12 left out · cost US\$0\.031 on 2 Dec 2026/)).toBeVisible({ timeout: 8000 })
   const help = section.getByRole('link', { name: 'Let OpenOptimize read your site' })
   await expect(help).toHaveAttribute('href', 'https://docs.openoptimize.io/read-your-site/')
-  await expect(section.getByText('The site turned away 3 pages.')).toBeVisible()
+  await expect(section.getByText('The site blocked OpenOptimize from 3 pages.')).toBeVisible()
   await section.screenshot({ path: 'test-results/site-index/read.png' })
   expect(api.siteReads).toEqual(['/sites/au/read-pages'])
 })
@@ -174,10 +174,10 @@ test('the title ending is found from the page titles unless an owner sets one', 
   await section.getByRole('button', { name: 'Edit Example AU' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByText('Reading the site').click()
-  const ending = dialog.getByLabel('Title ending', { exact: true })
+  const ending = dialog.getByLabel('Title suffix', { exact: true })
   await expect(ending).toBeDisabled()
   await expect(ending).toHaveValue(' | Example')
-  await dialog.getByLabel('Find the title ending from the page titles').uncheck()
+  await dialog.getByLabel('Detect the title suffix automatically').uncheck()
   await ending.fill(' – Example Travel')
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await expect(dialog).toHaveCount(0)

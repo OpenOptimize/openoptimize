@@ -18,15 +18,15 @@ FEWEST = 10
 # Positions are given to two places, so one just outside can be shown as the limit itself.
 _ROUNDED = 0.005
 
-NOT_IN = Card(None, "", "The searches on these dates haven't come in yet.")
+NOT_IN = Card(None, "", "The searches on these dates haven't been imported yet.")
 
 SETTINGS = (
     Number("first", "From position", lambda limits: limits.close_from, 1, 100, whole=False),
     Number("last", "To position", lambda limits: limits.close_to, 1, 100, whole=False),
-    Number("impressions", "Fewest impressions", lambda limits: limits.close_impressions, 1, 1_000_000_000),
+    Number("impressions", "Minimum impressions", lambda limits: limits.close_impressions, 1, 1_000_000_000),
     Number(
         "goal",
-        "Position to reach",
+        "Target position",
         GOAL,
         1,
         10,
@@ -37,7 +37,7 @@ SETTINGS = (
 
 def _check(said: dict[str, Any]) -> str:
     if said["first"] > said["last"]:
-        return "The first position can't be below the last"
+        return "“From” must be a better position than “To”"
     return ""
 
 
@@ -80,7 +80,7 @@ def _extra(row: dict, rate: float | None, goal: int) -> int | None:
 def _card(ask: Ask, found: list[dict], rate: float | None) -> Card:
     goal = ask.settings["goal"]
     if not found:
-        return Card(0, "searches", "None was shown often enough at these positions.")
+        return Card(0, "searches", "No searches at these positions have enough impressions.")
     if rate is None:
         few = "There is too little data to estimate the clicks they could bring."
         return Card(len(found), "search" if len(found) == 1 else "searches", few)
@@ -151,7 +151,7 @@ def work(ask: Ask) -> Answer:
         descending=down,
         how=_how(ask, rate),
         left_out=_left_out(ask),
-        empty="The searches on these dates haven't come in yet"
+        empty="The searches on these dates haven't been imported yet"
         if unknown
         else f"No searches at these positions with at least {counted(least, 'impression')}",
         offer=offer,
@@ -179,8 +179,9 @@ def _how(ask: Ask, rate: float | None) -> list[str]:
         return [
             *how,
             f"Extra clicks need at least {clickrate.SHOWN_LEAST:,} impressions and {clickrate.CLICKED_LEAST} "
-            f"clicks at position {goal}, to know how often people click on your site there. There are fewer, "
-            "so none are estimated.",
+            f"clicks at position {goal}, to know how often people click on your site "
+            f"there. You don't have enough data yet, "
+            "so there's no estimate.",
         ]
     return [
         *how,
@@ -207,7 +208,7 @@ REPORT = Report(
     key=KEY,
     filters=(*SEARCHES, "clicks", "impressions", "ctr", "position"),
     title="Close to the top",
-    about="Searches that a push could move up to where people click",
+    about="Searches just below the top results, where a small gain could bring more clicks",
     order=100,
     work=work,
     card=card,

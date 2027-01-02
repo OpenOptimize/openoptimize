@@ -99,9 +99,9 @@ def web_url(url: str, *, standard_ports: bool = False) -> httpx.URL:
     try:
         parsed = httpx.URL(url)
     except (httpx.InvalidURL, ValueError) as e:
-        raise Blocked("Invalid web address") from e
+        raise Blocked("Invalid URL") from e
     if parsed.scheme not in ("http", "https") or not parsed.host:
-        raise Blocked("Not an http(s) address")
+        raise Blocked("Not an http(s) URL")
     if parsed.port is not None and not 1 <= parsed.port <= 65535:
         raise Blocked("Invalid port")
     if standard_ports and parsed.port not in (None, 80, 443):
@@ -118,13 +118,13 @@ def added_address(text: str) -> str:
     address = web_url(text.strip(), standard_ports=True)
     host = address.raw_host.decode("ascii")
     if address.userinfo:
-        raise Blocked("Address contains credentials")
+        raise Blocked("URL contains credentials")
     try:
         public = is_public(host)
     except ValueError:
         public = not private_name(host)
     if not public:
-        raise Blocked("Address is not public")
+        raise Blocked("URL is not public")
     return str(address.copy_with(fragment=None))
 
 
@@ -172,12 +172,12 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
         address = web_url(url, standard_ports=True)
         hostname = address.raw_host.decode("ascii")
         if ":" not in hostname and private_name(hostname):
-            raise Blocked("Address is not public")
+            raise Blocked("URL is not public")
         scheme, port = address.scheme, address.port
     else:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.hostname:
-            raise Blocked("Not an http(s) address")
+            raise Blocked("Not an http(s) URL")
         hostname, scheme, port = parts.hostname, parts.scheme, parts.port
     try:
         infos = socket.getaddrinfo(
@@ -191,7 +191,7 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
     else:
         allowed = all(ipaddress.ip_address(address).is_global for address in addresses)
     if not allowed:
-        raise Blocked("Address is not public")
+        raise Blocked("URL is not public")
     return sorted(addresses, key=lambda address: ":" in address)
 
 
@@ -276,7 +276,7 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
                         try:
                             destination = web_url(url).join(location)
                         except (httpx.InvalidURL, ValueError) as e:
-                            raise Blocked("Invalid redirect address") from e
+                            raise Blocked("Invalid redirect URL") from e
                         url = str(destination.copy_with(username=None, password=None, fragment=None))
                         # Even a redirect beyond the hop limit must pass validation before fallback.
                         if hop == MAX_REDIRECTS:
@@ -317,7 +317,7 @@ async def _site_file(url: str, accept: str, limit: int) -> tuple[bytes, str, str
                     try:
                         destination = web_url(url).join(response.headers["location"])
                     except (httpx.InvalidURL, ValueError) as e:
-                        raise Blocked("Invalid redirect address") from e
+                        raise Blocked("Invalid redirect URL") from e
                     url = str(destination.copy_with(username=None, password=None, fragment=None))
                     continue
                 if response.status_code != 200:
@@ -432,7 +432,7 @@ async def _site_request(
                 try:
                     destination = web_url(url).join(response.headers["location"])
                 except (httpx.InvalidURL, ValueError) as e:
-                    raise Blocked("Invalid redirect address") from e
+                    raise Blocked("Invalid redirect URL") from e
                 to = str(destination.copy_with(username=None, password=None, fragment=None))
                 return SiteRead(response.status_code, url, list(hops)), to
             read = SiteRead(

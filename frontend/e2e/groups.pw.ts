@@ -32,7 +32,7 @@ function groups(api: MockApi) {
 test.beforeEach(({ api }) => groups(api))
 
 for (const width of [390, 1440]) {
-  test(`groups are listed with their figures and open beside them, at ${width} px`, async ({ page, api }) => {
+  test(`groups are listed with their data and open beside them, at ${width} px`, async ({ page, api }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/sites/s1/groups')
     await expect(page.getByRole('heading', { name: /^Groups/ })).toBeVisible()
@@ -59,7 +59,7 @@ for (const width of [390, 1440]) {
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
     await dialog.getByLabel('Name', { exact: true }).fill('Tools')
-    await dialog.getByRole('button', { name: 'Add rule' }).click()
+    await dialog.getByRole('button', { name: 'Add rule', exact: true }).click()
     await dialog.getByRole('textbox', { name: 'Value' }).fill('/tools/')
     await dialog.getByLabel('Always leave out').fill('/tools/old/')
     await dialog.getByLabel('Priority').check()
@@ -80,11 +80,11 @@ test('rules are added and taken away without saving, and none is dropped quietly
   const dialog = page.getByRole('dialog')
   const save = dialog.getByRole('button', { name: 'Save' })
   await dialog.getByLabel('Always include').fill('/sale/')
-  await dialog.getByRole('button', { name: 'Add rule' }).click()
+  await dialog.getByRole('button', { name: 'Add rule', exact: true }).click()
   await expect(save).toBeDisabled()
   await expect(dialog.getByText('Fill in every rule, or remove it, to save.')).toBeVisible()
   await dialog.getByRole('group', { name: 'Rule 2' }).getByRole('textbox', { name: 'Value' }).fill('/store/')
-  await dialog.getByRole('button', { name: 'Add a set of rules' }).click()
+  await dialog.getByRole('button', { name: 'Add rule group' }).click()
   await dialog.getByRole('group', { name: 'Set 3' }).getByRole('button', { name: 'Remove rule' }).first().click()
   await dialog.getByRole('group', { name: 'Set 3' }).getByRole('button', { name: 'Remove rule' }).click()
   await page.mouse.click(5, 5)
@@ -111,7 +111,7 @@ test('a group that is not compared has nothing rising beside it either', async (
 
 test('a group is edited, and deleted only when pressed twice', async ({ page, api }) => {
   await page.goto('/sites/s1/groups?kind=query')
-  await expect(page.getByText('Only searches Google names are counted.')).toBeVisible()
+  await expect(page.getByText('Anonymized queries aren’t counted.')).toBeVisible()
   await expect(page.getByText('2 days of these dates are missing.')).toBeVisible()
   await page.getByRole('button', { name: 'Cleaning' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -173,7 +173,7 @@ test('a group that opens late never takes over the one being made', async ({ pag
   const late = page.waitForResponse('**/api/sites/s1/groups/g1')
   release()
   await late
-  await dialog.getByRole('button', { name: 'Add rule' }).click()
+  await dialog.getByRole('button', { name: 'Add rule', exact: true }).click()
   await dialog.getByRole('textbox', { name: 'Value' }).fill('/mine/')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()

@@ -51,7 +51,7 @@ def invite_message(to: str, url: str, sender: User, address: str) -> EmailMessag
 
 def reset_message(to: str, url: str, sender: User, address: str) -> EmailMessage:
     name = _sender(sender)
-    body = f"{name} made you a link to set a new OpenOptimize password at {address}:\n\n{url}\n"
+    body = f"{name} sent you a link to reset your OpenOptimize password at {address}:\n\n{url}\n"
     return EmailMessage("Set a new OpenOptimize password", body, to=[to])
 
 

@@ -19,7 +19,7 @@ export const tierLabel = {
   essential: 'Essential',
   important: 'Important',
   nice: 'Nice to have',
-  longtail: 'Long tail',
+  longtail: 'Minor',
 } as const
 
 export const tiers = ['essential', 'important', 'nice', 'longtail'] as const

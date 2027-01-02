@@ -11,10 +11,10 @@ export function GroupSuggestions({ site, kind, made, unknown, look }: { site: Si
   const page = kind === 'page'
   return (
     <section aria-label="Suggested groups" className="rounded-[10px] border">
-      <h2 className="border-b px-4 py-2.5 font-medium" title={page ? 'Folders with five pages or more' : 'Words in five searches or more that lead to the same pages, from the last 28 days'}>Suggested</h2>
+      <h2 className="border-b px-4 py-2.5 font-medium" title={page ? 'Folders with five pages or more' : 'Words found in at least five searches that rank the same pages (last 28 days)'}>Suggested</h2>
       {error ? <p className="flex flex-wrap items-center gap-2 px-4 py-3 text-over">{error.message}<button className="btn" onClick={() => void reload()}>Try again</button></p>
         : !data || !fresh ? <p className="px-4 py-3 text-muted-foreground">Looking…</p>
-          : data.length === 0 ? <p className="px-4 py-3 text-muted-foreground">{page ? 'No folders to suggest.' : unknown ? 'These come from Search Console figures, and there are none yet.' : 'No words to suggest.'}</p>
+          : data.length === 0 ? <p className="px-4 py-3 text-muted-foreground">{page ? 'No folders to suggest.' : unknown ? 'These come from Search Console data, and there is none yet.' : 'No words to suggest.'}</p>
             : (
               <ul className="divide-y">
                 {data.map((s) => (

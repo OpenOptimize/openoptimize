@@ -116,7 +116,7 @@ CONFLICTS = {
 
 def _detail(why: str, row: Publication) -> str:
     if why == Why.LIVE and row.asks.get("moves"):
-        return "Updating the post would change its address. Nothing was sent."
+        return "Updating the post would change its URL. Nothing was sent."
     if why == Why.UNCHECKED and (seen := row.asks.get("seen")):
         title = seen["title"] or "No title"
         return f"OpenOptimize found “{title}” in WordPress but couldn't read it. Nothing was sent."

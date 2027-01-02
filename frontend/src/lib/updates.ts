@@ -22,10 +22,10 @@ export function verdict(u: SearchUpdate): Said {
   switch (u.state) {
     case 'announced': return { text: 'No start date yet' }
     case 'running': return { text: 'Still rolling out' }
-    case 'early': return { text: 'Too early to say', why: u.ready ? `Needs figures up to ${daysName(u.ready, u.ready)}` : undefined }
-    case 'missing': return { text: 'Can’t say', why: 'There aren’t figures for all four weeks either side' }
+    case 'early': return { text: 'Too early to say', why: u.ready ? `Needs data up to ${daysName(u.ready, u.ready)}` : undefined }
+    case 'missing': return { text: 'Not enough data', why: 'Needs four weeks of data before and after' }
     case 'few': return { text: 'Too little data', why: 'Too few clicks to compare' }
-    case 'short': return { text: 'Too little data', why: `Clicks ${by}. Not enough history to say if that’s unusual` }
+    case 'short': return { text: 'Too little data', why: `Clicks ${by}. Not enough history to tell if that’s normal` }
     case 'none': return { text: 'No clear change', why: by === 'no change' ? undefined : `Clicks ${by}${u.ordinary ? `. Ordinary here is ${between(u.ordinary)}` : ''}` }
     // Above or below what is ordinary here, which on a site that is growing or shrinking fast isn't the
     // same as more or fewer clicks than before.

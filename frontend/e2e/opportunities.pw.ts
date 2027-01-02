@@ -36,7 +36,7 @@ test('without enough data there is no estimate, and it says so', async ({ page, 
   await expect(page.getByRole('columnheader', { name: 'Potential clicks' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Impressions' })).toHaveAttribute('aria-sort', 'descending')
   await page.getByRole('button', { name: LIST.rows[0]!.title }).first().click()
-  await expect(page.getByText('Too little data to estimate the clicks it could bring.')).toBeVisible()
+  await expect(page.getByText('Not enough data to estimate clicks.')).toBeVisible()
 })
 
 test('the list is narrowed and sorted on the server', async ({ page, api }) => {
@@ -126,7 +126,7 @@ for (const width of [390, 768, 1100, 1440]) {
 
 test('an idea becomes a brief for the site and its main country, once the cost is seen', async ({ page, api }) => {
   await open(page, '?tab=ideas')
-  await page.getByRole('button', { name: 'Create brief for roof leak repair cost' }).click()
+  await page.getByRole('button', { name: 'Build brief for roof leak repair cost' }).click()
   const dialog = page.getByRole('dialog', { name: 'Build a brief for “roof leak repair cost”?' })
   await expect(dialog).toContainText('Up to US$0.03.')
   expect(api.briefsAsked).toEqual([])
@@ -143,7 +143,7 @@ test('an idea with a brief opens it', async ({ page }) => {
 test('several ideas are built together, dismissed and brought back', async ({ page, api }) => {
   await open(page, '?tab=ideas')
   await page.getByLabel('Select every idea listed').check()
-  await page.getByRole('button', { name: 'Create briefs' }).click()
+  await page.getByRole('button', { name: 'Build briefs' }).click()
   const dialog = page.getByRole('dialog', { name: 'Build 2 briefs?' })
   await expect(dialog).toContainText('1 idea with a brief already will be skipped.')
   await dialog.getByRole('button', { name: 'Build briefs' }).click()
@@ -207,5 +207,5 @@ test('a page is scored from its row, and titles can be brought in', async ({ pag
 test('a site that turned reads away says so', async ({ page, api }) => {
   Object.assign(api.sites[0]!, { index_status: 'done', index_read: 119, index_refused: 1 })
   await page.goto('/sites/s1/opportunities')
-  await expect(page.getByText('The site turned away 1 page.')).toBeVisible()
+  await expect(page.getByText('The site blocked OpenOptimize from 1 page.')).toBeVisible()
 })

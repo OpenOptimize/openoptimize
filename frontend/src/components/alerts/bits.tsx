@@ -37,7 +37,7 @@ export function when(row: AlertRow): string {
   if (row.status === 'snoozed' && row.snoozed_until) return `Until ${dayName(here(row.snoozed_until), true)}`
   const by = row.changed_by ? ` by ${row.changed_by}` : ''
   const at = dayName(here(row.changed), true)
-  return row.status === 'dismissed' ? `Dismissed${by}, ${at}` : by || !row.over ? `Resolved${by}, ${at}` : `Over since ${at}`
+  return row.status === 'dismissed' ? `Dismissed${by}, ${at}` : by || !row.over ? `Resolved${by}, ${at}` : `Ended ${at}`
 }
 
 const DAY = 86_400_000
@@ -50,14 +50,14 @@ export function Actions({ status, over = false, busy, mark, children }: { status
   if (status !== 'open') return over ? <>{children}</> : <><button className={look} disabled={busy} onClick={() => mark('open')}>Open again</button>{children}</>
   return (
     <>
-      <button className={look} disabled={busy} title="You dealt with it. It opens again if it’s still there in 4 weeks." onClick={() => mark('resolved')}>Resolve</button>
+      <button className={look} disabled={busy} title="Mark it as fixed. It reopens if the problem is still there in 4 weeks." onClick={() => mark('resolved')}>Resolve</button>
       <Popover>
         <PopoverTrigger render={<button className={look} disabled={busy} title="Hide it for a while" />}>Snooze<ChevronDown aria-hidden className="size-3.5" /></PopoverTrigger>
         <PopoverContent align="start" className="w-36 gap-0 p-1 text-[13.5px]">
           {SNOOZES.map(([name, days]) => <button key={days} className="nav-item flex-none max-sm:h-10" onClick={() => mark('snoozed', new Date(Date.now() + days * DAY).toISOString())}>{name}</button>)}
         </PopoverContent>
       </Popover>
-      <button className={look} disabled={busy} title="It isn’t a problem. You won’t hear of it again unless it has been over for a week and comes back." onClick={() => mark('dismissed')}>Dismiss</button>
+      <button className={look} disabled={busy} title="Not a problem. It only comes back if it clears for a week and then happens again." onClick={() => mark('dismissed')}>Dismiss</button>
       {children}
     </>
   )

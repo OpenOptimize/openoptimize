@@ -15,7 +15,7 @@ import { Key, Lines } from './Lines'
 const OURS = 'var(--brand)'
 const REST = 'var(--foreground)'
 const WAYS = {
-  words: { title: 'By your brand words', about: 'Searches with one of your words in them, or one letter off. Searches Google anonymizes can’t be read, so they are on neither side.' },
+  words: { title: 'By your brand words', about: 'Searches with one of your words in them, or one letter off. Searches Google anonymizes can’t be read, so they aren’t counted as branded or non-branded.' },
   google: { title: 'By Google', about: 'Google decides which are branded, and you can’t change it. It counts the searches it anonymizes too, from 21 February 2026.' },
 } as const
 type Of = 'clicks' | 'impressions'
@@ -68,10 +68,10 @@ function Split({ site, by, asked, of, compared, saved, filter, add }: { site: Si
                   <tbody>
                     {row('Branded', 'yes', OURS, branded)}
                     {row('Not branded', 'no', REST, other)}
-                    {neither && neither[of] > 0 && <tr><td className="text-muted-foreground">{by === 'words' ? 'Anonymized by Google' : 'Not told by Google'}</td><td className="n">{count(neither[of])}</td><td className="n">{share(neither[of])}</td></tr>}
+                    {neither && neither[of] > 0 && <tr><td className="text-muted-foreground">{by === 'words' ? 'Anonymized by Google' : 'Not classified by Google'}</td><td className="n">{count(neither[of])}</td><td className="n">{share(neither[of])}</td></tr>}
                   </tbody>
                 </table>
-                {neither === null && <p className="mb-3 text-[12.5px] text-muted-foreground">Shares are of the searches told apart. There may be more.</p>}
+                {neither === null && <p className="mb-3 text-[12.5px] text-muted-foreground">Percentages only count searches that could be classified.</p>}
                 {data.missing > 0 && <p className="mb-3 text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'has' : 'have'} no answer{data.since && branded.points[0] && branded.points[0].start < data.since ? `. Google began on ${dayName(data.since, true)}` : ''}.</p>}
                 <Lines of={of} days={branded.points} lines={[
                   { name: 'Branded', color: OURS, values: branded.points.map((p) => p.now?.[of] ?? null) },
@@ -108,7 +108,7 @@ function Words({ site, now, close, saved }: { site: Site; now: BrandWords; close
       saved(await api.put<BrandWords>(`/sites/${site.id}/brand-words`, JSON.parse(sent)))
       close()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t save the brand words. Try again.')
       setBusy(false)
     }
   }
@@ -118,7 +118,7 @@ function Words({ site, now, close, saved }: { site: Site; now: BrandWords; close
         <form onSubmit={(e) => void submit(e)} className="contents">
           <DialogHeader>
             <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Brand words</DialogTitle>
-            <DialogDescription>What people call this site, one on each line. A word of five letters or more also matches with one letter wrong, missing, added or swapped, but never the first. Names of more than three words must be exact.</DialogDescription>
+            <DialogDescription>What people call this site, one on each line. Words of five letters or more also match with one typo after the first letter. Names longer than three words must match exactly.</DialogDescription>
           </DialogHeader>
           <textarea aria-label="Brand words" rows={4} spellCheck={false} autoFocus value={text} onChange={(e) => setText(e.target.value)} className={area} />
           {more.length > 0 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Suggested"><span className="text-muted-foreground">Suggested</span>{more.map((s) => <button key={s} type="button" className="btn max-w-full max-sm:h-10" onClick={() => setText([...has, s].join('\n'))}><Plus className="size-3.5" /><span className="truncate">{s}</span></button>)}</div>}
@@ -128,7 +128,7 @@ function Words({ site, now, close, saved }: { site: Site; now: BrandWords; close
               {found.error ? <p className="text-over">{found.error.message}</p>
                 : !found.data ? <p className="text-muted-foreground">Looking…</p>
                   : found.data.first === null ? <p className="text-muted-foreground">There are no searches to look in yet.</p>
-                    : found.data.clicks === null ? <p className="text-muted-foreground">Searches for the last 28 days aren’t in yet.</p>
+                    : found.data.clicks === null ? <p className="text-muted-foreground">Searches for the last 28 days haven’t been imported yet.</p>
                     : found.data.rows.length === 0 ? <p className="text-muted-foreground">No searches in the last 28 days have these.</p>
                       : (
                         <>

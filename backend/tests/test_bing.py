@@ -627,7 +627,7 @@ def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
     old = date.today() - timedelta(days=200)
     QueryTrafficDay.objects.update(day=old)
     one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
-    assert one["points"], "the list's own figures"
+    assert one["points"], "the list's own data"
     assert all(p["start"] > old.isoformat() for p in one["points"])
 
 

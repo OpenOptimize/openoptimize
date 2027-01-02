@@ -402,7 +402,7 @@ def _kept_text(node: dict, host: str, credentials: _Credentials | None) -> dict:
                 return word
             kept = _clean(word, host, credentials)
             if kept is _GONE:
-                return "[image address removed]"
+                return "[image URL removed]"
             return kept if isinstance(kept, str) and kept != word else word
 
         node = {**node, "text": _WORD.sub(plain, text)}
@@ -576,7 +576,7 @@ def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None
             raise HttpError(
                 413,
                 f"This brief already holds {_megabytes(settings.MAX_UPLOAD_BYTES_PER_BRIEF)} of images, "
-                "the most this install allows for one brief.",
+                "the most this server allows for one brief.",
             )
         return Upload.objects.create(
             workspace=brief.workspace,

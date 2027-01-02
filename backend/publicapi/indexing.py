@@ -27,13 +27,13 @@ router = Router()
 
 Stands = Literal["indexed", "not-indexed", "unknown"]
 Device = Literal["phone", "desktop"]
-Search = Annotated[str, Field(max_length=200, description="Words the title or address has to hold.")]
+Search = Annotated[str, Field(max_length=200, description="Words the title or URL has to hold.")]
 Limit = Annotated[int, Query(ge=1, le=5000)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000_000)]
 Direction = Literal["", "asc", "desc"]
-Address = Annotated[str, Field(min_length=1, max_length=2048, description="The page's full address.")]
-NOTES = Field(description="What to know before using these figures, in words.")
-CLICKS = Field(description="In the last 28 days with figures. Null without Search Console figures.")
+Address = Annotated[str, Field(min_length=1, max_length=2048, description="The page's full URL.")]
+NOTES = Field(description="What to know before using this data, in words.")
+CLICKS = Field(description="In the last 28 days with data. Null without Search Console data.")
 
 
 class ReasonRow(Schema):
@@ -57,7 +57,7 @@ class DayRow(Schema):
 
 
 class IndexOut(Schema):
-    checking: bool = Field(description="Whether Google is asked by itself, in turn.")
+    checking: bool = Field(description="Whether Google is checked automatically, in turn.")
     pages: int
     indexed: int
     not_indexed: int
@@ -80,11 +80,11 @@ class IndexedPage(Schema):
     checked: datetime | None = Field(description="When Google last answered for it.")
     tried: datetime | None = Field(description="When Google was last asked, with an answer or not.")
     error: Literal["", "no-answer", "bad-address"] = Field(
-        description="Why there was no answer that time: none came, or Google doesn't take the address."
+        description="Why there was no answer that time: none came, or Google doesn't take the URL."
     )
     changed: datetime | None
-    google_address: str = Field(description="The address Google shows instead. Empty when it is this one.")
-    own_address: str = Field(description="The address its canonical tag names. Empty when it is this one.")
+    google_address: str = Field(description="The URL Google shows instead. Empty when it is this one.")
+    own_address: str = Field(description="The URL its canonical tag names. Empty when it is this one.")
     dropped: datetime | None = Field(description="When it was first seen out of the index after being in it.")
     needs: list[listing.Need]
 
@@ -108,7 +108,7 @@ class RichRow(Schema):
 
 class ChangeRow(Schema):
     seen: datetime = Field(description="When it was noticed, which can be later than it happened.")
-    address: str = Field(description="The address it was about, when the page has moved since.")
+    address: str = Field(description="The URL it was about, when the page has moved since.")
     status: Stands
     reason: str
     google_address: str
@@ -144,7 +144,7 @@ class SitemapRow(Schema):
     errors: int
     google_pages: int | None = Field(description="How many pages Google found in it.")
     read: datetime | None = Field(description="When its file was last read here.")
-    holds: int | None = Field(description="How many addresses the file held then.")
+    holds: int | None = Field(description="How many URLs the file held then.")
     error: str = Field(description="Why the file couldn't be read the last time, if it couldn't.")
     away: int | None = Field(description="How many of them aren't among the site's pages.")
     indexed: int | None
@@ -161,8 +161,8 @@ class SitemapsOut(Schema):
 class CountsOut(Schema):
     passes: int
     fails: int
-    unsure: int = Field(description="Google has figures, but not both LCP and CLS.")
-    none: int = Field(description="Google has no figures. Not slow, and not fast: nobody knows.")
+    unsure: int = Field(description="Google has data, but not both LCP and CLS.")
+    none: int = Field(description="Google has no data. Not slow, and not fast: nobody knows.")
     unknown: int = Field(description="Google hasn't answered yet.")
 
 
@@ -191,7 +191,7 @@ class VitalsWholeOut(MeasuredOut):
     first_day: date | None
     last_day: date | None
     checked: datetime | None
-    measured: str = Field(description="The address the figures are for, when Google shortened it.")
+    measured: str = Field(description="The URL the data is for, when Google shortened it.")
     history: list[WeekRow] = Field(description="One for each week, the oldest first.")
 
 
@@ -199,13 +199,13 @@ class DeviceOut(VitalsWholeOut):
     pages: CountsOut
     clicks: CountsOut | None = Field(
         description="Google clicks by how the page they went to stands, from every kind of device, "
-        "in the last 28 days with figures. Null without Search Console figures."
+        "in the last 28 days with data. Null without Search Console data."
     )
 
 
 class VitalsOut(Schema):
-    checking: bool = Field(description="Whether Google is asked by itself, once a week.")
-    origin: str = Field(description="The whole site's figures are for all of this host.")
+    checking: bool = Field(description="Whether Google is checked automatically, once a week.")
+    origin: str = Field(description="The whole site's data is for all of this host.")
     pages: int
     phone: DeviceOut
     desktop: DeviceOut
@@ -246,8 +246,8 @@ def _pages(n: int, one: str, many: str) -> str:
 STUCK = {
     "connect": "its Google connection is gone",
     "reconnect": "the Google account has to be connected again",
-    "keys": "the install's Google keys were refused",
-    "api-off": "the Search Console API is off in the install's Google project",
+    "keys": "the server's Google keys were refused",
+    "api-off": "the Search Console API is off in the server's Google project",
     "no-access": "the Google account can no longer see it",
     "quota": "Google's limit for it is used up for now",
     "unreachable": "Google isn't answering",
@@ -255,7 +255,7 @@ STUCK = {
 OFF = "Checking is off, so {} can be out of date. It is turned on in the site's {} screen."
 # What is kept is a sentence for the app.
 ERRORS = {checking.BAD_ADDRESS: "bad-address", checking.NO_ANSWER: "no-answer"}
-NO_CLICKS = "There are no Search Console figures for the site, so clicks are null."
+NO_CLICKS = "There is no Search Console data for the site, so clicks are null."
 
 
 def _index_notes(standing: dict) -> list[str]:
@@ -291,7 +291,7 @@ def _index_notes(standing: dict) -> list[str]:
 def _vitals_notes(standing: dict, *devices: str) -> list[str]:
     notes = []
     if not standing["ready"]:
-        notes.append("This install has no Google key for Core Web Vitals, so nothing new comes in.")
+        notes.append("This server has no Google key for Core Web Vitals, so nothing new is imported.")
     elif not standing["on"]:
         notes.append(OFF.format("these", "Core Web Vitals"))
     elif standing["problem"]:
@@ -301,7 +301,7 @@ def _vitals_notes(standing: dict, *devices: str) -> list[str]:
         on = f"on {'phones' if device == 'phone' else 'desktops'}"
         if counts["none"]:
             notes.append(
-                f"Google has no figures {on} for {counts['none']:,} of {standing['pages']:,} pages, usually "
+                f"Google has no data {on} for {counts['none']:,} of {standing['pages']:,} pages, usually "
                 "as too few people visit them. They may be fast or slow."
             )
         if counts["unknown"]:
@@ -311,7 +311,7 @@ def _vitals_notes(standing: dict, *devices: str) -> list[str]:
     if standing["shares"]["phone"]["clicks"] is None:
         notes.append(NO_CLICKS)
     else:
-        notes.append("Clicks are from every kind of device, not only the one the figures are for.")
+        notes.append("Clicks are from every kind of device, not only the one the data is for.")
     return notes
 
 
@@ -409,7 +409,7 @@ def _page(workspace: Workspace, site_id: UUID, address: str) -> UUID:
     try:
         wanted = addresses.page_key(addresses.page_address(address))
     except ValueError:
-        raise HttpError(400, "That isn't a page's full address") from None
+        raise HttpError(400, "That isn't a page's full URL") from None
     pages = list(checking.listed(workspace, site_id).values_list("id", "address"))
     for id_, held in pages:
         if held == address:
@@ -420,7 +420,7 @@ def _page(workspace: Workspace, site_id: UUID, address: str) -> UUID:
                 return id_
         except ValueError:
             continue
-    raise HttpError(404, "The site has no page at that address")
+    raise HttpError(404, "The site has no page at that URL")
 
 
 @router.get(
@@ -433,7 +433,7 @@ def index_page(request: HttpRequest, site_id: UUID, address: Address):
     row = next((r for r in listing.everything(workspace, site.id) if r.id == page), None)
     found = listing.one(workspace, site.id, page)
     if row is None or found is None:
-        raise HttpError(404, "The site has no page at that address")
+        raise HttpError(404, "The site has no page at that URL")
     notes = []
     if row.status == "unknown":
         notes.append("Google hasn't answered for this page, so whether it is indexed isn't known.")
@@ -525,11 +525,11 @@ def web_vitals_page(request: HttpRequest, site_id: UUID, address: Address):
     workspace, site = _site(request, site_id)
     found = vitals.one(workspace, site.id, _page(workspace, site.id, address))
     if found is None:
-        raise HttpError(404, "The site has no page at that address")
+        raise HttpError(404, "The site has no page at that URL")
     says = {
-        "none": "Google has no figures for this page on {}, usually as too few people visit it. It may be "
+        "none": "Google has no data for this page on {}, usually as too few people visit it. It may be "
         "fast or slow.",
-        "unsure": "Google has too few figures on {} to say whether this page passes.",
+        "unsure": "Google has too little data on {} to say whether this page passes.",
         "unknown": "Google hasn't answered for this page on {} yet.",
     }
     notes = [
@@ -538,7 +538,7 @@ def web_vitals_page(request: HttpRequest, site_id: UUID, address: Address):
         if found[device]["state"] in says
     ]
     notes += [
-        f"The figures on {device}s are for {found[device]['measured']}, which Google counts together with it."
+        f"The data on {device}s is for {found[device]['measured']}, which Google counts together with it."
         for device in ("phone", "desktop")
         if found[device]["measured"]
     ]

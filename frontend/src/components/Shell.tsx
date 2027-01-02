@@ -118,7 +118,7 @@ function Account() {
           </div>
         </div>
         <NavLink to="/account" className="btn justify-center"><UserRound className="size-4" />Account</NavLink>
-        {workspace.role !== 'guest' && <NavLink to="/my-briefs" className="btn justify-center"><Inbox className="size-4" />Briefs given to me</NavLink>}
+        {workspace.role !== 'guest' && <NavLink to="/my-briefs" className="btn justify-center"><Inbox className="size-4" />Briefs shared with me</NavLink>}
         <button className="btn justify-center" onClick={() => void signOut()}><LogOut className="size-4" />Sign out</button>
       </PopoverContent>
     </Popover>
@@ -192,7 +192,7 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
             </button>
           ))}
           {sites.length > 1 && <button className="nav-item flex-none max-sm:h-10" onClick={() => go('/sites')}><LayoutGrid className="size-[18px]" />All sites</button>}
-          {sites.length > 1 && can('manage') && <button className="nav-item flex-none max-sm:h-10" aria-label={withOpen('Alerts for all sites', everywhere)} onClick={() => go('/alerts')}><Bell className="size-[18px]" />Alerts for all sites<Waiting n={everywhere} /></button>}
+          {sites.length > 1 && can('manage') && <button className="nav-item flex-none max-sm:h-10" aria-label={withOpen('All alerts', everywhere)} onClick={() => go('/alerts')}><Bell className="size-[18px]" />All alerts<Waiting n={everywhere} /></button>}
           {can('manage') && <button className="nav-item flex-none max-sm:h-10" onClick={() => go(add)}><Plus className="size-[18px]" />Add site</button>}
         </PopoverContent>
       </Popover>

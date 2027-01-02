@@ -46,7 +46,7 @@ def test_sites_are_compared_with_what_each_lacks_in_words(owner, read):
     assert sites[big]["figures"]["clicks"] == 28 * 60
     assert sites[big]["figures"]["change"]["clicks"] == -28 * 40
     assert sites[new]["figures"]["change"] is None
-    assert sites[new]["why"] == "its figures start after these dates do"
+    assert sites[new]["why"] == "its data starts after these dates do"
     assert any("Don't add sites up" in note for note in said["notes"])
     assert read("all-sites", start=str(LAST), end=str(LAST))["compared_with"]["end"] == str(LAST - DAY)
     read("all-sites", 400, start=str(LAST))
@@ -57,7 +57,7 @@ def test_other_dates_than_those_asked_for_are_said_or_refused(owner, read):
     first = LAST - DAY * 55
     said = read("all-sites", start=str(first - DAY * 9), end=str(LAST))
     assert said["start"] == str(first)
-    assert any(f"these are for {first} to {LAST}" in note for note in said["notes"])
+    assert any(f"this is for {first} to {LAST}" in note for note in said["notes"])
     assert "compared with nothing" in " ".join(said["notes"])
     said = read("all-sites", compare="last_year")
     assert "compared with the days just before instead" in " ".join(said["notes"])
@@ -65,7 +65,7 @@ def test_other_dates_than_those_asked_for_are_said_or_refused(owner, read):
     read("all-sites/across", 400, start=str(LAST), end=str(first))
     said = read("all-sites/across", start=str(first), end=str(LAST))
     assert (said["compared_with"], said["changed"]) == (None, [])
-    assert "no earlier figures to compare with" in " ".join(said["notes"])
+    assert "no earlier data to compare with" in " ".join(said["notes"])
     # Competing compares nothing, so nothing is said of a comparison.
     said = read("all-sites/across", what="competing", start=str(first), end=str(LAST))
     assert (said["compared_with"], [n for n in said["notes"] if "compared" in n]) == (None, [])
@@ -124,7 +124,7 @@ def test_a_group_has_a_total_that_names_who_is_left_out(owner, read):
     assert total["figures"]["clicks"] == 28 * 60
     assert [s["name"] for s in total["counted"]] == ["big"]
     assert [(s["name"], s["said"]) for s in total["left_out"]] == [
-        ("new", "its figures start after these dates do")
+        ("new", "its data starts after these dates do")
     ]
     read("all-sites", 404, group=big)
 

@@ -26,9 +26,9 @@ type Listing = { properties: Listed[]; problems: WorkspaceProperties['problems']
 const PRODUCTS: Record<GoogleProduct, { title: string; short: string; what: string; reads: string; guide: string; off: string; list: () => Promise<Listing> }> = {
   search_console: {
     title: 'Google Search Console', short: 'Search Console', guide: GOOGLE_GUIDE,
-    what: 'The searches that show your sites in Google, with clicks, impressions and position.',
+    what: 'Clicks, impressions, CTR and position for your sites in Google Search.',
     reads: 'Google asks you to choose an account and let OpenOptimize read its Search Console data and see its email address. It can’t change anything.',
-    off: 'The Search Console API is off for this install’s keys, so properties can’t be listed.',
+    off: 'The Search Console API is off for this server’s keys, so properties can’t be listed.',
     list: async () => {
       const { properties, problems } = await api.get<WorkspaceProperties>('/search-console/properties')
       return { problems, properties: properties.map((p) => ({ ...p, key: p.site_url, name: p.site_url.replace(/^sc-domain:/, ''), note: '', create: `/settings/sites?add=${encodeURIComponent(p.site_url)}` })) }
@@ -38,7 +38,7 @@ const PRODUCTS: Record<GoogleProduct, { title: string; short: string; what: stri
     title: 'Google Analytics', short: 'Analytics', guide: ANALYTICS_GUIDE,
     what: 'What people do once they reach your sites: visits, engagement, key events and revenue.',
     reads: 'Google asks you to choose an account and let OpenOptimize read its Google Analytics data and see its email address. It can’t change anything.',
-    off: 'Google Analytics needs two APIs turned on in this install’s Google project, and one is off. The guide says which.',
+    off: 'Google Analytics needs two APIs turned on in this server’s Google project, and one is off. The guide says which.',
     list: async () => {
       const { properties, problems } = await api.get<WorkspaceAnalytics>('/analytics/properties')
       return { problems, properties: properties.map((p) => ({ ...p, key: p.number, note: [p.in_account, p.number].filter(Boolean).join(' · '), create: null })) }
@@ -62,9 +62,9 @@ const OUTCOMES: Record<string, Said> = {
   expired: { tone: 'over', text: 'That connection attempt had expired or was already used. If the account isn’t listed below, try again.' },
   moved: { tone: 'over', text: 'Not connected: you moved to another workspace or signed out part way. Try again from here.' },
   'not-allowed': { tone: 'over', text: 'Not connected: only an owner or admin can connect Google.' },
-  replaced: { tone: 'over', text: 'Not changed: someone else connected or disconnected Google while you were there. What stands now is below.' },
-  busy: { tone: 'over', text: 'Not connected: another connection was just being ended at Google. Try again in a minute.' },
-  keys: { tone: 'over', text: 'Not connected: Google refused this install’s keys. Check them against the guide.' },
+  replaced: { tone: 'over', text: 'Not changed: someone else connected or disconnected Google while you were there. The current connections are below.' },
+  busy: { tone: 'over', text: 'Not connected: another account was being disconnected. Try again in a minute.' },
+  keys: { tone: 'over', text: 'Not connected: Google refused this server’s keys. Check them against the guide.' },
   failed: { tone: 'over', text: 'Not connected: Google didn’t finish the connection. Try again in a minute.' },
 }
 
@@ -147,7 +147,7 @@ function afterwards(properties: GoogleAfter['properties']): string[] {
     groups.set(key, group)
   }
   return [...groups.values()].map(({ by, sure, names }) => {
-    if (by === null) return `No other account can see ${listed(names)}, so new figures stop. History is kept.`
+    if (by === null) return `No other account can see ${listed(names)}, so new data stops. History is kept.`
     const who = by || 'Another connected account'
     return sure ? `${who} will take over ${listed(names)}.` : `${who} may take over ${listed(names)}, but Google couldn’t be asked just now. History is kept either way.`
   })
@@ -219,14 +219,14 @@ function Row({ account, guide, label, status, covered, onReconnect, onDisconnect
         </p>
         {lost && (
           <p className="text-[12.5px] text-(--over-fg)">
-            Google no longer accepts this account. {covered ? 'Your other accounts can read every property this workspace uses.' : 'Reconnect it to get new figures.'}{' '}
+            Google no longer accepts this account. {covered ? 'Your other accounts can read every property this workspace uses.' : 'Reconnect it to get new data.'}{' '}
             <a className={link} href={guide} target="_blank" rel="noreferrer">Why this happens</a>
           </p>
         )}
-        {!lost && !account.email && status.configured && <p className="text-[12.5px] text-muted-foreground">Reconnect it to show its address.</p>}
+        {!lost && !account.email && status.configured && <p className="text-[12.5px] text-muted-foreground">Reconnect to show its email address.</p>}
         {account.problem === 'keys' && (
           <p className="text-[12.5px] text-(--over-fg)">
-            Google refused this install’s keys. <a className={link} href={guide} target="_blank" rel="noreferrer">Check them against the guide</a>
+            Google refused this server’s keys. <a className={link} href={guide} target="_blank" rel="noreferrer">Check them against the guide</a>
           </p>
         )}
       </div>
@@ -245,7 +245,7 @@ function Row({ account, guide, label, status, covered, onReconnect, onDisconnect
 }
 
 const PROBLEMS: Record<string, string> = {
-  keys: 'Google refused this install’s keys, so properties can’t be listed.',
+  keys: 'Google refused this server’s keys, so properties can’t be listed.',
   unreachable: 'Google didn’t answer, so some properties can’t be listed just now.',
 }
 
@@ -410,11 +410,11 @@ function Product({ product, data, error, loading, said, onEnded }: {
       {data && !data.configured && (
         <div className="box mt-4 px-4 py-4 text-muted-foreground max-sm:px-3.5">
           <p>
-            This install has no Google keys yet, so there is nothing to connect.{' '}
+            This server has no Google credentials yet. Add them to connect an account.{' '}
             <a className={link} href={guide} target="_blank" rel="noreferrer">How to add them</a>
           </p>
           <p className="mt-2">
-            The redirect address to give Google: <code className="font-mono text-[12.5px] text-foreground wrap-anywhere">{`${window.location.origin}/api/google/callback`}</code>
+            The redirect URL to give Google: <code className="font-mono text-[12.5px] text-foreground wrap-anywhere">{`${window.location.origin}/api/google/callback`}</code>
           </p>
         </div>
       )}
@@ -441,7 +441,7 @@ function Product({ product, data, error, loading, said, onEnded }: {
             onEnded(now, ended === 'untold'
               ? { tone: 'over', text: `${gone} here, but Google couldn’t be told. Remove OpenOptimize there too.`, remove: true }
               : ended === 'shared'
-                ? { tone: 'low', text: `${gone}. OpenOptimize may still have access at Google, as something else here may use the account. To end that too, remove it there.`, remove: true }
+                ? { tone: 'low', text: `${gone}. OpenOptimize may still have access at Google, because another connection here may use this account. To remove access fully, remove it in your Google account.`, remove: true }
                 : { tone: 'low', text: `${gone}.` })
           }}
         />

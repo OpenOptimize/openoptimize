@@ -40,7 +40,7 @@ CLIENT_ID = "client-id.apps.googleusercontent.com"
 
 
 def id_token(**claims) -> str:
-    """What Google says about the account. Only the middle part is read."""
+    """Status by reason about the account. Only the middle part is read."""
     said = {"iss": google.ISSUER, "aud": CLIENT_ID, "sub": "1001", "email": "sam@agency.example", **claims}
     body = base64.urlsafe_b64encode(json.dumps(said).encode()).rstrip(b"=").decode()
     return f"header.{body}.signature"

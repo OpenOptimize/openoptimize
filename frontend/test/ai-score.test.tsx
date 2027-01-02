@@ -120,7 +120,7 @@ describe('the AI search score', () => {
   it('says why there is no score, and never offers a check that could not give one', () => {
     const few = withAi({ facts: FACTS.slice(0, 2) })
     const html = show(few, control(few, null))
-    expect(html).toContain('too little for a fair score')
+    expect(html).toContain('didn’t agree on enough facts to score')
     expect(html).toContain(FACTS[0]!.text)
     expect(html).not.toContain('Check the draft')
     expect(show(plain, control(plain, null))).toContain('built before AI answers were collected')

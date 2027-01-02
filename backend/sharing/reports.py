@@ -20,10 +20,10 @@ from .models import SiteReport
 from .sections import LISTS, NO_CHANGE, SECTIONS, SECTIONS_MOST, Section
 from .shows import About, Measure, OnlyOut, Shows, View, told, view
 
-NONE_YET = "There are no figures for these dates."
+NONE_YET = "There is no data for these dates."
 DATES_GONE = (
-    "Some of the figures for this report’s dates are no longer here, so nothing can be added to it. "
-    "Build another report."
+    "Some of the data for this report’s dates has been deleted, so you can’t add sections. "
+    "Build a new report."
 )
 
 
@@ -81,7 +81,7 @@ def checked(given: ReportIn) -> None:
         if kind is None:
             raise HttpError(400, "Choose what the report has in it.")
         if not kind.has(about.type):
-            raise HttpError(400, f"Google gives no figures for “{kind.name}” for this kind of search.")
+            raise HttpError(400, f"Google gives no data for “{kind.name}” for this kind of search.")
         if kind.change and ("clicks" not in about.measures or about.compare == "none"):
             raise HttpError(400, f"“{kind.name}”: {NO_CHANGE[0].lower()}{NO_CHANGE[1:]}")
         if section.kind == "notes" and not section.text.strip():
@@ -177,7 +177,7 @@ def keep(workspace: Workspace, site_id, given: ReportIn, was: SiteReport | None 
         periods = seen.asked.periods if seen.asked else []
         if periods != [(span.start, span.end) for span in before.periods]:
             raise HttpError(400, DATES_GONE)
-        later = f"Worked out on {exports.day(timezone.localdate())}, later than the rest of this report."
+        later = f"Updated on {exports.day(timezone.localdate())}, later than the rest of this report."
         for name, answer in answers(seen, new).items():
             have[name] = {**answer, "notes": [later, *answer["notes"]]}
     return {**before.model_dump(mode="json"), "answers": have}, False

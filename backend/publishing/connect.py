@@ -47,8 +47,8 @@ PROBLEMS = wordpress.PROBLEMS | {
     "different": "That's a different WordPress site. Add it as a new connection instead.",
     "gone": "That connection no longer exists. Reload and try again.",
     "already": "That WordPress site is already connected here. Reconnect it from the list instead.",
-    "address": "OpenOptimize can't connect to that address.",
-    "private": "That address is inside a private network, so OpenOptimize can't connect to it.",
+    "address": "OpenOptimize can't connect to that URL.",
+    "private": "That URL is inside a private network, so OpenOptimize can't connect to it.",
     "unreachable": requests.OFFLINE,
     "signed_out": (
         "You were signed out of OpenOptimize part way through, so nothing was connected. Connect the site "

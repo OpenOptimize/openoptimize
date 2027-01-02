@@ -94,10 +94,10 @@ def look_daily() -> None:
 def _log(look: Look) -> tuple[CrawlerLog, set[date]]:
     log = logs.of_site(look.workspace, look.site.id)
     if log is None or look.day is None:
-        raise CannotSay("There is no log.")
+        raise CannotSay("No log data yet. Add it on the Crawlers screen.")
     if figures.suspect(log, (look.day - DAY * (WEEK - 1), look.day)):
         # They would all seem to have gone.
-        raise CannotSay("Nearly every request fails its check, so the log may have a proxy's addresses.")
+        raise CannotSay("Nearly every request fails its check, so the log may have a proxy's IP addresses.")
     return log, set(figures.days_held(log))
 
 
@@ -168,8 +168,8 @@ def _pages(log: CrawlerLog, rows: QuerySet) -> list[Item]:
 
 
 class Stopped(Schema):
-    days: int = Field(default=5, ge=2, le=21, title="Days without it")
-    least: int = Field(default=20, ge=1, title="Fewest requests in the 28 days before")
+    days: int = Field(default=5, ge=2, le=21, title="Days without a visit")
+    least: int = Field(default=20, ge=1, title="Minimum requests in the 28 days before")
 
 
 def stopped(look: Look) -> list[Found]:
@@ -219,7 +219,7 @@ def stopped(look: Look) -> list[Found]:
         found.append(
             Found(
                 subject=crawler,
-                title=f"{name} stopped coming",
+                title=f"{name} stopped crawling",
                 severity=LOOK if search else WATCH,
                 what=f"It asked for pages on {came} of {_count(len(before), 'day')} up to {_on(last)}, and "
                 f"on none of the {len(since)} since that other crawlers came on.",
@@ -243,13 +243,13 @@ def stopped(look: Look) -> list[Found]:
 
 class Errors(Schema):
     percent: float = Field(default=100, gt=0, title="Rose by at least (%)")
-    least: int = Field(default=20, ge=1, title="Fewest more errors in 7 days")
+    least: int = Field(default=20, ge=1, title="Minimum extra errors in 7 days")
 
 
 ERRORS = {
-    "server": ("Crawlers get server errors more often", "Pages answered with 500 or over."),
+    "server": ("More server errors for crawlers", "Pages answered with 500 or over."),
     "missing": (
-        "Crawlers find pages missing more often",
+        "More 404s for crawlers",
         "Pages that worked before, or are in your sitemaps, answered with 404 or 410.",
     ),
 }
@@ -396,7 +396,7 @@ def _share(part: int, whole: int) -> float | None:
 
 class Blocked(Schema):
     percent: float = Field(default=50, gt=0, le=100, title="Refused at least (%)")
-    least: int = Field(default=10, ge=1, title="Fewest refused in 7 days")
+    least: int = Field(default=10, ge=1, title="Minimum blocked requests in 7 days")
 
 
 def blocked(look: Look) -> list[Found]:
@@ -435,7 +435,7 @@ def blocked(look: Look) -> list[Found]:
         found.append(
             Found(
                 subject=crawler,
-                title=f"{name} is being turned away",
+                title=f"{name} is being blocked",
                 severity=LOOK if figures.kind_of(crawler) == Kind.AI_ANSWERS else WATCH,
                 what=f"{no:,} of its {_count(every, 'request')} for pages in the 7 days up to "
                 f"{_on(look.day)} were refused, with {answered}.",
@@ -474,7 +474,7 @@ def _came_lately(pages: QuerySet, crawler: str, day: date) -> bool:
 
 
 class Silent(Schema):
-    days: int = Field(default=3, ge=1, le=28, title="Days without anything")
+    days: int = Field(default=3, ge=1, le=28, title="Days without log data")
 
 
 def silent(look: Look) -> list[Found]:
@@ -501,7 +501,7 @@ def silent(look: Look) -> list[Found]:
     still = timezone.now() - log.received_at < DAY * look.settings.days
     return [
         Found(
-            title="Crawlers' requests stopped coming in",
+            title="Crawler logs stopped arriving",
             severity=LOOK,
             what=(
                 f"Requests still arrive, and none since {_on(last)} was from a crawler."

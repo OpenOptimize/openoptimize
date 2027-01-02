@@ -53,7 +53,7 @@ it('keeps the invite dialog open while an email is sending, so a failure is not 
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(email, 'alex@example.com')
       email.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await act(async () => button('Make invite link').closest('form')!.requestSubmit())
+    await act(async () => button('Create invite link').closest('form')!.requestSubmit())
     await act(async () => button('Send by email').click())
 
     const done = button('Done')

@@ -119,11 +119,11 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 const LIMITS: [string, string, [keyof SiteLimits, string, number, 'any' | 1][]][] = [
-  ['Losing clicks', 'Over 28 days, against the 28 before. A page has to pass both.', [
+  ['Losing clicks', 'Over 28 days, against the 28 before. A page must meet both.', [
     ['losing_percent', 'Lost at least this % of its own clicks', 0.1, 'any'],
     ['losing_share', 'And at least this % of the site’s clicks', 0, 'any'],
-    ['losing_least', 'But never fewer clicks than', 1, 1],
-    ['losing_most', 'And never needing more than', 1, 1],
+    ['losing_least', 'Always require at least (clicks)', 1, 1],
+    ['losing_most', 'Never require more than (clicks)', 1, 1],
   ]],
   ['Close to the top', 'Over 28 days.', [
     ['close_from', 'Position from', 1, 'any'],
@@ -160,7 +160,7 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
       await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
       onSaved()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t save the site. Try again.')
       setBusy(false)
     }
   }
@@ -209,20 +209,20 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
                 )
               })}
             </div>
-            <span className="text-[12.5px] text-muted-foreground">English only in this release. The main country is the one its searches use first.</span>
+            <span className="text-[12.5px] text-muted-foreground">English only for now. The main country is the one its searches use first.</span>
           </fieldset>
 
-          <Field label="Sitemaps" hint="One address per line, read by Find pages. With this and Pages both empty, it looks in robots.txt, then at /sitemap.xml.">
+          <Field label="Sitemaps" hint="One URL per line, read by Find pages. With this and Pages both empty, it looks in robots.txt, then at /sitemap.xml.">
             <textarea rows={2} className={area} value={d.sitemaps} onChange={(e) => set('sitemaps', e.target.value)} placeholder="https://example.com/sitemap.xml" />
           </Field>
-          <Field label="Pages" hint="Page addresses to add by hand, one per line.">
+          <Field label="Pages" hint="Page URLs to add by hand, one per line.">
             <textarea rows={2} className={area} value={d.pages} onChange={(e) => set('pages', e.target.value)} placeholder="https://example.com/au/gutter-guards" />
           </Field>
 
           <details className="box px-3 py-2">
             <summary className="cursor-pointer font-medium">Reading the site</summary>
             <div className="mt-3 flex flex-col gap-3 pb-1">
-              <Field label="Pages a second" hint="How fast pages will be read, at most. Between 0.1 and 10.">
+              <Field label="Pages per second" hint="How fast pages will be read, at most. Between 0.1 and 10.">
                 <Input type="number" inputMode="decimal" min={0.1} max={10} step="any" value={d.rate} onChange={(e) => set('rate', e.target.value)} className="h-9 w-28" />
               </Field>
               <label className="flex items-center gap-2.5">
@@ -237,9 +237,9 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
               </Field>
               <label className="flex items-center gap-2.5">
                 <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={d.suffixFound} onChange={(e) => set('suffixFound', e.target.checked)} />
-                Find the title ending from the page titles
+                Detect the title suffix automatically
               </label>
-              <Field label="Title ending" hint="The end your page titles share, such as | Example. It's left off when a title names a page.">
+              <Field label="Title suffix" hint="The end your page titles share, such as | Example. It's left off when a title names a page.">
                 <Input value={d.titleSuffix} disabled={d.suffixFound} onChange={(e) => set('titleSuffix', e.target.value)} placeholder="| Example" className="h-9 font-mono text-[12.5px]" />
               </Field>
             </div>
@@ -309,7 +309,7 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
         ...(eraseVisits ? visits.map((p): Erase => ({ product: 'analytics', id: p.id })) : []),
       ])
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t delete the site. Try again.')
       setBusy(false)
     }
   }
@@ -320,7 +320,7 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Delete {site.name}?</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            {site.briefs > 0 ? `${briefs}, written for no site.` : 'No brief is written for it.'}
+            {site.briefs > 0 ? `${briefs}, with no site.` : 'No brief is written for it.'}
             {site.is_default ? ' The oldest site left becomes the default.' : ''}
             {' Any WordPress connected to it is disconnected.'}
           </DialogDescription>
@@ -361,7 +361,7 @@ function found(site: Site): string {
   if (BUSY.has(site.find_status)) return 'Finding pages…'
   // Pages with clicks are listed before anyone has looked for the rest.
   if (site.find_status === 'idle' && site.page_count > 0) return `${pages(site.page_count)} listed so far`
-  if (site.find_status === 'idle') return 'Pages not found yet'
+  if (site.find_status === 'idle') return 'No pages listed yet'
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
@@ -404,7 +404,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
         <p className="text-[12.5px] text-muted-foreground" aria-live="polite">
           {found(site)}
           {site.page_count > 0 && !BUSY.has(site.find_status) && (
-            <span> · reading them all costs at most {usd(site.read_cost_max)}, and nothing when the site allows plain reads</span>
+            <span> · reading them all costs at most {usd(site.read_cost_max)}, and nothing if the site doesn’t block us</span>
           )}
         </p>
         {site.find_status === 'failed' && site.find_error && (
@@ -439,7 +439,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
             {site.find_problems.length > 0 && (
               <><dt>Couldn't read</dt><dd className="min-w-0 break-all">{site.find_problems.join('; ')}</dd></>
             )}
-            <dt>Title ending</dt>
+            <dt>Title suffix</dt>
             <dd className="min-w-0 break-all">
               {site.title_suffix ? <span className="font-mono">{site.title_suffix}</span> : 'None'}
               {site.title_suffix_set ? ' (set by hand)' : ' (found from the page titles)'}
@@ -550,7 +550,7 @@ export function Sites() {
     try {
       await api.post(`/sites/${site.id}/find-pages`, {})
     } catch (err) {
-      setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setFindError(err instanceof ApiError ? err.message : 'Couldn’t check for new pages. Try again.')
     }
     void reload()
   }
@@ -560,7 +560,7 @@ export function Sites() {
     try {
       await askToRead(site)
     } catch (err) {
-      setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setFindError(err instanceof ApiError ? err.message : 'Couldn’t read the pages. Try again.')
     }
     void reload()
   }

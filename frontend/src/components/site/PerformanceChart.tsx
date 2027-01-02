@@ -87,9 +87,9 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
           <div className={`flex min-h-[30px] min-w-0 flex-wrap ${small ? 'w-full' : 'flex-1'} items-center gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground`}>
             {(compared || changing.length > 0) && <span className="flex items-center gap-2"><Mark color="currentColor" />{named(period)}</span>}
             {compared && <span className="flex items-center gap-2"><Mark color="currentColor" dashed />{named(compared)}</span>}
-            {changing.length > 0 && <span className="flex items-center gap-2"><svg aria-hidden width="16" height="4" className="flex-none"><line x1="1" x2="16" y1="2" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" /></svg>May still change</span>}
+            {changing.length > 0 && <span className="flex items-center gap-2"><svg aria-hidden width="16" height="4" className="flex-none"><line x1="1" x2="16" y1="2" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" /></svg>Not final yet</span>}
           </div>
-          {more && <Link to={more} aria-label="See all: Performance" className="mr-auto flex min-h-[30px] items-center text-[12.5px] text-muted-foreground hover:text-foreground max-sm:min-h-10">See all</Link>}
+          {more && <Link to={more} aria-label="Open in Search Console" className="mr-auto flex min-h-[30px] items-center text-[12.5px] text-muted-foreground hover:text-foreground max-sm:min-h-10">Open in Search Console</Link>}
           <MarksBar />
           <SearchPicture subject={subject} measures={measures.filter((m) => keys.includes(m))} others={others.filter((l) => keys.includes(l.key))} now={now} before={before} points={all} changing={changing.length} period={period} compared={compared} />
         </div>
@@ -119,7 +119,7 @@ function Plot({ lines, points, height, mixed }: { lines: ChartLine[]; points: Dr
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
   const was = (p: Drawn) => (p.before_start && p.before_end ? named({ start: p.before_start, end: p.before_end }) : '')
   if (!points.length) return null
-  const say = (p: Drawn, n: number) => `${named(p)}: ${p.now || mixed ? lines.map((l) => `${name(l)} ${l.show(l.values[n] ?? null)}${was(p) ? `, was ${l.show(l.before[n] ?? null)}` : ''}`).join('. ') : 'missing'}${p.changing ? '. May still change' : ''}`
+  const say = (p: Drawn, n: number) => `${named(p)}: ${p.now || mixed ? lines.map((l) => `${name(l)} ${l.show(l.values[n] ?? null)}${was(p) ? `, was ${l.show(l.before[n] ?? null)}` : ''}`).join('. ') : 'missing'}${p.changing ? '. Not final yet' : ''}`
   return (
     <div ref={box} className="relative" style={{ minHeight: height + 20 }} onPointerLeave={() => setAt(null)}>
       {width > 0 && (
@@ -189,7 +189,7 @@ function Plot({ lines, points, height, mixed }: { lines: ChartLine[]; points: Dr
               ))}
             </tbody>
           </table>
-          {tip.changing && <span className="block text-muted-foreground">May still change</span>}
+          {tip.changing && <span className="block text-muted-foreground">Not final yet</span>}
           {tip.part && tip.start !== tip.end && <span className="block text-muted-foreground">Some days are missing</span>}
           <MarkLines marks={marks.at(at)} point={tip} />
         </Tip>

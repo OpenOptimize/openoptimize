@@ -75,16 +75,16 @@ export function registerAnalytics(server: McpServer, api: OpenOptimizeApi): void
   server.registerTool(
     'get_analytics_data',
     {
-      title: 'Read Google Analytics figures',
+      title: 'Read Google Analytics data',
       description:
-        'A site’s stored Google Analytics figures: sessions, new people, engagement, key events and revenue, split by date, channel, source, AI tool, landing page, country, device or key event. ' +
+        'A site’s stored Google Analytics data: sessions, new people, engagement, key events and revenue, split by date, channel, source, AI tool, landing page, country, device or key event. ' +
         'These are visits from everywhere, not only search, and Google never says which search a visit or key event came from. Never add or match them to Search Console clicks. Read the notes and pass on any that matter.',
       inputSchema: z.strictObject({
         ...shared,
         what: z.enum(WHAT).optional().describe('What to split by (default dates)'),
         only: z.enum(ONLY).optional().describe('Count only the visits of one row of a list. Then split by pages or dates'),
         value: z.string().optional().describe('That row’s name, as its list gives it. For ai, leave it out for every AI tool together'),
-        page: z.string().optional().describe('Count only visits that began on this page’s address'),
+        page: z.string().optional().describe('Count only visits that began on this page’s URL'),
         sort: z.enum(SORTS).optional(),
         descending: z.boolean().optional(),
       }),
@@ -100,7 +100,7 @@ export function registerAnalytics(server: McpServer, api: OpenOptimizeApi): void
     {
       title: 'Find missing pages people land on',
       description:
-        'Addresses people opened that a site has no page at, from Google Analytics, most viewed first: where they came from, which an AI tool likely made up, and the site’s page with the most similar address. ' +
+        'URLs people opened that a site has no page at, from Google Analytics, most viewed first: where they came from, which an AI tool likely made up, and the site’s page with the most similar URL. ' +
         'The closest page is a suggestion to check before redirecting. Nothing is changed.',
       inputSchema: z.strictObject(shared),
       annotations: READS,

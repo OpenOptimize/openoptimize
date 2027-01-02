@@ -49,7 +49,7 @@ function Screen({ site }: { site: Site }) {
   if (waits !== moving) setMoving(waits)
   const fetching = useImport(`/sites/${site.id}/analytics/import`, {}, data?.search, reload)
   const narrowed = !!q || !!get('show')
-  const words = <button className="btn max-sm:h-10" onClick={() => setChoosing(true)}>Change the wording</button>
+  const words = <button className="btn max-sm:h-10" onClick={() => setChoosing(true)}>Change which titles count</button>
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
@@ -68,23 +68,23 @@ function Screen({ site }: { site: Site }) {
               <Link to={`/sites/${site.id}/analytics`} className="btn max-sm:h-10"><ArrowLeft aria-hidden className="size-3.5" />Analytics</Link>
               <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                 <Search aria-hidden className="size-3.5 flex-none" />
-                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search addresses" aria-label="Search addresses" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
               </label>
-              <Pick label="Show" value={get('show')} set={(v) => change({ show: v })} options={[['', 'All addresses'], ['ai', 'From AI tools'], ['was_page', 'Have been pages here']]} />
+              <Pick label="Show" value={get('show')} set={(v) => change({ show: v })} options={[['', 'All URLs'], ['ai', 'From AI tools'], ['was_page', 'Used to exist']]} />
               {words}
               <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/not-found.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
             </div>
-            <p className="text-[12.5px] text-muted-foreground">Pages whose title says there is nothing there, such as “{data.titles[0]}”. Google Analytics doesn’t say how a page answered, so one with another title isn’t here. To fix an address, send it to a page that helps, or put the page back.</p>
+            <p className="text-[12.5px] text-muted-foreground">Pages whose title says there is nothing there, such as “{data.titles[0]}”. Google Analytics doesn’t record status codes, so 404 pages with other titles are missed. To fix one, redirect it or restore the page.</p>
             {data.missing > 0 && !data.absent && !importing && <p className="text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'isn’t' : 'aren’t'} in, so views can be too low.</p>}
-            {!!data.search.before && !data.absent && !data.compared && <p className="text-[12.5px] text-muted-foreground">Some days of either period aren’t in, so views aren’t compared.</p>}
-            {data.partial && !data.absent && <p className="text-[12.5px] text-muted-foreground">Google estimated some of these figures or left small numbers out.</p>}
+            {!!data.search.before && !data.absent && !data.compared && <p className="text-[12.5px] text-muted-foreground">Some days of either period haven’t been imported, so views aren’t compared.</p>}
+            {data.partial && !data.absent && <p className="text-[12.5px] text-muted-foreground">Google estimated some of this data or left small numbers out.</p>}
           </div>
           <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
             {!data.search.period ? null : data.absent ? (
-              data.refused ? <Blank title="Google won’t give these figures for this site" /> : !data.coming ? <Blank title="Pages not found haven’t come in yet"><p className="max-w-[420px] text-muted-foreground">They come with the next import.</p>{fetching.button}{fetching.problem}</Blank> : <Blank title="Pages not found are still coming in"><p className="max-w-[420px] text-muted-foreground">Google is asked for each day on its own, the newest first. This screen looks again by itself.</p></Blank>
+              data.refused ? <Blank title="Google won’t give this data for this site" /> : !data.coming ? <Blank title="Pages not found haven’t been imported yet"><p className="max-w-[420px] text-muted-foreground">They come with the next import.</p>{fetching.button}{fetching.problem}</Blank> : <Blank title="Pages not found are still importing"><p className="max-w-[420px] text-muted-foreground">Google is asked for each day on its own, the newest first. This screen updates automatically.</p></Blank>
             ) : data.rows.length === 0 ? (
-              narrowed ? <Blank title="No addresses match"><button className="btn" onClick={() => { setText(''); change({ q: '', show: '' }) }}>Clear</button></Blank>
-                : <Blank title="Nobody landed on a missing page"><p className="max-w-[420px] text-muted-foreground">If your missing pages have another title, say what it is.</p>{words}</Blank>
+              narrowed ? <Blank title="No URLs match"><button className="btn" onClick={() => { setText(''); change({ q: '', show: '' }) }}>Clear</button></Blank>
+                : <Blank title="Nobody landed on a missing page"><p className="max-w-[420px] text-muted-foreground">If your 404 page has a different title, add it.</p>{words}</Blank>
             ) : <ul className="divide-y border-t">{data.rows.map((row) => <Row key={row.name} site={site} row={row} uneven={!!data.search.before && !evenly(data.search)} />)}</ul>}
           </div>
         </div>
@@ -103,20 +103,20 @@ function Row({ site, row, uneven }: { site: Site; row: NotFoundRow; uneven: bool
       <div className="min-w-0">
         <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="font-medium wrap-anywhere hover:underline">{shortAddress(row.address, site.home)}<ExternalLink aria-hidden className="ml-1 inline size-3 align-baseline text-muted-foreground" /></a>
         <span className="block truncate text-[12.5px] text-muted-foreground" title={row.title}>{row.title}</span>
-        {row.made_up && <span className="block text-[12.5px] text-over" title="An AI tool sent someone here, and this site was never seen to have a page at this address.">Likely made up by {row.ai[0]!.source}</span>}
-        {row.was_page && <span className="block text-[12.5px] text-over" title="This site has had a page at this address. If it still works, its title only sounds like a missing one.">Has been a page here</span>}
+        {row.made_up && <span className="block text-[12.5px] text-over" title="An AI tool sent someone here, and this site was never seen to have a page at this URL.">Probably invented by {row.ai[0]!.source}</span>}
+        {row.was_page && <span className="block text-[12.5px] text-over" title="This site has had a page at this URL. If it still works, its title only sounds like a missing one.">Has been a page here</span>}
       </div>
       <div className="col-start-1 min-w-0 text-[12.5px] @4xl:col-start-auto">
         <span className="block text-muted-foreground">Came from</span>
-        {row.came.map((one) => <span key={one.source} className="block truncate" title={one.source || 'Google doesn’t know'}>{from(one.source)} <span className="tabular-nums text-muted-foreground">{count(one.views)}</span></span>)}
+        {row.came.map((one) => <span key={one.source} className="block truncate" title={one.source || 'Unknown source'}>{from(one.source)} <span className="tabular-nums text-muted-foreground">{count(one.views)}</span></span>)}
         {row.more > 0 && <span className="block text-muted-foreground">and {count(row.more)} more</span>}
       </div>
       <div className="col-start-1 min-w-0 text-[12.5px] @4xl:col-start-auto">
         <span className="block text-muted-foreground">Closest page</span>
-        {row.nearest ? <a href={row.nearest.address} target="_blank" rel="noreferrer" title={row.nearest.address} className="block wrap-anywhere font-medium hover:underline">{row.nearest.title || shortAddress(row.nearest.address, site.home)}</a> : <span>None with a similar address</span>}
+        {row.nearest ? <a href={row.nearest.address} target="_blank" rel="noreferrer" title={row.nearest.address} className="block wrap-anywhere font-medium hover:underline">{row.nearest.title || shortAddress(row.nearest.address, site.home)}</a> : <span>None with a similar URL</span>}
       </div>
       <div className="col-start-2 row-start-1 text-right tabular-nums @4xl:col-start-4">
-        <span className="block font-medium" title="Times this address was viewed">{count(row.views)}</span>
+        <span className="block font-medium" title="Times this URL was viewed">{count(row.views)}</span>
         {/* Fewer people on a missing page is the better way. */}
         {uneven && row.before !== null ? <span className="block text-[12.5px] text-muted-foreground">was {count(row.before)}</span> : moved !== null && moved !== 0 && <span title={`Was ${count(row.before!)}`} className={`block text-[12.5px] font-medium ${moved < 0 ? 'text-good' : 'text-over'}`}>{moved > 0 ? '+' : '−'}{count(Math.abs(moved))}</span>}
         <span className="block text-[12.5px] text-muted-foreground">{row.views === 1 ? 'view' : 'views'}</span>
@@ -136,7 +136,7 @@ function Words({ site, titles, usual, close, saved }: { site: Site; titles: stri
       await api.put<NotFoundTitles>(`/sites/${site.id}/not-found/titles`, { titles: next })
       saved()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t save the titles. Try again.')
       setBusy(false)
     }
   }
@@ -145,8 +145,8 @@ function Words({ site, titles, usual, close, saved }: { site: Site; titles: stri
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>What a missing page’s title says</DialogTitle>
-          <DialogDescription>Open an address your site doesn’t have and copy a few words from the browser tab. New words are looked for in every day Google has, which can take a while.</DialogDescription>
+          <DialogTitle>Titles that mean “not found”</DialogTitle>
+          <DialogDescription>Open a URL your site doesn’t have and copy a few words from the browser tab. New words are looked for in every day Google has, which can take a while.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(phrases) }}>
           <label className="block space-y-1.5"><span className="font-medium">One phrase on each line</span>

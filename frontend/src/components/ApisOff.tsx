@@ -32,7 +32,7 @@ export function ApisOff({ apis, fallback, again, home }: { apis?: GoogleApi[]; f
   if (!apis?.length) return <>{fallback}</>
   return (
     <div className="grid gap-2">
-      <p>Google Analytics needs these turned on in this install’s Google project. They’re free.</p>
+      <p>Turn on these free APIs in your server’s Google Cloud project to use Google Analytics.</p>
       <ul className="grid gap-1.5" aria-label="Google APIs needed">
         {apis.map((a) => {
           const Icon = a.on ? Check : a.on === null ? CircleHelp : X

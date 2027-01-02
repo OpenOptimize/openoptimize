@@ -32,7 +32,7 @@ HISTORY_CHANGED = (
     "This history isn't what you were shown: it has changed, or a site uses it again. "
     "Nothing was deleted. Close this and look again."
 )
-HISTORY_GONE = "There is nothing kept for that property any more. Close this and look again."
+HISTORY_GONE = "That data was already deleted. Close this window and reload the page."
 NOT_CONFIRMED = "Type the property's name exactly as it is shown. Nothing was deleted."
 BEING_DELETED = (
     "What was imported for that property is still being deleted. "

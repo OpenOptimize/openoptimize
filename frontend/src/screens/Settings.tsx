@@ -160,7 +160,7 @@ function AiSplit({ data, draft, setDraft, onSaved }: { data: WorkspaceSettings; 
       setDraft(null)
       setSaid({ tone: 'low', text: 'AI search score split saved. Every draft uses it now.' })
     } catch (err) {
-      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })
+      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Couldn’t save the AI score split. Try again.' })
     } finally {
       setBusy(false)
     }
@@ -232,7 +232,7 @@ function ScoringSection({ draft, setDraft, aiDraft, setAiDraft }: Draft) {
       setDraft(null)
       setSaid({ tone: 'low', text: 'Score split saved. New and rebuilt briefs will use it.' })
     } catch (err) {
-      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })
+      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Couldn’t save the score split. Try again.' })
     } finally {
       setBusy(false)
     }
@@ -316,7 +316,7 @@ function ScoringSection({ draft, setDraft, aiDraft, setAiDraft }: Draft) {
           </div>
 
           <p className="mt-2.5 text-[12.5px] text-muted-foreground">
-            Writers see the split a brief uses when they open its content score. <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the rest.
+            <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the split.
           </p>
 
           {manage ? (
@@ -366,7 +366,7 @@ function GoogleLanguage() {
         With a Google key, English briefs also use the words Google recognizes on the ranking pages. Your draft is never sent for this. The key is set on the server, for every workspace.
       </p>
       <p className="mt-2 text-muted-foreground">
-        Adding or removing the key can change a draft's score, but only once its brief is rebuilt.
+        Adding or removing the key only affects scores after you rebuild a brief.
       </p>
     </section>
   )

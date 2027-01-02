@@ -77,7 +77,7 @@ def rank(severity: str) -> int:
 
 def footer(to: Destination, site: Site, what: str = "alerts for") -> str:
     whose = f"{what} {site.name if to.site_id else 'all sites'}"
-    return f"OpenOptimize sends {one_line(whose)} here. To stop or change this, open Where alerts go:"
+    return f"OpenOptimize sends {one_line(whose)} here. To change or stop these, open:"
 
 
 def sites(n: int) -> str:
@@ -104,7 +104,7 @@ def news(to: Destination, rows: list[Told], base: str) -> Message:
     elif new:
         said = f"{len(new)} new alert{'' if len(new) == 1 else 's'}"
     else:
-        said = f"{len(order)} alerts are over"
+        said = f"{len(order)} alerts have cleared"
     kept = order[:LISTED]
     parts = []
     for site in sorted(sites.values(), key=lambda s: (s.name.lower(), str(s.id))):

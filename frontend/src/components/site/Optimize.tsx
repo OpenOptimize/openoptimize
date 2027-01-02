@@ -40,7 +40,7 @@ export function OptimizeDialog({ site, row, title, cost, paid, close }: { site: 
       }
       navigate(`/briefs/${brief.id}`)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setError(err instanceof ApiError ? err.message : 'Couldn’t start the brief. Try again.')
       setBusy(false)
     }
   }

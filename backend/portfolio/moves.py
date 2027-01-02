@@ -142,7 +142,7 @@ def make(workspace, old: UUID, new: UUID, moved_on: date) -> SiteMove:
         )
     pairs = SiteMove.objects.in_workspace(workspace)
     if pairs.filter(old_id=new, new_id=old).exists():
-        raise Refused("This move is already here the other way around.")
+        raise Refused("You’ve already recorded this move in the other direction.")
     move, _created = pairs.update_or_create(
         old_id=old, new_id=new, defaults={"workspace_id": workspace.id, "moved_on": _checked(moved_on)}
     )

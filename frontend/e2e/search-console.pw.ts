@@ -48,7 +48,7 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   const saved = page.waitForRequest((r) => r.method() === 'PUT')
   await dialog.getByRole('button', { name: 'Save properties' }).click()
   expect((await saved).postDataJSON()).toEqual({ properties: [{ site_url: 'sc-domain:example.com' }], seen: [] })
-  await expect(dialog.getByText('No figures yet')).toBeVisible()
+  await expect(dialog.getByText('No data yet')).toBeVisible()
 
   const sent = page.waitForRequest('**/search-console/import')
   await dialog.getByLabel('Go back').selectOption('3')
@@ -58,7 +58,7 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   // It checks back by itself while the import runs.
   Object.assign(api.searchConsole.au[0], { status: 'importing', days_total: 90, days_done: 12, days: 12, first: '2026-12-09', last: '2026-12-20' })
   await expect(dialog.getByText('Importing web search… 12 of 90 days')).toBeVisible()
-  await expect(dialog.getByText('12 days of figures, 9 Dec 2026 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByText('12 days of data, 9 Dec 2026 to 20 Dec 2026')).toBeVisible()
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Stopped. Import again to continue now, or the next automatic import will.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toBeVisible()
@@ -172,18 +172,18 @@ test('what is wrong is said, and a chosen property stays listed while Google can
   await expect(dialog.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
 })
 
-test('after a disconnect the figures stay and nothing can be imported', async ({ page, api }) => {
+test('after a disconnect the data stay and nothing can be imported', async ({ page, api }) => {
   api.google.accounts = []
   api.searchConsole.au = [property()]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('No Google account is connected, so nothing new can be imported.')).toBeVisible()
-  await expect(dialog.getByText('480 days of figures, 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByText('480 days of data, 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
 })
 
-test('pages the figures added show on the site once the dialog is closed', async ({ page, api }) => {
+test('pages the data added show on the site once the dialog is closed', async ({ page, api }) => {
   api.searchConsole.au = [property()]
   await page.goto('/settings/sites')
   await expect(page.getByRole('button', { name: 'Read pages of Example AU' })).toBeDisabled()
@@ -195,7 +195,7 @@ test('pages the figures added show on the site once the dialog is closed', async
   await expect(page.getByRole('button', { name: 'Read pages of Example AU' })).toBeEnabled()
 })
 
-test('pages the figures add after the dialog is closed show on the site', async ({ page, api }) => {
+test('pages the data add after the dialog is closed show on the site', async ({ page, api }) => {
   api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
@@ -207,22 +207,22 @@ test('pages the figures add after the dialog is closed show on the site', async 
   await expect(page.getByText('3 pages listed so far')).toBeVisible({ timeout: 9000 })
 })
 
-test('the addresses are looked up again once figures are matched to pages', async ({ page, api }) => {
+test('the URLs are looked up again once data is matched to pages', async ({ page, api }) => {
   api.searchConsole.au = [property()]
   api.searchJoining = true
   api.searchUnmatched = { total: 1, outside: 0, rows: [{ address: 'https://example.com/au/new', clicks: 1, impressions: 9, position: 4, why: 'not-yet' }] }
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Matching figures to pages…')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '1 address matches no page' })).toBeVisible()
+  await expect(dialog.getByText('Matching data to pages…')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '1 URL matches no page' })).toBeVisible()
   api.searchJoining = false
   api.searchUnmatched = { total: 0, outside: 0, rows: [] }
-  await expect(dialog.getByText('Matching figures to pages…')).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: '1 address matches no page' })).toHaveCount(0)
+  await expect(dialog.getByText('Matching data to pages…')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '1 URL matches no page' })).toHaveCount(0)
 })
 
-test('a site says how it did and which addresses match no page', async ({ page, api }) => {
+test('a site says how it did and which URLs match no page', async ({ page, api }) => {
   api.searchConsole.au = [property()]
   api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
   api.searchUnmatched = {
@@ -233,10 +233,10 @@ test('a site says how it did and which addresses match no page', async ({ page, 
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('1,234 clicks · 56,789 impressions')).toBeVisible()
-  await expect(dialog.getByText('28 days of figures, 23 Nov 2026 to 20 Dec 2026')).toBeVisible()
-  await expect(dialog.getByText('These properties also hold 12 addresses outside what this site covers')).toBeVisible()
-  await dialog.getByRole('button', { name: '60 addresses match no page' }).click()
-  const list = dialog.getByRole('list', { name: 'Addresses that match no page' })
+  await expect(dialog.getByText('28 days of data, 23 Nov 2026 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByText('These properties also hold 12 URLs outside what this site covers')).toBeVisible()
+  await dialog.getByRole('button', { name: '60 URLs match no page' }).click()
+  const list = dialog.getByRole('list', { name: 'URLs that match no page' })
   await expect(list.getByRole('listitem')).toHaveCount(50)
   await expect(list.getByRole('listitem').first()).toContainText('1 click · 90 impressions · position 4.2')
   await expect(list.getByRole('listitem').first()).toContainText('Gets clicks')
@@ -260,7 +260,7 @@ const parts = [
   part({ source: 'discover', days: 31, of: 31 }),
 ]
 
-test('the site’s figures show while everything else comes in', async ({ page, api }) => {
+test('the site’s data show while everything else comes in', async ({ page, api }) => {
   api.searchConsole.au = [property({ status: 'importing', stage: 'rest', days_done: 12 })]
   api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
   await page.goto('/settings/sites')
@@ -277,7 +277,7 @@ test('days that leave clicks out are said, and what becomes of them', async ({ p
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText(/^120 days came in without rare searches.*Import again/)).toBeVisible()
+  await expect(dialog.getByText(/^120 days were imported without anonymized queries.*Import again/)).toBeVisible()
   await expect(dialog.getByText(/^On 1 day the pages Google gave add up to far less than its own total/)).toBeVisible()
   await dialog.getByText('What else is imported').click()
   await expect(dialog.getByText('Pages: far below Google’s own total on 2 days')).toBeVisible()
@@ -298,7 +298,7 @@ test('what else is imported says what Google cut short or wouldn’t give', asyn
   await expect(items.nth(1)).toContainText('217 days')
   await expect(items.nth(1)).toContainText('Searches by page: 0 of 217 days, Google refused some or all of it')
   await expect(items.nth(2)).toContainText('All of it: Google gave no usable answer')
-  await expect(dialog.getByText(/^No figures at Google: Generative AI in multimodal search, Video search/)).toBeVisible()
+  await expect(dialog.getByText(/^No data at Google: Generative AI in multimodal search, Video search/)).toBeVisible()
 })
 
 test('importing new days is on from the first import and can be turned off', async ({ page, api }) => {
@@ -307,7 +307,7 @@ test('importing new days is on from the first import and can be turned off', asy
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
   const automatic = dialog.getByRole('checkbox', { name: 'Import new days of example.com (whole domain) automatically' })
-  await expect(dialog.getByText('No figures yet')).toBeVisible()
+  await expect(dialog.getByText('No data yet')).toBeVisible()
   await expect(automatic).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Import' }).click()
   await expect(automatic).toBeChecked()
@@ -348,7 +348,7 @@ test('with the install’s keys gone, a site with trouble can still be opened to
 })
 
 const warnings = [
-  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect in Settings → Integrations.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
+  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new data is imported. Press Reconnect in Settings → Integrations.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
   { site_id: 'au', site_url: 'https://www.example.com/a-long-section-name/', message: 'The connected Google account can’t read this property. Give it access in Search Console, or connect an account that has it.', imported_at: null, under_way: false, next_due: null },
 ]
 
@@ -370,8 +370,8 @@ test('it says which days are provisional', async ({ page, api }) => {
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('21 Dec 2026 to 22 Dec 2026 are provisional: Google can still change those figures')).toBeVisible()
-  await expect(dialog.getByText(/480 days of figures, .* to 20 Dec 2026/)).toBeVisible()
+  await expect(dialog.getByText('21 Dec 2026 to 22 Dec 2026 are not final yet. Google may still change this data')).toBeVisible()
+  await expect(dialog.getByText(/480 days of data, .* to 20 Dec 2026/)).toBeVisible()
 })
 
 const keptRow: KeptHistory = { id: 'k1', site_url: 'https://www.example.com/a-long-section-name/', name: 'https://www.example.com/a-long-section-name/', deleting: false, days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }
@@ -461,13 +461,13 @@ test('kept history can be used again without Google', async ({ page, api }) => {
   expect((await saved).postDataJSON()).toEqual({ properties: [{ site_url: keptRow.site_url }], seen: [] })
 })
 
-test('figures a site took over can be opened with Google’s keys gone and nothing to warn of', async ({ page, api }) => {
+test('data a site took over can be opened with Google’s keys gone and nothing to warn of', async ({ page, api }) => {
   api.google.configured = false
   api.google.accounts = []
   api.searchConsole.au = [property({ automatic: false, next_due: null })]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
-  await expect(page.getByRole('dialog').getByText(/480 days of figures/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/480 days of data/)).toBeVisible()
 })
 
 test('deleting the last site that uses a property asks the same', async ({ page, api }) => {
@@ -552,7 +552,7 @@ for (const width of [390, 1440]) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/everything-${width}-${colorScheme}.png` })
     })
 
-    test(`figures fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+    test(`data fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
       api.searchConsole.au = [property()]
       api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
       api.searchUnmatched = {
@@ -570,8 +570,8 @@ for (const width of [390, 1440]) {
       await page.goto('/settings/sites')
       await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', { name: '5 addresses match no page' }).click()
-      await expect(dialog.getByText('Not a web address')).toBeVisible()
+      await dialog.getByRole('button', { name: '5 URLs match no page' }).click()
+      await expect(dialog.getByText('Not a URL')).toBeVisible()
       await expectNoPageOverflow(page)
       expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/figures-${width}-${colorScheme}.png` })

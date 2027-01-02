@@ -3,11 +3,11 @@ import type { VisitMeasure, Visits } from './types'
 
 type About = { label: string; why: string; color: string }
 export const VISITS: Record<VisitMeasure, About> = {
-  sessions: { label: 'Sessions', color: 'var(--brand)', why: 'Visits that began on one of this site’s pages.' },
-  new_people: { label: 'New people', color: 'var(--foreground)', why: 'People on their first visit. Google can’t say how many people came over several days without counting some twice, so everyone else is only in Sessions.' },
-  engagement: { label: 'Engagement', color: 'var(--good)', why: 'The share of visits that lasted over 10 seconds, saw two pages or had a key event.' },
-  key_events: { label: 'Key events', color: 'var(--over)', why: 'What you marked as a key event in Google Analytics, in visits that began on these pages. Google can share one between visits, so it isn’t always a whole number.' },
-  revenue: { label: 'Revenue', color: 'var(--result-link)', why: 'What visits that began on these pages brought in, as Google Analytics has it.' },
+  sessions: { label: 'Sessions', color: 'var(--brand)', why: 'Sessions that started on one of this site’s pages.' },
+  new_people: { label: 'New people', color: 'var(--foreground)', why: 'People on their first visit. Total people isn’t shown, because adding up days would count some people twice.' },
+  engagement: { label: 'Engagement', color: 'var(--good)', why: 'The share of sessions that lasted over 10 seconds, had two or more page views, or had a key event.' },
+  key_events: { label: 'Key events', color: 'var(--over)', why: 'What you marked as a key event in Google Analytics, in sessions that started on these pages. Google can share one between sessions, so it isn’t always a whole number.' },
+  revenue: { label: 'Revenue', color: 'var(--result-link)', why: 'What sessions that started on these pages brought in, as Google Analytics has it.' },
 }
 
 /** A figure as it is drawn: engagement in percent. */

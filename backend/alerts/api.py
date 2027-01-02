@@ -413,7 +413,7 @@ def change_check(request: HttpRequest, site_id: UUID, name: str, payload: CheckI
 # --- your own -----------------------------------------------------------------------------
 
 OWN_GONE = "That alert isn’t set up any more."
-OWN_BROKEN = "What this watches can’t be read any more. Edit it to set it again."
+OWN_BROKEN = "This alert’s rule is no longer valid. Edit the alert to fix it."
 
 
 class OwnIn(Schema):

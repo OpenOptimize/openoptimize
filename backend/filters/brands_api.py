@@ -34,9 +34,9 @@ from .tree import Group, Part
 
 router = Router(auth=django_auth)
 
-NOT_IN = "Google's figures for these searches aren't in for these dates."
-SOME_IN = "Google's figures for these searches aren't in for every one of these dates."
-ELSEWHERE = "Google only tells them apart for a whole property, and this site has figures outside its own."
+NOT_IN = "Google's data for these searches hasn't been imported for these dates."
+SOME_IN = "Google's data for these searches hasn't been imported for every one of these dates."
+ELSEWHERE = "Google only classifies branded searches for a whole property, and this site covers part of one."
 FILTERED = "Google doesn't tell them apart with these filters."
 
 GONE = "Site not found"
@@ -238,7 +238,11 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
             found["missing"] and not _asked_for(workspace, site_id, asked)
         ):
             return {**said, "why": NOT_IN}
-        return {**said, "why": "Google hasn't told any apart on these dates. It needs enough searches."}
+        return {
+            **said,
+            "why": "Google hasn't classified any searches as branded for these dates. "
+            "Sites with few searches may not get this.",
+        }
     return {**said, **found}
 
 

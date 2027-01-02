@@ -61,7 +61,7 @@ reset back to the defaults (65, 10 and 25) at any time:
 | **Default** | 65% | 10% | 25% |
 | **No structure** | 85% | 15% | 0% |
 | **Coverage only** | 100% | 0% | 0% |
-| **No usage penalty** | 75% | 0% | 25% |
+| **Ignore ranges** | 75% | 0% | 25% |
 
 - **New and rebuilt briefs** store the workspace's split at build time.
 - **Existing briefs** keep the split they were built with, so a writer's score

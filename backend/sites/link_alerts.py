@@ -23,11 +23,11 @@ UNREADABLE = (Page.Mark.FAILED, Page.Mark.REFUSED)
 
 
 class Broken(Schema):
-    least: int = Field(default=1, ge=1, title="Fewest pages linking to it")
+    least: int = Field(default=1, ge=1, title="Minimum pages linking to it")
 
 
 class Lost(Schema):
-    least: int = Field(default=1, ge=1, title="Fewest pages before an alert")
+    least: int = Field(default=1, ge=1, title="Minimum pages before an alert")
 
 
 def newest(workspace, site_id: UUID) -> date | None:
@@ -83,7 +83,7 @@ def _apart(look: Look, found: dict[str, list[str]], held: set[str]) -> dict[str,
 def broken(look: Look) -> list[Found]:
     built = linkreport.build(look.workspace.id, look.site)
     if not built.coverage.read:
-        raise CannotSay("No page's links have been read yet.")
+        raise CannotSay("No pages have been read yet. Choose Read pages in Settings → Sites.")
     unseen = _out_of_sight(look.workspace.id, look.site)[0]
     found = {_key(f.address): f for f in built.broken}
     # A page that could not be read this time still has the link, as far as anyone knows.
@@ -102,7 +102,7 @@ def broken(look: Look) -> list[Found]:
             Item(
                 What.PAGE,
                 built.nodes[source].address,
-                [Figure("Answer of the linked address", fault.status)],
+                [Figure("Answer of the linked URL", fault.status)],
                 page=source,
             )
             for fault in here
@@ -113,9 +113,9 @@ def broken(look: Look) -> list[Found]:
                 title="A broken link" if len(here) == 1 else f"{len(here)} broken links",
                 severity=LOOK,
                 subject=subject,
-                what="Pages of the site link to an address that isn't there. "
+                what="Pages of the site link to a URL that isn't there. "
                 + ", ".join(f.address for f in here[:3]),
-                figures=[Figure("Broken addresses", len(here)), Figure("Pages to fix", len(items))],
+                figures=[Figure("Broken URLs", len(here)), Figure("Pages to fix", len(items))],
                 items=items,
                 members=keys,
             )

@@ -39,10 +39,10 @@ export function EmailFields({ value, set, why, was }: { value: Emailing; set: (n
               options={value.every === 'week' ? WEEKDAYS.map((name, n): [string, string] => [String(n + 1), name]) : Array.from({ length: 28 }, (_, n): [string, string] => [String(n + 1), `Day ${n + 1}`])}
             />
           </div>
-          <p id={hint} className="text-[12.5px] text-muted-foreground">Up to 10 people. Each gets the link, not the figures, and can stop the emails.</p>
+          <p id={hint} className="text-[12.5px] text-muted-foreground">Up to 10 people. They get a link to the report and can unsubscribe.</p>
         </>
       )}
-      {was && value.on && was.to.length > 0 && <p className="text-[12.5px] text-muted-foreground">Next on {dayName(was.next_on, true)}.{was.stopped > 0 && ` ${plural(was.stopped, 'person', 'people')} asked not to get them.`}</p>}
+      {was && value.on && was.to.length > 0 && <p className="text-[12.5px] text-muted-foreground">Next on {dayName(was.next_on, true)}.{was.stopped > 0 && ` ${plural(was.stopped, 'person', 'people')} unsubscribed.`}</p>}
       {was?.trouble && <Notice tone="over">{was.trouble}</Notice>}
     </div>
   )

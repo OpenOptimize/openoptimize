@@ -144,8 +144,8 @@ PASSED = (
     "publish it now."
 )
 NO_TOKENS = (
-    "API tokens can't publish live on this site, or change what is live there. An owner or admin can "
-    "allow it in Settings → Publishing."
+    "Access tokens can't publish live on this site, or change what is live there. An owner or admin can "
+    "allow it in Settings → Integrations, by editing the site."
 )
 NEEDS_LIVE = "This would publish, schedule or change a live post. Send `live` as true to go ahead."
 TOKEN_GONE = "The access token that sent this was revoked."
@@ -280,7 +280,7 @@ def start(
     # The last two only for a send queued by an earlier version, which asked them of these as well.
     replaced = (Why.CHANGED, Why.UNSURE, Why.TRASHED, Why.DELETED, Why.EXISTS, Why.UNCHECKED)
     if as_new and found.sent and why not in replaced:
-        raise Busy("This draft already has a post there. Update that one.")
+        raise Busy("This draft already has a post in WordPress. Update that post instead.")
     filing = {name: (default_settings() | found.settings)[name] for name in FILING}
     if shown is not None and _plainly(shown) != _plainly(filing):
         raise Busy("Someone has changed how this is filed. Check the choices, then send.")

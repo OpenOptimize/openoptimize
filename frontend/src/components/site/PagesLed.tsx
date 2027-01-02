@@ -13,7 +13,7 @@ export function PagesLed({ site, turns }: { site: Site; turns: ReportTurns }) {
   const days = ([from, to]: [number, number]) => daysName(plusDays(turns.start, from), plusDays(turns.start, to))
   return (
     <section>
-      <h3 className="mb-2 font-medium">Which page led each day</h3>
+      <h3 className="mb-2 font-medium">Top page each day</h3>
       <ul className="space-y-2.5">
         {lanes.map((address, n) => {
           const runs = stretchesOf(turns.led, n)

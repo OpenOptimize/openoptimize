@@ -42,7 +42,7 @@ for (const width of [390, 768, 1100, 1440]) {
 test('a chart Google Analytics can’t be narrowed to says why instead', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console?country=aus')
   await page.getByRole('button', { name: 'Google Analytics', exact: true }).click()
-  await expect(page.getByText('Google Analytics can’t be narrowed to what is chosen here')).toBeVisible()
+  await expect(page.getByText('Google Analytics data is hidden because it can’t use these filters')).toBeVisible()
   expect(api.besideAsked).toEqual([])
 })
 
@@ -58,11 +58,11 @@ test('missing days are said and never shown as none', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await page.getByRole('button', { name: 'Google Analytics', exact: true }).click()
   const under = page.getByRole('region', { name: 'Google Analytics' })
-  await expect(under).toContainText('no figures for 2 days of these dates')
-  await expect(under).toContainText('aren’t compared')
+  await expect(under).toContainText('no data for 2 days of these dates')
+  await expect(under).toContainText('so there’s no comparison')
 })
 
-test('Pages shows visits beside search, and a page without figures has a dash', async ({ page }) => {
+test('Pages shows visits beside search, and a page without data has a dash', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('/sites/s1/pages')
   await expect(page.getByRole('columnheader', { name: 'Sessions' })).toBeVisible()

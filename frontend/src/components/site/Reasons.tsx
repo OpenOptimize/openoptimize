@@ -17,7 +17,7 @@ export function WhyWork({ row, rate }: { row: Opportunity; rate: number | null }
   const keyword = e?.then != null && e.then - e.now! >= e.lost
   return (
     <section>
-      <h3 className="mb-1 font-medium">Why work on this</h3>
+      <h3 className="mb-1 font-medium">Why this page</h3>
       <ul className="space-y-1">{row.why.map((w) => <li key={w}><span className="font-medium">{REASONS[w]}.</span> <span className="text-muted-foreground">{said(row, w)}</span></li>)}</ul>
       {e && e.clicks > 0 && (
         <p className="mt-2">
@@ -25,11 +25,11 @@ export function WhyWork({ row, rate }: { row: Opportunity; rate: number | null }
           <span className="text-muted-foreground">
             {keyword
               ? `An estimate: ${plural(e.impressions!, 'impression')} for “${row.keyword}” × ${(rate! * 100).toFixed(1)}%, your site’s CTR at position 3, is ${plural(e.then!, 'click')}. It gets ${count(e.now!)} now.`
-              : 'An estimate: what it lost since the 28 days before.'}
+              : 'Estimate: the clicks it lost compared to the previous 28 days.'}
           </span>
         </p>
       )}
-      {!e && <p className="mt-2 text-muted-foreground">Too little data to estimate the clicks it could bring.</p>}
+      {!e && <p className="mt-2 text-muted-foreground">Not enough data to estimate clicks.</p>}
     </section>
   )
 }

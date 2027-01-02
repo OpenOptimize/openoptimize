@@ -44,7 +44,7 @@ def read(written: str) -> Pattern:
             if not after:
                 raise Unreadable("The pattern can't end with a backslash.")
             if after.isdigit():
-                raise Unreadable("A pattern can't go back to an earlier group, such as \\1.")
+                raise Unreadable("Backreferences such as \\1 aren't supported.")
             if after in _SAME and not in_class:
                 out.append(_SAME[after])
             elif after in _KNOWN or not (after.isascii() and after.isalnum()):
@@ -70,7 +70,7 @@ def read(written: str) -> Pattern:
                     at += 1
             continue
         elif rest.startswith("(?", at) and not rest.startswith("(?:", at):
-            raise Unreadable("Only (?: can follow a bracket: a pattern can't look ahead or behind.")
+            raise Unreadable("Lookahead and lookbehind aren't supported. Only (?: groups work.")
         elif char == "*" and at == 0:
             raise Unreadable("A pattern can't start with *.")
         out.append(char)

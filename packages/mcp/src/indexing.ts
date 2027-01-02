@@ -12,7 +12,7 @@ const NEED_NAMES: Record<string, string> = {
   dropped: 'dropped out of the index',
   'new-out': 'new and still not indexed after 14 days',
   'sitemap-out': 'in the sitemap but not indexed',
-  'other-address': 'Google picked another address',
+  'other-address': 'Google picked another URL',
   'clicks-no-sitemap': 'have clicks but are not in the sitemap',
   stale: 'not crawled for 90 days',
 }
@@ -22,8 +22,8 @@ const DEVICES = ['phone', 'desktop'] as const
 
 // Strict, so a misspelled field is refused and not silently left out of the question.
 const site = z.string().min(1).describe('The site ID, from list_sites')
-const address = z.string().min(1).describe('The page’s full address, such as https://example.com/guide')
-const q = z.string().max(200).optional().describe('Words the title or address has to hold')
+const address = z.string().min(1).describe('The page’s full URL, such as https://example.com/guide')
+const q = z.string().max(200).optional().describe('Words the title or URL has to hold')
 const direction = z.enum(['asc', 'desc']).optional()
 const limit = z.number().int().min(1).max(5000).optional().describe('Rows to return, up to 5,000 (default 50)')
 const offset = z.number().int().min(0).optional().describe('Rows to skip')
@@ -69,7 +69,7 @@ export function formatIndexedPage(p: IndexedPageDetail): string {
   const lines = [indexed(p), ...notes(p.notes)]
   if (p.meaning) lines.push(p.meaning)
   if (p.tried) lines.push(`Google was last asked: ${day(p.tried)}.`)
-  if (p.error) lines.push(p.error === 'bad-address' ? 'It doesn’t take this address.' : 'It gave no answer that time.')
+  if (p.error) lines.push(p.error === 'bad-address' ? 'It doesn’t take this URL.' : 'It gave no answer that time.')
   if (p.checked && p.checked !== p.tried) lines.push(`It last answered: ${day(p.checked)}.`)
   if (p.own_address) lines.push(`Its canonical tag names ${p.own_address}.`)
   for (const [name, value] of [['robots.txt', p.robots], ['Indexing', p.indexing], ['Reading the page', p.fetch]] as const) if (value) lines.push(`${name}: ${value}`)
@@ -142,7 +142,7 @@ export function registerIndexing(server: McpServer, api: OpenOptimizeApi): void 
         site_id: site,
         status: z.enum(['indexed', 'not-indexed', 'unknown']).optional(),
         reason: z.string().max(300).optional().describe('One of Google’s reasons in its exact words, from get_indexing'),
-        need: z.enum(NEEDS).optional().describe('Only pages that need attention for this: dropped (was indexed), new-out (new, not indexed after 14 days), sitemap-out (in the sitemap, not indexed), other-address (Google shows another address), clicks-no-sitemap (has clicks, not in the sitemap), stale (not crawled for 90 days)'),
+        need: z.enum(NEEDS).optional().describe('Only pages that need attention for this: dropped (was indexed), new-out (new, not indexed after 14 days), sitemap-out (in the sitemap, not indexed), other-address (Google shows another URL), clicks-no-sitemap (has clicks, not in the sitemap), stale (not crawled for 90 days)'),
         sitemap: z.string().min(1).optional().describe('Only pages in this sitemap: its ID, from get_sitemaps'),
         q,
         sort: z.enum(['title', 'address', 'clicks', 'reason', 'crawled', 'checked', 'changed']).optional(),
@@ -162,7 +162,7 @@ export function registerIndexing(server: McpServer, api: OpenOptimizeApi): void 
     'get_page_indexing',
     {
       title: 'Read what Google says of a page',
-      description: 'Google’s last answer for one page of a site: whether it is indexed and why not, what that means, its canonical address, rich results, and each change with its date. Google has no way to ask for an ordinary page to be indexed from here: a person does that in Search Console with the link given.',
+      description: 'Google’s last answer for one page of a site: whether it is indexed and why not, what that means, its canonical URL, rich results, and each change with its date. Google has no way to ask for an ordinary page to be indexed from here: a person does that in Search Console with the link given.',
       inputSchema: z.strictObject({ site_id: site, address }),
       annotations: READS,
     },
@@ -176,7 +176,7 @@ export function registerIndexing(server: McpServer, api: OpenOptimizeApi): void 
     'get_sitemaps',
     {
       title: 'List a site’s sitemaps',
-      description: 'The sitemaps Search Console knows of for a site, with Google’s errors and warnings, how many addresses each holds and how many of those pages are indexed.',
+      description: 'The sitemaps Search Console knows of for a site, with Google’s errors and warnings, how many URLs each holds and how many of those pages are indexed.',
       inputSchema: z.strictObject({ site_id: site }),
       annotations: READS,
     },
@@ -190,7 +190,7 @@ export function registerIndexing(server: McpServer, api: OpenOptimizeApi): void 
     'get_core_web_vitals',
     {
       title: 'Read Core Web Vitals',
-      description: 'How fast people using Chrome found a whole site, or one page of it when `address` is given, on phones and desktops: LCP, INP, CLS and whether it passes. For the site, also how many pages and Google clicks go to pages that pass. Google has no figures for pages few people visit: say that they are not known, never that they are slow or fast.',
+      description: 'How fast people using Chrome found a whole site, or one page of it when `address` is given, on mobile and desktop: LCP, INP, CLS and whether it passes. For the site, also how many pages and Google clicks go to pages that pass. Google has no data for pages few people visit: say that they are not known, never that they are slow or fast.',
       inputSchema: z.strictObject({ site_id: site, address: address.optional() }),
       annotations: READS,
     },
@@ -211,8 +211,8 @@ export function registerIndexing(server: McpServer, api: OpenOptimizeApi): void 
       description: 'A site’s pages with their Core Web Vitals on one kind of device, most clicks first. Use `state` fails for the pages to fix, or sort by lcp, inp or cls for the slowest.',
       inputSchema: z.strictObject({
         site_id: site,
-        device: z.enum(DEVICES).optional().describe('Default phone'),
-        state: z.enum(STATES).optional().describe('passes, fails, unsure (not enough figures to say), none (Google has none) or unknown (not checked yet)'),
+        device: z.enum(DEVICES).optional().describe('Default mobile'),
+        state: z.enum(STATES).optional().describe('passes, fails, unsure (not enough data to say), none (Google has none) or unknown (not checked yet)'),
         q,
         sort: z.enum(['title', 'clicks', 'lcp', 'inp', 'cls']).optional(),
         direction,

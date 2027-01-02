@@ -188,7 +188,7 @@ def test_it_is_searched_sorted_and_exported(fixture_site):  # noqa: F811
     file = client.get(f"/api/sites/{site['id']}/pages.csv", {"sort": "address"})
     lines = file.content.decode("utf-8-sig").splitlines()
     assert (
-        lines[0] == "Title,Address,Target keyword,Content score,Scored for,Scored on,"
+        lines[0] == "Title,URL,Target keyword,Content score,Scored for,Scored on,"
         "Keyword position,Clicks,Impressions,CTR,Position,Queries"
     )
     # A spreadsheet would run it otherwise.

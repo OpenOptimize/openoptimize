@@ -191,7 +191,7 @@ def test_all_sites_are_one_message_and_one_with_nothing_is_left_out(make, owner,
     ((_url, said),) = slack.posts
     assert said.startswith("*Weekly summary: 2 sites*")
     assert "Clicks: 70, the same as the week before" in said
-    assert "*B &amp; &lt;Co&gt;*\nNo figures from Search Console yet." in said
+    assert "*B &amp; &lt;Co&gt;*\nNo data from Search Console yet." in said
     assert "*B &amp; &lt;Co&gt;: open alerts: 1*" in said
     assert "Quiet" not in said and "Theirs" not in said
 
@@ -208,7 +208,7 @@ def test_figures_that_stopped_are_not_told_as_this_week(make, owner):
     SearchDay.objects.filter(day__gt=TODAY - 9 * DAY).delete()
     summary(owner, made.site)
     turn()
-    assert "No new figures since 19 June 2026." in mail.outbox[0].body
+    assert "No new data since 19 June 2026." in mail.outbox[0].body
     assert "Clicks:" not in mail.outbox[0].body
 
 

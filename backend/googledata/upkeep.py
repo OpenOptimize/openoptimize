@@ -48,29 +48,29 @@ LATE = timedelta(days=10)
 MOST_DAYS = 20, timedelta(days=28)
 
 NOT_CONNECTED = (
-    "Google isn't connected, so no new figures come in. Connect it again in Settings → Integrations."
+    "Google isn't connected, so no new data is imported. Connect it again in Settings → Integrations."
 )
 NO_KEYS = (
-    "This install has no Google keys, so no new figures come in. "
+    "This server has no Google keys, so no new data is imported. "
     "Whoever runs it has to put them back, as the Search Console guide says."
 )
 KEYS = (
-    "Google refused this install's keys, so no new figures come in. "
+    "Google refused this server's keys, so no new data is imported. "
     "Whoever runs it has to check them against the Search Console guide."
 )
 RECONNECT = (
-    "Google no longer accepts the account this is read with, so no new figures come in. "
+    "Google no longer accepts the account this is read with, so no new data is imported. "
     "Press Reconnect in Settings → Integrations."
 )
 STUCK = "No import has finished for {days} days. Open Search Console and press Import."
 BEHIND = (
-    "Google has given no final figures since {day}, much longer than usual. Imports are working. "
+    "Google hasn’t published final data since {day}, much longer than usual. Imports are working. "
     "See whether Search Console itself shows newer days."
 )
 STILL_GOING = (
     "No import has finished for {days} days, and the one under way has brought nothing in lately. "
     "Open Search Console, press Stop, then Import. "
-    "If that changes nothing, check the install's worker is running."
+    "If that changes nothing, check the server's worker is running."
 )
 
 

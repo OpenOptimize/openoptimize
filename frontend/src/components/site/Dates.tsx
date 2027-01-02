@@ -118,7 +118,7 @@ function Chooser({ search, asked, first, last, period, alone, change, close }: {
         {phone && <Pick label="Range" value={name} set={choose} options={[...(name ? [] : [['', 'Custom'] as [string, string]]), ...names.map((n): [string, string] => [n, RANGES[n]!])]} />}
         {fields('Dates', days, 'days')}
         {!alone && <div className="flex flex-wrap items-center gap-2">
-          <Pick label="Compare with" className="max-sm:w-full" value={against} set={(c) => {
+          <Pick label="Compare to" className="max-sm:w-full" value={against} set={(c) => {
             setCompare(c)
             setPicking(c === 'custom' ? 'other' : 'days')
             // Starts from the dates it was comparing with, to change from there.
@@ -134,7 +134,7 @@ function Chooser({ search, asked, first, last, period, alone, change, close }: {
         </div>}
         <Calendar months={phone ? 1 : 2} month={month} setMonth={setMonth} first={first} last={last} empty={search.empty} days={days} other={shown} picking={picking} pick={pick} />
         <div className="flex items-center gap-2">
-          {search.empty.length > 0 && <span className="mr-auto text-[12.5px] text-muted-foreground"><s>12</s> No figures</span>}
+          {search.empty.length > 0 && <span className="mr-auto text-[12.5px] text-muted-foreground"><s>12</s> No data</span>}
           <button type="button" className="btn ml-auto max-sm:h-10" onClick={close}>Cancel</button>
           <button className={primary} disabled={!ready}>Apply</button>
         </div>
@@ -215,7 +215,7 @@ function Calendar({ months, month, setMonth, first, last, empty, days, other, pi
                         tabIndex={day === stop ? 0 : -1}
                         disabled={day < first || day > last}
                         aria-pressed={chosen || compared}
-                        aria-label={`${dayName(day)}${none ? ', no figures' : ''}${compared && !chosen ? ', compared' : ''}`}
+                        aria-label={`${dayName(day)}${none ? ', no data' : ''}${compared && !chosen ? ', compared' : ''}`}
                         className={`relative h-8 w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-40 max-sm:h-10 ${edge ? 'bg-primary font-semibold text-primary-foreground' : `enabled:hover:bg-accent ${none ? 'text-muted-foreground line-through' : ''}`}`}
                         onClick={() => { setAt({ at: day, turn }); pick(day) }}
                         onKeyDown={(e) => onKey(e, day)}

@@ -58,7 +58,7 @@ def gather(workspace: Workspace, site: Site, now: datetime) -> SiteWeek:
         # Such as a first import that is still running. The other sites have a week all the same.
         why = str(e)
     if day is not None and now.date() - day > FRESH:
-        why = f"No new figures since {_day(day)}."
+        why = f"No new data since {_day(day)}."
     elif day is not None:
         try:
             week = figures.week(workspace, site, day)
@@ -169,7 +169,7 @@ def _change(now: int | None, before: int | None) -> str:
 
 def _figure(name: str, now: int | None, before: int | None, missing: tuple[int, int]) -> str:
     if now is None:
-        return f"{name}: unknown, as {_days(missing[0])} of the week never came in"
+        return f"{name}: unknown, as {_days(missing[0])} of this week’s data is missing"
     if before is None:
         return f"{name}: {now:,}. The week before has {_days(missing[1])} missing, so it isn't compared"
     if now == before:
@@ -204,7 +204,7 @@ def _parts(s: SiteWeek, base: str, alone: bool) -> list[Part]:
         title = f"{name}, {shown} to {_day(last)}"
     else:
         title = name
-        top.append(Line("", s.why or "No figures from Search Console yet."))
+        top.append(Line("", s.why or "No data from Search Console yet."))
     parts = [Part(title, top, tight=True, more_url=f"{home}/overview")]
     for by, moved in (("pages", s.week and s.week.pages), ("searches", s.week and s.week.searches)):
         if not moved:
@@ -226,7 +226,7 @@ def _parts(s: SiteWeek, base: str, alone: bool) -> list[Part]:
         lines = [Line(p.label, p.title, "", p.link) for p in s.posts[:named]]
         if len(s.posts) > named:
             lines.append(Line("", f"And {len(s.posts) - named} more"))
-        parts.append(Part(heading("Sent to the website"), lines, tight=True))
+        parts.append(Part(heading("Sent to WordPress"), lines, tight=True))
     return parts
 
 
@@ -264,7 +264,7 @@ def _body(s: SiteWeek, base: str) -> dict:
             "searches": movers(week.searches),
         },
         # Why there is no week, if so.
-        "note": "" if week else s.why or "No figures from Search Console yet.",
+        "note": "" if week else s.why or "No data from Search Console yet.",
         "open_alerts": len(s.alerts),
         "alerts": [
             {

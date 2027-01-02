@@ -90,7 +90,7 @@ it('puts focus back on the keyword when its term is left out, as its row stays',
   ctl = await mount({ added: [], set: async () => { ctl!.show(left) } })
   const host = ctl.host
   await press(host.querySelector('[data-opens="keyword:1"]'))
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Exclude term'))
   expect(host.querySelector('[data-opens="keyword:1"]')?.textContent).toContain('No count')
   expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:1"]'))
 })
@@ -101,7 +101,7 @@ it('puts focus on the To do only switch when the term that opened the view is le
   ctl = await mount({ added: [], set: async () => { ctl!.show(left) } })
   const host = ctl.host
   await press(host.querySelector('[data-opens="term:ladder"]'))
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Exclude term'))
   expect(host.querySelector('[data-opens="term:ladder"]')).toBeNull()
   expect(document.activeElement).toBe(host.querySelector('.brief-filter [role="switch"]'))
 })
@@ -119,11 +119,11 @@ it('shows a failed edit under the terms when the view was closed while it ran', 
   let fail: (e: Error) => void = () => {}
   const { host } = await mount({ added: [], set: () => new Promise<void>((_, reject) => { fail = reject }) })
   await press(host.querySelector('[data-opens="keyword:1"]'))
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Exclude term'))
   await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
   expect(back(host)).toBeNull()
   await act(async () => { fail(new Error('down')) })
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Something went wrong. Try again.')
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t save that change. Try again.')
 })
 
 it('keeps the keyword counting with its other twin when the first of two twin terms is left out', async () => {
@@ -135,7 +135,7 @@ it('keeps the keyword counting with its other twin when the first of two twin te
   const host = ctl.host
   await press(host.querySelector('[data-opens="keyword:1"]'))
   expect(host.textContent).toContain('Also counted as')
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Exclude term'))
   expect(host.querySelector('[data-opens="keyword:1"]')?.textContent).not.toContain('No count')
   expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:1"]'))
 })
@@ -192,10 +192,10 @@ it('says a term the person left out was left out by them, with nothing to add', 
   await press(host.querySelector('button[aria-label^="NLP"]'))
   await press(host.querySelector('[data-opens="entities"]'))
   const row = host.querySelector('[data-opens="entity:0"]')!.closest('tr')!
-  expect(row.textContent).toContain('Left out by you')
+  expect(row.textContent).toContain('Excluded by you')
   expect(row.lastElementChild?.textContent).toBe('No')
   await press(host.querySelector('[data-opens="entity:0"]'))
-  expect(host.textContent).toContain('Left out by you')
+  expect(host.textContent).toContain('Excluded by you')
   expect([...host.querySelectorAll('button')].some((x) => x.textContent === 'Add term')).toBe(false)
 })
 

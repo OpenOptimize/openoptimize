@@ -22,7 +22,7 @@ MISSING_MOST = 0.25
 SETTINGS = (
     Choice("show", "Show", BOTH, ((BOTH, "New and lost"), (NEW, "New"), (LOST, "Lost"))),
     # Shown about ten times and then not at all is more than chance.
-    Number("impressions", "Fewest impressions", 10, 1, 1_000_000_000, help="In the dates it was shown."),
+    Number("impressions", "Minimum impressions", 10, 1, 1_000_000_000, help="In the dates it was shown."),
 )
 
 
@@ -90,7 +90,7 @@ def _too_many(missing: int, ask: Ask) -> bool:
     return missing > MISSING_MOST * ask.days
 
 
-NOT_IN = "Too many days haven't come in yet to tell."
+NOT_IN = "Not enough days imported yet."
 
 
 def _values(what: str, figures: dict) -> dict[str, Any]:
@@ -179,7 +179,7 @@ def _card(ask: Ask, found: Found, one: str, many: str) -> Card:
 
 
 def _gone(count: int) -> str:
-    return f" {count:,} of those days {'has' if count == 1 else 'have'}n't come in." if count else ""
+    return f" {count:,} of those days {'has' if count == 1 else 'have'}n't been imported." if count else ""
 
 
 def _why(ask: Ask, row: Row, about: About, last: tuple[date | None, date | None]) -> str:
@@ -193,7 +193,7 @@ def _why(ask: Ask, row: Row, about: About, last: tuple[date | None, date | None]
         if was:
             return f"{why} It isn't the first time: it was last shown on {spelled(was)}."
         since = f", which go back to {spelled(ask.first)}" if ask.first else ""
-        return f"{why} It isn't in any figures from before then{since}."
+        return f"{why} It isn't in any data from before then{since}."
     why = f"Shown {shown} in the {counted(ask.days, 'day')} before, and never {lately}."
     why += _gone(about.missing[0])
     return f"{why} The last day was {spelled(latest)}." if latest and latest < start else why
@@ -245,7 +245,7 @@ def _how(ask: Ask, one: str) -> list[str]:
         f"These dates are set beside the {counted(ask.days, 'day')} before them, {spelled(start)} to "
         f"{spelled(end)}.",
         f"A {one} is new when it was shown at least {least} on these dates and never on the ones before. It "
-        "is lost when it is the other way round.",
+        "is lost if it was shown that often before but never on these dates.",
     ]
 
 
@@ -260,13 +260,14 @@ def _left_out(found: Found, show: str, on: str, one: str, many: str) -> list[str
     if any(found.missing):
         now, before = found.missing
         out.append(
-            f"Up to {now:,} of these days and {before:,} of the ones before haven't come in. Anything shown "
-            "only on those isn't known about."
+            f"Up to {now:,} of these days and {before:,} of the ones before "
+            f"haven't been imported. Anything shown "
+            "only on those days is missing."
         )
     if unknown := found.unknown_of(show):
         pages = counted(unknown, f"{one} isn't", f"{many} aren't")
         out.append(
-            f"{pages} judged. Too many days haven't come in, or the ones missing are right where "
+            f"{pages} judged. Too many days haven't been imported, or the ones missing are right where "
             f"{'it' if unknown == 1 else 'they'} would have started or stopped."
         )
     return out
@@ -276,7 +277,7 @@ SEARCHES = Report(
     key="new-and-lost-searches",
     filters=(*BY_QUERY, "clicks", "impressions", "position"),
     title="New and lost searches",
-    about="Searches your site has started or stopped appearing for",
+    about="Searches you started or stopped ranking for",
     order=700,
     work=lambda ask: _answer(ask, _searches(ask), "query", "search", "searches"),
     card=lambda ask: _card(ask, _searches(ask), "search", "searches"),

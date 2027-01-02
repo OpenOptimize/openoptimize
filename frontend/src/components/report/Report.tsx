@@ -40,7 +40,7 @@ export function Report({ said }: { said: ReportSeen }) {
             </p>
           )}
         </header>
-        {!said.period && <Notice>There are no figures for these dates.</Notice>}
+        {!said.period && <Notice>There is no data for these dates.</Notice>}
         {said.sections.map((part, n) => {
           const Draw = DRAWS[part.draws]
           return Draw && (
@@ -50,7 +50,7 @@ export function Report({ said }: { said: ReportSeen }) {
             </section>
           )
         })}
-        {said.kept && <p className="text-[12.5px] text-muted-foreground">Figures as they were on {dayName(dayHere(said.kept), true)}.</p>}
+        {said.kept && <p className="text-[12.5px] text-muted-foreground">Snapshot from {dayName(dayHere(said.kept), true)}.</p>}
       </article></Branded>
     </Uneven>
   )

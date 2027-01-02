@@ -50,7 +50,7 @@ function AddKey({ onClose, onAdded }: { onClose: () => void; onAdded: (keys: Bin
           <label className="grid gap-1.5">
             <span className="font-medium">Name (optional)</span>
             <Input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className="h-9" />
-            <span className={hint}>Whose Bing account it is, if you add more than one.</span>
+            <span className={hint}>Name it if you add more than one key.</span>
           </label>
           <p className={hint}>
             Bing has no read-only key, so this one could also change things at Bing. OpenOptimize only reads. It is stored encrypted and never shown again.
@@ -81,7 +81,7 @@ function RemoveKey({ row, onClose, onRemoved }: { row: BingKey; onClose: () => v
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Remove {named(row)}?</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            Imported figures stay. Sites only this key can read stop getting new ones. To end the key itself, delete it in Bing Webmaster Tools too.
+            Imported data stay. Sites only this key can read stop getting new ones. To end the key itself, delete it in Bing Webmaster Tools too.
           </DialogDescription>
         </DialogHeader>
         {problem && <Notice tone="over">{problem}</Notice>}
@@ -121,7 +121,7 @@ function Found({ held }: { held: string }) {
       ) : problems.length === 0 && (
         <div className="box px-4 py-4 text-muted-foreground">These keys can read no sites. Add and verify the site in Bing Webmaster Tools.</div>
       )}
-      <p className={hint}>Choose a site&rsquo;s Bing site under Settings, then Sites.</p>
+      <p className={hint}>To use one, go to Settings → Sites and choose Bing on a site.</p>
     </>
   )
 }

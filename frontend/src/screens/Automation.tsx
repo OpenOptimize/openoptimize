@@ -77,7 +77,7 @@ function TokenDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenChan
         </DialogHeader>
         {made ? (
           <>
-            <OneTimeSecret secret={made.secret} what="API token" />
+            <OneTimeSecret secret={made.secret} what="Access token" />
             <button type="button" className="btn ml-auto" onClick={() => reset(false)}>Done</button>
           </>
         ) : (
@@ -86,7 +86,7 @@ function TokenDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenChan
               <span className="font-medium">Name</span>
               <Input required autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="Publishing script" className="h-9" />
             </label>
-            <button disabled={busy} className={`ml-auto ${primary}`}>Make token</button>
+            <button disabled={busy} className={`ml-auto ${primary}`}>Create token</button>
             {error && <Notice tone="over">{error}</Notice>}
           </form>
         )}
@@ -132,7 +132,7 @@ function WebhookDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCh
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Add webhook</DialogTitle>
-          <DialogDescription className="text-[13.5px]">Sends a signed POST to this address for the events you select. Failed sends are retried for about a day.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Sends a signed POST to this URL for the events you select. Failed sends are retried for about a day.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>
@@ -147,14 +147,14 @@ function WebhookDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCh
               <Input type="url" required autoFocus value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2000} placeholder="https://example.com/hooks/openoptimize" className="h-9" />
             </label>
             <fieldset className="grid gap-2">
-              <legend className="mb-1.5 font-medium">Send when</legend>
+              <legend className="mb-1.5 font-medium">Events</legend>
               {events.map((ev) => (
                 <label key={ev.value} className="flex items-center gap-2">
                   <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(ev.value)} onChange={() => flip(ev.value)} />
                   {ev.label} <span className="font-mono text-[12px] text-muted-foreground">{ev.value}</span>
                 </label>
               ))}
-              <p className="text-[12.5px] text-muted-foreground">For alerts only, select none. Then choose it in a site’s Alerts, under Settings.</p>
+              <p className="text-[12.5px] text-muted-foreground">To use this only for alerts, select none, then add it in the site’s Alerts settings.</p>
             </fieldset>
             <button disabled={busy} className={`ml-auto ${primary}`}>Add webhook</button>
             {error && <Notice tone="over">{error}</Notice>}
@@ -276,12 +276,12 @@ export function Automation() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and get told when one changes." />
+      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and send webhooks when one changes." />
       {(error || problem) && <div className="mx-6 mb-3"><Notice tone="over">{problem || error?.message}</Notice></div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {data && (
           <p className="px-3 pb-4 text-muted-foreground">
-            API address <code className="font-mono text-[12.5px] wrap-anywhere text-foreground">{data.base_url}/api/v1</code>. See <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
+            API URL <code className="font-mono text-[12.5px] wrap-anywhere text-foreground">{data.base_url}/api/v1</code>. See <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
           </p>
         )}
         {data && !manage && <div className="mx-3"><Notice>Only an owner or admin can make tokens and webhooks. Ask one of them if you need one.</Notice></div>}

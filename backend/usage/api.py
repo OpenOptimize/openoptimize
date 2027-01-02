@@ -179,7 +179,7 @@ def usage(request: HttpRequest, month: str = ""):
         who = people.get(row["user_id"], "Someone no longer here")
         if row["token_id"]:
             name = tokens.get(row["token_id"], "a deleted token")
-            return f"API token “{name}” ({who})"
+            return f"Access token “{name}” ({who})"
         return who
 
     current = month_start()

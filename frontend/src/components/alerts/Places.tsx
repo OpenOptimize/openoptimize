@@ -58,7 +58,7 @@ export function Places({ site }: { site: Site }) {
         `/sites/${site.id}/alerts/places/${p.id}/test`, undefined, { redirect: 'manual', signal: stop.signal },
       )
       if (problem) throw new ApiError(400, problem)
-      return p.kind === 'webhook' ? 'Test queued. API and webhooks shows how it went.' : 'Test sent.'
+      return p.kind === 'webhook' ? 'Test on its way. See the result in Settings → API and webhooks.' : 'Test sent.'
     } catch (e) {
       if (stop.signal.aborted) throw new ApiError(0, 'The test took too long. Check the destination before trying again.')
       if (e instanceof ApiError && e.status === 401) throw new ApiError(401, 'Reload and sign in again to send a test.')
@@ -75,11 +75,11 @@ export function Places({ site }: { site: Site }) {
   return (
     <section id="where" aria-labelledby="where-title">
       <div className="mb-2.5 flex min-h-8 items-center justify-between gap-3">
-        <h2 id="where-title" className="font-semibold">Where alerts go</h2>
+        <h2 id="where-title" className="font-semibold">Send alerts to</h2>
         <button className="btn max-sm:h-10" disabled={!data} onClick={() => setEditing('new')}><Plus aria-hidden className="size-3.5" />Add</button>
       </div>
       {error && !data && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
-      {data?.places.length === 0 && <p className="text-[13px] text-muted-foreground">Only here, until you add an email, a Slack channel or a webhook.</p>}
+      {data?.places.length === 0 && <p className="text-[13px] text-muted-foreground">Alerts only show in OpenOptimize. Add an email, Slack channel or webhook to have them sent.</p>}
       {!!data?.places.length && (
         <ul className="box divide-y">
           {data.places.map((p) => (
@@ -161,11 +161,11 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
             </span>
             {form.kind === 'email' && (known.mail
               ? <Pick label="Person" value={person} set={(id) => put({ person: id })} options={people.map((p) => [p.id, p.email])} className="w-full" />
-              : <Notice>Email isn’t set up on this server. The install guide says how.</Notice>)}
+              : <Notice>Email isn’t set up on this server. The setup guide says how.</Notice>)}
             {form.kind === 'slack' && (
               <>
                 <label className="block space-y-1.5">
-                  <span className="block font-medium">Incoming webhook address</span>
+                  <span className="block font-medium">Incoming webhook URL</span>
                   <Input type="password" autoComplete="off" required={!kept} value={address} maxLength={600} onChange={(e) => setAddress(e.target.value)} placeholder={kept ? 'Saved. Paste another to change it.' : 'https://hooks.slack.com/services/…'} className="max-sm:h-10" />
                   <span className="block text-[12.5px] text-muted-foreground"><a href="https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Make one in Slack</a> for the channel you want. It’s kept encrypted, and never shown again.</span>
                 </label>
@@ -193,7 +193,7 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
                 {form.when === 'weekly' && day}
                 {form.when !== 'now' && hour}
               </div>
-              <p className="text-[12.5px] text-muted-foreground">{form.when === 'now' ? 'Alerts found together come as one message.' : 'One message with everything new. Nothing is sent when nothing is.'}</p>
+              <p className="text-[12.5px] text-muted-foreground">{form.when === 'now' ? 'Alerts found at the same time are sent in one message.' : 'One message with all new alerts. Nothing is sent if there are none.'}</p>
             </fieldset>
           )}
           <fieldset className="space-y-2">
@@ -202,7 +202,7 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
               <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={form.digest} onChange={() => put({ digest: !form.digest })} />
               Weekly summary
             </label>
-            <p className="text-[12.5px] text-muted-foreground">Clicks against the week before, what rose and fell, open alerts, and what was published.{form.digest && alerts && form.when === 'weekly' && ' It comes at the same time.'}</p>
+            <p className="text-[12.5px] text-muted-foreground">Clicks compared to last week, biggest gains and losses, open alerts and published pages.{form.digest && alerts && form.when === 'weekly' && ' It comes at the same time.'}</p>
             {form.digest && !(alerts && form.when === 'weekly') && (
               <div className="flex flex-wrap items-center gap-2">
                 {day}

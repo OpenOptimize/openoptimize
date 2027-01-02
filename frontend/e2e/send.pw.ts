@@ -358,14 +358,14 @@ for (const width of [390, 1366]) {
   })
 }
 
-test('publishing names the site and address first, even on another try', async ({ page, api }) => {
+test('publishing names the site and URL first, even on another try', async ({ page, api }) => {
   api.connections = [connection()]
   api.address = ''
   api.publications = [publication('c1', { settings: { ...SHOWN, status: 'publish' }, error: 'WordPress was busy.' })]
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByTestId('send-status').getByRole('button', { name: 'Try again' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByTestId('going-live')).toContainText('This publishes it on Live site at once, for anyone to see, at an address WordPress will choose.')
+  await expect(dialog.getByTestId('going-live')).toContainText('This publishes it on Live site at once, for anyone to see, at a URL WordPress will choose.')
   expect(api.publishing).toEqual([])
   await dialog.getByRole('button', { name: 'Try again' }).click()
   await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'publish' }, revision: 3 })
@@ -391,7 +391,7 @@ test('overwriting says where and when it goes live, before it can be pressed', a
   await expect(dialog.getByRole('button', { name: 'Overwrite' })).toBeEnabled()
 })
 
-test('the address is looked up again when the post was changed in WordPress', async ({ page, api }) => {
+test('the URL is looked up again when the post was changed in WordPress', async ({ page, api }) => {
   api.connections = [connection()]
   api.address = 'https://example.com/old/'
   api.publications = [publication('c1', { settings: { ...SHOWN, status: 'publish' }, post: POST })]

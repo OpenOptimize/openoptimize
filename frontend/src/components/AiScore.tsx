@@ -140,7 +140,7 @@ function ticked(p: AiPointResult, choices: Choices): boolean {
   return p.state === 'covered'
 }
 
-const STATE: Record<AiPointResult['state'], string> = { covered: 'Covered', contradicted: 'Check this', copied: 'Pasted, so it does not count', missing: 'Not covered' }
+const STATE: Record<AiPointResult['state'], string> = { covered: 'Covered', contradicted: 'Check this', copied: 'Copied word for word, so it doesn’t count', missing: 'Not covered' }
 
 type Pressed = { lead: string; on: 'point' | 'ignore' }
 
@@ -197,13 +197,13 @@ const NOTHING = (control: AiControl) => (control.canRebuild ? 'Choose Rebuild br
 function noScore(ai: AiScore, brief: Brief, control: AiControl): string {
   const { collected, answered } = factsOf(brief)
   if (ai.why === 'language') return 'The score reads English only for now. You can still mark what your draft covers.'
-  if (ai.why === 'few_facts') return 'AI answers agreed on too little for a fair score. You can still mark what your draft covers.'
+  if (ai.why === 'few_facts') return 'AI answers didn’t agree on enough facts to score. You can still mark what your draft covers.'
   if (ai.why === 'no_facts') {
     if (!collected) return `This brief was built before AI answers were collected, so it has no facts. ${NOTHING(control)}`
     return answered ? 'No two AI answers said the same thing for this keyword, so there is nothing to score.' : 'No AI answers came back for this keyword, so there is nothing to score.'
   }
   if (control.run) return 'Check the draft to see how much of what AI answers say it covers.'
-  return control.canRebuild ? 'This draft has not been checked. Checks need a DataForSEO login on this install.' : 'This draft has not been checked. Someone who can change this brief can check it.'
+  return control.canRebuild ? 'This draft has not been checked. Checks need a DataForSEO login. Ask the person who runs this server to add one.' : 'This draft has not been checked. Someone who can change this brief can check it.'
 }
 
 export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; control: AiControl; tips: Readiness | null }) {
@@ -352,7 +352,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
       <p className="ev-note">
         The score says how much of what AI answers say is in your draft, not whether it is right, and it does not promise a ranking or a citation.
         {control.run && ' A check sends lines of your draft to Google’s Gemini through your DataForSEO account, only when you press the button.'}
-        {control.check && ' A small model marks the facts your draft covers; the points are worked out by fixed rules.'} Scorer {ai.scorer}.
+        {control.check && ' A small model marks the facts your draft covers; the points are calculated by fixed rules.'} Scorer {ai.scorer}.
       </p>
     </div>
   )

@@ -30,10 +30,10 @@ for (const width of [1440, 390]) {
   test(`each update says what it did at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/sites/s1/changes?kind=update')
-    for (const said of ['Announced 1 Dec 2026', 'Still rolling out', 'Needs figures up to 5 Dec 2026', 'Clicks down 18%', 'Not enough history', 'No clear change']) await expect(page.getByText(said)).toBeVisible()
+    for (const said of ['Announced 1 Dec 2026', 'Still rolling out', 'Needs data up to 5 Dec 2026', 'Clicks down 18%', 'Not enough history', 'No clear change']) await expect(page.getByText(said)).toBeVisible()
     await page.getByRole('button', { name: /October core update/ }).click()
     await expect(page.getByText('1,467 clicks before, 1,204 after (−18%)')).toBeVisible()
-    await expect(page.getByText('−12% to +14% from the same comparison at 41 other times')).toBeVisible()
+    await expect(page.getByText('−12% to +14% based on the same comparison at 41 other times')).toBeVisible()
     await expect(page.getByText('October spam update. Their effects can’t be told apart.')).toBeVisible()
     const pages = page.getByRole('region', { name: 'Pages' })
     await expect(pages.getByRole('listitem').first()).toBeVisible()
@@ -51,10 +51,10 @@ test('nothing is listed as lost when days are unknown, and a rise below the usua
     update('d', 'June core update', { state: 'down', change: 0.07, clicks_after: 1570 }),
   ]
   await page.goto('/sites/s1/changes?kind=update&open=m')
-  await expect(page.getByText('Some of these days have no figures')).toBeVisible()
+  await expect(page.getByText('Some of these days have no data')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Pages' })).toHaveCount(0)
   await expect(page.getByText('Worse than usual')).toBeVisible()
-  await expect(page.getByText('turned off on this install')).toBeVisible()
+  await expect(page.getByText('turned off on this server')).toBeVisible()
 })
 
 test('another kind starts at its first page', async ({ page }) => {
@@ -73,7 +73,7 @@ test('an update is on the chart and in the list', async ({ page }) => {
   await expect(page.getByText('Too early to say')).toBeVisible()
 })
 
-test('someone without the figures sees when an update was, not what it did', async ({ page, api }) => {
+test('someone without the data sees when an update was, not what it did', async ({ page, api }) => {
   api.role = 'member'
   await page.goto('/sites/s1/changes?kind=update')
   await expect(page.getByText('November core update')).toBeVisible()

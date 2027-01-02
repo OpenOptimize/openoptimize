@@ -80,7 +80,7 @@ export function LinkDialog({ site, start = {}, link, report, saved }: DialogProp
     <DialogContent className="max-h-[min(100dvh-24px,860px)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[520px]">
       <DialogHeader className="gap-1 pr-8">
         <DialogTitle className="text-[16px] font-semibold">{link ? 'Change this link' : `Share ${about ? `“${about.title}”` : site.name}`}</DialogTitle>
-        <DialogDescription className="text-[13.5px]">{link ? 'Its address stays the same.' : about ? 'Anyone with the link can see this report, and nothing else. No account needed.' : 'Anyone with the link can see what you choose here, and nothing else. No account needed.'}</DialogDescription>
+        <DialogDescription className="text-[13.5px]">{link ? 'Its URL stays the same.' : about ? 'Anyone with the link can see this report, and nothing else. No account needed.' : 'Anyone with the link can see what you choose here, and nothing else. No account needed.'}</DialogDescription>
       </DialogHeader>
       {made ? <Made link={made} another={() => setMade(null)} />
         : about ? <ReportLink site={site} link={link} done={done} report={about} />
@@ -144,7 +144,7 @@ function Chosen({ offered, start, link, ...saves }: Saves & { start: Start; offe
         {kind.screens.map((s) => <Tick key={s.id} on={screens.includes(s.id)} set={() => setScreens(flip(screens, s.id))}>{s.name}</Tick>)}
       </Part>
       <AboutFields about={about} set={set} offered={offered} kind={kind} queries={queries} left={was ? '' : start.left}>
-        <Tick on={free} set={setFree}>They can choose other dates</Tick>
+        <Tick on={free} set={setFree}>Let viewers change the dates</Tick>
       </AboutFields>
     </LinkForm>
   )
@@ -170,7 +170,7 @@ function LinkForm({ site, link, done, body, missing = '', extra, children }: Sav
     try {
       done(link ? await api.put<SiteLink>(`/site-links/${link.id}`, sent) : await api.post<SiteLink>(`/sites/${site.id}/links`, sent))
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t save the link. Try again.')
       setBusy(false)
     }
   }
@@ -179,7 +179,7 @@ function LinkForm({ site, link, done, body, missing = '', extra, children }: Sav
     <form onSubmit={(e) => void save(e)} className="grid gap-4">
       <label className="grid gap-1.5">
         <span className="font-medium">Who is it for?</span>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Only you and your team see this" className="h-9 max-sm:h-10" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Only your team sees this name" className="h-9 max-sm:h-10" />
       </label>
       {children}
       <fieldset className="grid gap-2">
@@ -189,9 +189,9 @@ function LinkForm({ site, link, done, body, missing = '', extra, children }: Sav
           {locked && <Input type="password" autoComplete="new-password" aria-label="Password" value={password} maxLength={128} onChange={(e) => setPassword(e.target.value)} placeholder={link?.has_password ? 'Unchanged' : 'At least 8 characters'} className="h-8 min-w-[160px] flex-1 max-sm:h-10" />}
         </div>
         <label className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span>Ends after</span>
+          <span>Link expires</span>
           <Input type="date" value={ends} min={dayOf(new Date().toISOString())} onChange={(e) => setEnds(e.target.value)} className="h-8 w-[160px] max-sm:h-10" />
-          {!ends && <span className="text-muted-foreground">No end date</span>}
+          {!ends && <span className="text-muted-foreground">Never</span>}
         </label>
         {extra}
       </fieldset>

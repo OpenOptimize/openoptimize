@@ -23,7 +23,7 @@ from accounts.setup import create_first_owner
 PASSWORD_ARGUMENT = (
     "A password cannot be given as an argument. Leave it out to be asked, or use --password-file."
 )
-ALREADY_SET_UP = "This install already has an owner. Nothing was changed."
+ALREADY_SET_UP = "This server already has an owner. Nothing was changed."
 
 
 class Command(BaseCommand):

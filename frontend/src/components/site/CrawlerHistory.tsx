@@ -32,13 +32,13 @@ export function History({ history }: { history: CrawlerHistory }) {
         <>
           <CrawlerPlot points={history.points} height={72} lines={[{ id: 'all', label: 'Requests', color: KINDS[0]!.color, values: history.points.map((p) => p.now && sumOf(p.now)) }]} />
           <table className="ev-table">
-            <thead><tr><th scope="col">Crawler</th><th scope="col" className="n">Requests</th><th scope="col" className="n">Last, in UTC</th><th scope="col" className="n">Answer</th></tr></thead>
+            <thead><tr><th scope="col">Crawler</th><th scope="col" className="n">Requests</th><th scope="col" className="n">Last, in UTC</th><th scope="col" className="n">Status code</th></tr></thead>
             <tbody>{history.crawlers.map((c) => <tr key={c.id}><td className="wrap-anywhere">{c.name}</td><td className="n">{count(c.requests)}</td><td className="n">{momentName(c.last)}</td><td className="n"><Answer status={c.status} /></td></tr>)}</tbody>
           </table>
         </>
-      ) : history.points.every((p) => !p.now) ? <p className="text-muted-foreground">Nothing from any crawler came in on these dates.</p>
+      ) : history.points.every((p) => !p.now) ? <p className="text-muted-foreground">No crawler visits on these dates.</p>
         : <p className="text-muted-foreground">No crawler asked for this page on these dates{history.last ? `. The last did on ${momentName(history.last)} UTC` : ', or before them'}.</p>}
-      {history.failed > 0 && <p className="mt-2 text-[12.5px] text-muted-foreground">Left out: {count(history.failed)} {history.failed === 1 ? 'request' : 'requests'} that failed the check on who sent {history.failed === 1 ? 'it' : 'them'}.</p>}
+      {history.failed > 0 && <p className="mt-2 text-[12.5px] text-muted-foreground">Left out: {count(history.failed)} {history.failed === 1 ? 'request' : 'requests'} that faked a crawler’s name.</p>}
       {latest.length > 0 && (
         <>
           <h4 className="mb-1 mt-4 text-[12.5px] text-muted-foreground">Latest requests, in UTC</h4>
@@ -46,7 +46,7 @@ export function History({ history }: { history: CrawlerHistory }) {
             {latest.map((r, n) => (
               <li key={n} className="flex items-baseline gap-3 py-1.5">
                 <span className="flex-none text-muted-foreground">{momentName(r.at)}</span>
-                <span className="min-w-0 flex-1 wrap-anywhere">{r.crawler}{r.check === 'failed' && <span className="text-over"> Not from it</span>}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{r.crawler}{r.check === 'failed' && <span className="text-over"> Fake</span>}</span>
                 <Answer status={r.status} />
               </li>
             ))}

@@ -271,7 +271,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "description": "Words the URL has to have, each of them. For `ai`, or the title.",
             "title": "Q",
             "type": "string"
           },
@@ -330,7 +330,7 @@
                 "type": "null"
               }
             ],
-            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
+            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' data isn't whole.",
             "title": "Visited"
           }
         },
@@ -708,7 +708,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -729,7 +729,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its figure by day, where the check keeps one."
+            "description": "Its value by day, where the check keeps one."
           },
           "severity": {
             "enum": [
@@ -1153,7 +1153,7 @@
             "title": "End"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -1178,7 +1178,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null before any site has figures.",
+            "description": "Null before any site has data.",
             "title": "Start"
           },
           "total": {
@@ -1227,7 +1227,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its first day with figures.",
+            "description": "Its first day with data.",
             "title": "First"
           },
           "home": {
@@ -1249,7 +1249,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its newest day with figures.",
+            "description": "Its newest day with data.",
             "title": "Last"
           },
           "name": {
@@ -1262,7 +1262,7 @@
             "type": "boolean"
           },
           "why": {
-            "description": "Why there is nothing to compare, or no figures. Empty otherwise.",
+            "description": "Why there is nothing to compare, or no data. Empty otherwise.",
             "title": "Why",
             "type": "string"
           }
@@ -1357,7 +1357,7 @@
           },
           "page": {
             "default": "",
-            "description": "Count only visits that began on this page's address.",
+            "description": "Count only visits that began on this page's URL.",
             "maxLength": 2048,
             "title": "Page",
             "type": "string"
@@ -1445,7 +1445,7 @@
             "type": "string"
           },
           "notes": {
-            "description": "What the figures leave out. Read them before using the figures.",
+            "description": "What the data leaves out. Read this before using it.",
             "items": {
               "type": "string"
             },
@@ -1628,7 +1628,7 @@
             "type": "string"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -2039,7 +2039,7 @@
             "type": "array"
           },
           "stopped": {
-            "description": "Sites whose figures no longer come in.",
+            "description": "Sites with no new data.",
             "items": {
               "$ref": "#/components/schemas/StoppedRow"
             },
@@ -2134,7 +2134,7 @@
             "title": "Imported At"
           },
           "notes": {
-            "description": "What the figures leave out. Read them before using the figures.",
+            "description": "What the data leaves out. Read this before using it.",
             "items": {
               "type": "string"
             },
@@ -2158,7 +2158,7 @@
                 "type": "null"
               }
             ],
-            "description": "The dates answered for, for figures by date.",
+            "description": "The dates answered for, for data by date.",
             "title": "Start"
           },
           "total_rows": {
@@ -2166,7 +2166,7 @@
             "type": "integer"
           },
           "url": {
-            "description": "The Bing site the figures are of.",
+            "description": "The Bing site the data is of.",
             "title": "Url",
             "type": "string"
           }
@@ -2279,11 +2279,11 @@
                 "type": "null"
               }
             ],
-            "description": "Links to the address, as Bing counts them.",
+            "description": "Links to the URL, as Bing counts them.",
             "title": "Links"
           },
           "name": {
-            "description": "A day, a query or an address, as `what` says.",
+            "description": "A day, a query or a URL, as `what` says.",
             "title": "Name",
             "type": "string"
           },
@@ -2480,7 +2480,7 @@
             "description": "Searches on neither side, such as ones Google won't name. Null when unknown."
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -2733,7 +2733,7 @@
             "type": "array"
           },
           "pages_added": {
-            "description": "Addresses people added to the list themselves. `pages` says which of them the brief reads.",
+            "description": "URLs people added to the list themselves. `pages` says which of them the brief reads.",
             "items": {
               "type": "string"
             },
@@ -2782,7 +2782,7 @@
             "title": "Score"
           },
           "slug": {
-            "description": "The draft's page address. Empty until someone sets one. Never scored.",
+            "description": "The draft's page URL. Empty until someone sets one. Never scored.",
             "title": "Slug",
             "type": "string"
           },
@@ -3132,7 +3132,7 @@
       "ChangeRow": {
         "properties": {
           "address": {
-            "description": "The address it was about, when the page has moved since.",
+            "description": "The URL it was about, when the page has moved since.",
             "title": "Address",
             "type": "string"
           },
@@ -3306,7 +3306,7 @@
                 "type": "null"
               }
             ],
-            "description": "None with nothing to compare with, or when none of those dates ever came in."
+            "description": "None with nothing to compare with, or when none of those dates have been imported."
           }
         },
         "required": [
@@ -3458,7 +3458,7 @@
                 "type": "null"
               }
             ],
-            "description": "From where to where the address of a published or private post would change if you update it. If the draft's slug has changed again by then, you are asked again."
+            "description": "From where to where the URL of a published or private post would change if you update it. If the draft's slug has changed again by then, you are asked again."
           },
           "replaces": {
             "default": [],
@@ -3652,7 +3652,7 @@
             "type": "integer"
           },
           "none": {
-            "description": "Google has no figures. Not slow, and not fast: nobody knows.",
+            "description": "Google has no data. Not slow, and not fast: nobody knows.",
             "title": "None",
             "type": "integer"
           },
@@ -3666,7 +3666,7 @@
             "type": "integer"
           },
           "unsure": {
-            "description": "Google has figures, but not both LCP and CLS.",
+            "description": "Google has data, but not both LCP and CLS.",
             "title": "Unsure",
             "type": "integer"
           }
@@ -3753,7 +3753,7 @@
         "properties": {
           "address": {
             "default": "",
-            "description": "The page's address, with or without https://. Needed.",
+            "description": "The page's URL, with or without https://. Needed.",
             "maxLength": 4000,
             "title": "Address",
             "type": "string"
@@ -3851,7 +3851,7 @@
             "type": "array"
           },
           "missing": {
-            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "description": "Days of these with no log data at all. What crawlers did then isn't known, which is not the same as none coming.",
             "items": {
               "format": "date",
               "type": "string"
@@ -3860,7 +3860,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -3883,7 +3883,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null when nothing came in on these dates.",
+            "description": "Null when there is no log data for these dates.",
             "title": "Requests"
           },
           "start": {
@@ -4016,7 +4016,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "description": "Words the URL has to have, each of them. For `ai`, or the title.",
             "title": "Q",
             "type": "string"
           },
@@ -4074,7 +4074,7 @@
             "type": "string"
           },
           "missing": {
-            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "description": "Days of these with no log data at all. What crawlers did then isn't known, which is not the same as none coming.",
             "items": {
               "format": "date",
               "type": "string"
@@ -4083,7 +4083,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -4191,7 +4191,7 @@
                 "type": "null"
               }
             ],
-            "description": "By kind. Null when nothing came in.",
+            "description": "By kind. Null when there is no log data.",
             "title": "Requests"
           },
           "start": {
@@ -4391,7 +4391,7 @@
             "type": "array"
           },
           "missing": {
-            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "description": "Days of these with no log data at all. What crawlers did then isn't known, which is not the same as none coming.",
             "items": {
               "format": "date",
               "type": "string"
@@ -4400,7 +4400,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -4441,7 +4441,7 @@
                 "type": "null"
               }
             ],
-            "description": "By kind. Null when nothing came in on these dates.",
+            "description": "By kind. Null when there is no log data for these dates.",
             "title": "Requests"
           },
           "start": {
@@ -4610,7 +4610,7 @@
             "title": "Last Final"
           },
           "missing": {
-            "description": "Days there are figures for that lack some or all of it here.",
+            "description": "Days with data that lack some or all of it here.",
             "items": {
               "format": "date",
               "type": "string"
@@ -4660,7 +4660,7 @@
                 "type": "null"
               }
             ],
-            "description": "Google clicks by how the page they went to stands, from every kind of device, in the last 28 days with figures. Null without Search Console figures."
+            "description": "Google clicks by how the page they went to stands, from every kind of device, in the last 28 days with data. Null without Search Console data."
           },
           "cls": {
             "anyOf": [
@@ -4731,7 +4731,7 @@
             "title": "Lcp"
           },
           "measured": {
-            "description": "The address the figures are for, when Google shortened it.",
+            "description": "The URL the data is for, when Google shortened it.",
             "title": "Measured",
             "type": "string"
           },
@@ -5500,7 +5500,7 @@
       "FoundPostOut": {
         "properties": {
           "by": {
-            "description": "How it was found: `source` is the page the draft was brought in from, `near` is one at that address but for what follows the `?`, which can be another page, `slug` is a post or page with the slug the draft would ask for.",
+            "description": "How it was found: `source` is the page the draft was brought in from, `near` is one at that URL but for what follows the `?`, which can be another page, `slug` is a post or page with the slug the draft would ask for.",
             "enum": [
               "source",
               "near",
@@ -5628,7 +5628,7 @@
             "type": "string"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -5888,7 +5888,7 @@
       "IndexOut": {
         "properties": {
           "checking": {
-            "description": "Whether Google is asked by itself, in turn.",
+            "description": "Whether Google is checked automatically, in turn.",
             "title": "Checking",
             "type": "boolean"
           },
@@ -5917,7 +5917,7 @@
             "type": "integer"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -6008,7 +6008,7 @@
                 "type": "null"
               }
             ],
-            "description": "In the last 28 days with figures. Null without Search Console figures.",
+            "description": "In the last 28 days with data. Null without Search Console data.",
             "title": "Clicks"
           },
           "crawled": {
@@ -6038,7 +6038,7 @@
             "title": "Dropped"
           },
           "error": {
-            "description": "Why there was no answer that time: none came, or Google doesn't take the address.",
+            "description": "Why there was no answer that time: none came, or Google doesn't take the URL.",
             "enum": [
               "",
               "no-answer",
@@ -6048,7 +6048,7 @@
             "type": "string"
           },
           "google_address": {
-            "description": "The address Google shows instead. Empty when it is this one.",
+            "description": "The URL Google shows instead. Empty when it is this one.",
             "title": "Google Address",
             "type": "string"
           },
@@ -6073,7 +6073,7 @@
             "type": "array"
           },
           "own_address": {
-            "description": "The address its canonical tag names. Empty when it is this one.",
+            "description": "The URL its canonical tag names. Empty when it is this one.",
             "title": "Own Address",
             "type": "string"
           },
@@ -6169,7 +6169,7 @@
                 "type": "null"
               }
             ],
-            "description": "In the last 28 days with figures. Null without Search Console figures.",
+            "description": "In the last 28 days with data. Null without Search Console data.",
             "title": "Clicks"
           },
           "crawled": {
@@ -6203,7 +6203,7 @@
             "title": "Dropped"
           },
           "error": {
-            "description": "Why there was no answer that time: none came, or Google doesn't take the address.",
+            "description": "Why there was no answer that time: none came, or Google doesn't take the URL.",
             "enum": [
               "",
               "no-answer",
@@ -6217,7 +6217,7 @@
             "type": "string"
           },
           "google_address": {
-            "description": "The address Google shows instead. Empty when it is this one.",
+            "description": "The URL Google shows instead. Empty when it is this one.",
             "title": "Google Address",
             "type": "string"
           },
@@ -6271,7 +6271,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -6279,7 +6279,7 @@
             "type": "array"
           },
           "own_address": {
-            "description": "The address its canonical tag names. Empty when it is this one.",
+            "description": "The URL its canonical tag names. Empty when it is this one.",
             "title": "Own Address",
             "type": "string"
           },
@@ -6368,7 +6368,7 @@
       "IndexedPagesOut": {
         "properties": {
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -6743,7 +6743,7 @@
                 "type": "null"
               }
             ],
-            "description": "How often the page was shown for the phrase, if it is a search and the person who made the token may see Search Console figures.",
+            "description": "How often the page was shown for the phrase, if it is a search and the person who made the token may see Search Console data.",
             "title": "Impressions"
           },
           "phrase": {
@@ -6787,7 +6787,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, `h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` (a search, when the person who made the token may not see Search Console figures). Null for a term of the brief.",
+            "description": "Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, `h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` (a search, when the person who made the token may not see Search Console data). Null for a term of the brief.",
             "title": "Source"
           },
           "state": {
@@ -7201,7 +7201,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address or title has to have, each of them.",
+            "description": "Words the URL or title has to have, each of them.",
             "title": "Q",
             "type": "string"
           },
@@ -7392,7 +7392,7 @@
                 "type": "null"
               }
             ],
-            "description": "The site's page with the most similar address, to check.",
+            "description": "The site's page with the most similar URL, to check.",
             "title": "Closest Page"
           },
           "likely_made_up": {
@@ -7409,7 +7409,7 @@
             "type": "integer"
           },
           "was_a_page": {
-            "description": "This site has had a page at this address, and may still.",
+            "description": "This site has had a page at this URL, and may still.",
             "title": "Was A Page",
             "type": "boolean"
           }
@@ -7618,7 +7618,7 @@
       "MoveOut": {
         "properties": {
           "apart": {
-            "description": "Someone separated the two, so each has its own figures.",
+            "description": "Someone separated the two, so each has its own data.",
             "title": "Apart",
             "type": "boolean"
           },
@@ -7724,7 +7724,7 @@
             "title": "New"
           },
           "old": {
-            "description": "Its old addresses, most clicks first.",
+            "description": "Its old URLs, most clicks first.",
             "items": {
               "type": "string"
             },
@@ -7732,7 +7732,7 @@
             "type": "array"
           },
           "state": {
-            "description": "`missing`: no new page found. `home`: sent to the new home page. `elsewhere`: sent to another site. `broken`: the new page doesn't open. `unseen`: Google hasn't shown it yet. `across`: it has. `waiting`: the new site has no figures from after the move.",
+            "description": "`missing`: no new page found. `home`: sent to the new home page. `elsewhere`: sent to another site. `broken`: the new page doesn't open. `unseen`: Google hasn't shown it yet. `across`: it has. `waiting`: the new site has no data from after the move.",
             "enum": [
               "missing",
               "home",
@@ -7797,7 +7797,7 @@
             "type": "integer"
           },
           "name": {
-            "description": "The search, or the page's address.",
+            "description": "The search, or the page's URL.",
             "title": "Name",
             "type": "string"
           },
@@ -7918,7 +7918,7 @@
                 "type": "null"
               }
             ],
-            "description": "The site's page whose address shares the most words. Null when none is close."
+            "description": "The site's page whose URL shares the most words. Null when none is close."
           },
           "crawler_count": {
             "title": "Crawler Count",
@@ -7990,7 +7990,7 @@
             "type": "string"
           },
           "missing": {
-            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "description": "Days of these with no log data at all. What crawlers did then isn't known, which is not the same as none coming.",
             "items": {
               "format": "date",
               "type": "string"
@@ -7999,7 +7999,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -8501,7 +8501,7 @@
             "type": "string"
           },
           "title": {
-            "description": "Empty for an address that is none of the pages known here.",
+            "description": "Empty for a URL that is none of the pages known here.",
             "title": "Title",
             "type": "string"
           }
@@ -8579,7 +8579,7 @@
             "title": "Status"
           },
           "step": {
-            "description": "`unknown` when no log came in on these dates.",
+            "description": "`unknown` when there is no log data for these dates.",
             "enum": [
               "read",
               "asked",
@@ -8625,7 +8625,7 @@
         "properties": {
           "added": {
             "default": [],
-            "description": "Addresses of your own to read as well, for pages `found` does not list.",
+            "description": "URLs of your own to read as well, for pages `found` does not list.",
             "items": {
               "type": "string"
             },
@@ -8634,7 +8634,7 @@
           },
           "unticked": {
             "default": [],
-            "description": "Addresses of your own to list without reading them, to pick later.",
+            "description": "URLs of your own to list without reading them, to pick later.",
             "items": {
               "type": "string"
             },
@@ -8679,7 +8679,7 @@
             "type": "string"
           },
           "missing": {
-            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "description": "Days of these with no log data at all. What crawlers did then isn't known, which is not the same as none coming.",
             "items": {
               "format": "date",
               "type": "string"
@@ -8688,7 +8688,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -8744,7 +8744,7 @@
             "type": "string"
           },
           "missing": {
-            "description": "Days of these that nothing at all came in for. What crawlers did then isn't known, which is not the same as none coming.",
+            "description": "Days of these with no log data at all. What crawlers did then isn't known, which is not the same as none coming.",
             "items": {
               "format": "date",
               "type": "string"
@@ -8753,7 +8753,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -8781,14 +8781,14 @@
                 "type": "null"
               }
             ],
-            "description": "Every page of the site by step, whatever is searched for. Null when nothing came in."
+            "description": "Every page of the site by step, whatever is searched for. Null when there is no log data."
           },
           "total_rows": {
             "title": "Total Rows",
             "type": "integer"
           },
           "visits_state": {
-            "description": "`none` without Google Analytics, `absent` when it has nothing for these dates, `partial` when some of its figures are missing, not fully counted yet or left out by Google, or `whole`.",
+            "description": "`none` without Google Analytics, `absent` when it has nothing for these dates, `partial` when some of its data is missing, not fully counted yet or left out by Google, or `whole`.",
             "enum": [
               "none",
               "absent",
@@ -9257,7 +9257,7 @@
                 "type": "null"
               }
             ],
-            "description": "As WordPress names them. `future` is scheduled, and needs a `date`. The last three need a connection that lets API tokens publish live.",
+            "description": "As WordPress names them. `future` is scheduled, and needs a `date`. The last three need a connection that lets access tokens publish live.",
             "title": "Status"
           },
           "tags": {
@@ -9440,7 +9440,7 @@
           },
           "limits": {
             "default": [],
-            "description": "Only rows with figures between these.",
+            "description": "Only rows with data between these.",
             "items": {
               "$ref": "#/components/schemas/LimitIn"
             },
@@ -9613,10 +9613,10 @@
                 "type": "null"
               }
             ],
-            "description": "Every row that matches added up, not only those given. Null by appearance, and when none of the dates came in."
+            "description": "Every row that matches added up, not only those given. Null by appearance, and when none of the dates have been imported."
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -9849,7 +9849,7 @@
             "$ref": "#/components/schemas/ReportHeadlineOut"
           },
           "how": {
-            "description": "How it was worked out.",
+            "description": "How it was calculated.",
             "items": {
               "type": "string"
             },
@@ -9857,7 +9857,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "What it leaves out. Read these before using the figures.",
+            "description": "What it leaves out. Read these before using the data.",
             "items": {
               "type": "string"
             },
@@ -10027,7 +10027,7 @@
             "type": "string"
           },
           "values": {
-            "description": "Null on a day that hasn't come in.",
+            "description": "Null on a day that hasn't been imported.",
             "items": {
               "anyOf": [
                 {
@@ -10131,7 +10131,7 @@
           },
           "search": {
             "default": "",
-            "description": "Only rows with this in the name or address.",
+            "description": "Only rows with this in the name or URL.",
             "maxLength": 300,
             "title": "Search",
             "type": "string"
@@ -10182,7 +10182,7 @@
       "ReportLedOut": {
         "properties": {
           "led": {
-            "description": "By day, which of `pages` was first, from 0, or one past the last for some other page. Null on a day the search wasn't shown or that hasn't come in.",
+            "description": "By day, which of `pages` was first, from 0, or one past the last for some other page. Null on a day the search wasn't shown or that hasn't been imported.",
             "items": {
               "anyOf": [
                 {
@@ -10340,7 +10340,7 @@
             ]
           },
           "name": {
-            "description": "The search, or the page's address.",
+            "description": "The search, or the page's URL.",
             "title": "Name",
             "type": "string"
           },
@@ -10863,7 +10863,7 @@
                 "type": "null"
               }
             ],
-            "description": "None with nothing to compare with, or when none of those dates ever came in."
+            "description": "None with nothing to compare with, or when none of those dates have been imported."
           },
           "query": {
             "anyOf": [
@@ -10980,7 +10980,7 @@
                 "type": "null"
               }
             ],
-            "description": "Each as its address and its words.",
+            "description": "Each as its URL and its words.",
             "title": "Links"
           },
           "redirect": {
@@ -11404,7 +11404,7 @@
                 "type": "null"
               }
             ],
-            "description": "The report it opens. Null for a link to figures.",
+            "description": "The report it opens. Null for a link to data.",
             "title": "Report Id"
           }
         },
@@ -11656,7 +11656,7 @@
                 "type": "null"
               }
             ],
-            "description": "When its figures were worked out, if they are fixed.",
+            "description": "When its data was calculated, if it is a snapshot.",
             "title": "Kept At"
           },
           "period": {
@@ -11668,7 +11668,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null when there are no figures for its dates."
+            "description": "Null when there is no data for its dates."
           },
           "sections": {
             "items": {
@@ -11712,7 +11712,7 @@
       "SiteReportRow": {
         "properties": {
           "fixed": {
-            "description": "True when its figures stay as at `kept_at`. If not, they follow the dates.",
+            "description": "True when its data stay as at `kept_at`. If not, it stays live.",
             "title": "Fixed",
             "type": "boolean"
           },
@@ -11765,7 +11765,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its figures, in a shape of its kind's own. Its `notes` say what they leave out. A figure that is null isn't known: it is not 0.",
+            "description": "Its data, in a shape of its kind's own. Its `notes` say what they leave out. A value that is null isn't known: it is not 0.",
             "title": "Answer"
           },
           "heading": {
@@ -11795,12 +11795,12 @@
       "SiteRow": {
         "properties": {
           "crawlers": {
-            "description": "Whether anything from a crawler has come in, to ask about.",
+            "description": "Whether there is any crawler data to ask about.",
             "title": "Crawlers",
             "type": "boolean"
           },
           "home": {
-            "description": "The address of its home page.",
+            "description": "The URL of its home page.",
             "title": "Home",
             "type": "string"
           },
@@ -11895,7 +11895,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many addresses the file held then.",
+            "description": "How many URLs the file held then.",
             "title": "Holds"
           },
           "id": {
@@ -12020,7 +12020,7 @@
             "title": "Checked"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -12288,7 +12288,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "description": "Words the URL has to have, each of them. For `ai`, or the title.",
             "title": "Q",
             "type": "string"
           },
@@ -12737,7 +12737,7 @@
             "type": "string"
           },
           "over": {
-            "description": "Whether there are figures up to that day.",
+            "description": "Whether there is data up to that day.",
             "title": "Over",
             "type": "boolean"
           },
@@ -12749,7 +12749,7 @@
             "type": "array"
           },
           "ready": {
-            "description": "The last day of figures it waits for.",
+            "description": "The last day of data it waits for.",
             "format": "date",
             "title": "Ready",
             "type": "string"
@@ -13220,7 +13220,7 @@
             ]
           },
           "name": {
-            "description": "A day, a country in two letters, a page's address, or as Google names it.",
+            "description": "A day, a country in two letters, a page's URL, or as Google names it.",
             "title": "Name",
             "type": "string"
           },
@@ -13239,7 +13239,7 @@
       "VitalsOut": {
         "properties": {
           "checking": {
-            "description": "Whether Google is asked by itself, once a week.",
+            "description": "Whether Google is checked automatically, once a week.",
             "title": "Checking",
             "type": "boolean"
           },
@@ -13247,7 +13247,7 @@
             "$ref": "#/components/schemas/DeviceOut"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -13255,7 +13255,7 @@
             "type": "array"
           },
           "origin": {
-            "description": "The whole site's figures are for all of this host.",
+            "description": "The whole site's data is for all of this host.",
             "title": "Origin",
             "type": "string"
           },
@@ -13293,7 +13293,7 @@
                 "type": "null"
               }
             ],
-            "description": "In the last 28 days with figures. Null without Search Console figures.",
+            "description": "In the last 28 days with data. Null without Search Console data.",
             "title": "Clicks"
           },
           "cls": {
@@ -13386,7 +13386,7 @@
                 "type": "null"
               }
             ],
-            "description": "In the last 28 days with figures. Null without Search Console figures.",
+            "description": "In the last 28 days with data. Null without Search Console data.",
             "title": "Clicks"
           },
           "desktop": {
@@ -13398,7 +13398,7 @@
             "type": "string"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -13436,7 +13436,7 @@
             "type": "string"
           },
           "notes": {
-            "description": "What to know before using these figures, in words.",
+            "description": "What to know before using this data, in words.",
             "items": {
               "type": "string"
             },
@@ -13547,7 +13547,7 @@
             "title": "Lcp"
           },
           "measured": {
-            "description": "The address the figures are for, when Google shortened it.",
+            "description": "The URL the data is for, when Google shortened it.",
             "title": "Measured",
             "type": "string"
           },
@@ -13761,7 +13761,7 @@
                 "type": "null"
               }
             ],
-            "description": "None with nothing to compare with, or when none of those dates ever came in."
+            "description": "None with nothing to compare with, or when none of those dates have been imported."
           }
         },
         "required": [
@@ -13823,7 +13823,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search Console figures of your sites, read the reports built on them and what changed, and see which of their pages are indexed, how fast people find them and which crawlers read them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
+    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search Console data of your sites, read the reports built on them and what changed, and see which of their pages are indexed, how fast people find them and which crawlers read them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },
@@ -15612,13 +15612,13 @@
             }
           },
           {
-            "description": "Count only visits that began on this page's address.",
+            "description": "Count only visits that began on this page's URL.",
             "in": "query",
             "name": "page",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Count only visits that began on this page's address.",
+              "description": "Count only visits that began on this page's URL.",
               "maxLength": 2048,
               "title": "Page",
               "type": "string"
@@ -15677,7 +15677,7 @@
             "TokenAuth": []
           }
         ],
-        "summary": "Read a site's Google Analytics figures"
+        "summary": "Read a site's Google Analytics data"
       }
     },
     "/api/v1/sites/{site_id}/analytics/not-found": {
@@ -16087,7 +16087,7 @@
             "TokenAuth": []
           }
         ],
-        "summary": "Read a site's Bing figures"
+        "summary": "Read a site's Bing data"
       }
     },
     "/api/v1/sites/{site_id}/branded": {
@@ -16339,13 +16339,13 @@
             }
           },
           {
-            "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+            "description": "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked for by any URL it had.",
             "in": "query",
             "name": "address",
             "required": false,
             "schema": {
               "default": "",
-              "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+              "description": "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked for by any URL it had.",
               "title": "Address",
               "type": "string"
             }
@@ -16565,7 +16565,7 @@
     },
     "/api/v1/sites/{site_id}/crawlers/ai": {
       "get": {
-        "description": "Whether an AI crawler was given each page in the site's sitemaps, was turned away, or never asked.",
+        "description": "Whether an AI crawler was given each page in the site's sitemaps, was blocked, or never asked.",
         "operationId": "publicapi_crawlerdata_list_ai",
         "parameters": [
           {
@@ -16653,13 +16653,13 @@
             }
           },
           {
-            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "description": "Words the URL has to have, each of them. For `ai`, or the title.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address has to have, each of them. For `ai`, or the title.",
+              "description": "Words the URL has to have, each of them. For `ai`, or the title.",
               "title": "Q",
               "type": "string"
             }
@@ -16753,7 +16753,7 @@
             }
           },
           {
-            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
+            "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' data isn't whole.",
             "in": "query",
             "name": "visited",
             "required": false,
@@ -16771,7 +16771,7 @@
                   "type": "null"
                 }
               ],
-              "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' figures aren't whole.",
+              "description": "`yes` for pages with visits from AI tools, `no` for those known to have had none, `unsure` for those none were found for while Google Analytics' data isn't whole.",
               "title": "Visited"
             }
           },
@@ -16960,13 +16960,13 @@
             }
           },
           {
-            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "description": "Words the URL has to have, each of them. For `ai`, or the title.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address has to have, each of them. For `ai`, or the title.",
+              "description": "Words the URL has to have, each of them. For `ai`, or the title.",
               "title": "Q",
               "type": "string"
             }
@@ -17047,7 +17047,7 @@
             "TokenAuth": []
           }
         ],
-        "summary": "List the addresses crawlers asked for that were never there"
+        "summary": "List the URLs crawlers asked for that were never there"
       }
     },
     "/api/v1/sites/{site_id}/crawlers/not-visited": {
@@ -17167,13 +17167,13 @@
             }
           },
           {
-            "description": "Words the address or title has to have, each of them.",
+            "description": "Words the URL or title has to have, each of them.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address or title has to have, each of them.",
+              "description": "Words the URL or title has to have, each of them.",
               "title": "Q",
               "type": "string"
             }
@@ -17277,13 +17277,13 @@
             }
           },
           {
-            "description": "The page's address, with or without https://. Needed.",
+            "description": "The page's URL, with or without https://. Needed.",
             "in": "query",
             "name": "address",
             "required": false,
             "schema": {
               "default": "",
-              "description": "The page's address, with or without https://. Needed.",
+              "description": "The page's URL, with or without https://. Needed.",
               "maxLength": 4000,
               "title": "Address",
               "type": "string"
@@ -17458,13 +17458,13 @@
             }
           },
           {
-            "description": "Words the address has to have, each of them. For `ai`, or the title.",
+            "description": "Words the URL has to have, each of them. For `ai`, or the title.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address has to have, each of them. For `ai`, or the title.",
+              "description": "Words the URL has to have, each of them. For `ai`, or the title.",
               "title": "Q",
               "type": "string"
             }
@@ -18181,13 +18181,13 @@
             }
           },
           {
-            "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+            "description": "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked for by any URL it had.",
             "in": "query",
             "name": "address",
             "required": false,
             "schema": {
               "default": "",
-              "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+              "description": "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked for by any URL it had.",
               "title": "Address",
               "type": "string"
             }
@@ -18253,13 +18253,13 @@
             }
           },
           {
-            "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+            "description": "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked for by any URL it had.",
             "in": "query",
             "name": "address",
             "required": false,
             "schema": {
               "default": "",
-              "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+              "description": "The URL of one of the site's pages, to have only what is about it. A page that moved can be asked for by any URL it had.",
               "title": "Address",
               "type": "string"
             }
@@ -18651,7 +18651,7 @@
             "TokenAuth": []
           }
         ],
-        "summary": "Query a site's Search Console figures"
+        "summary": "Query a site's Search Console data"
       }
     },
     "/api/v1/sites/{site_id}/search-updates": {

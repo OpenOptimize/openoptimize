@@ -66,7 +66,7 @@ def _google(workspace, site_id, start: date, end: date) -> tuple[dict[str, dict]
     # A sentence about a field of the API means nothing on a screen.
     notes = [kept for note in said.get("notes", []) if (kept := API_ONLY.sub("", note))]
     if missing := len(said.get("days", {}).get("missing", [])):
-        notes.append(f"Google has no figures for {missing} of these days, so its counts cover fewer.")
+        notes.append(f"Google has no data for {missing} of these days, so its counts cover fewer.")
     return rows, "" if rows else "Google has no queries for these dates.", notes
 
 

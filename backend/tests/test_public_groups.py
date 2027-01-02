@@ -110,8 +110,7 @@ def test_dates_it_has_not_are_refused_or_said(filled, read):  # noqa: F811
     _, made = filled
     id_ = made["id"]
     assert (
-        "only figures from"
-        in read(id_, "groups/figures", 400, start="2020-01-01", end="2020-02-01")["detail"]
+        "only data from" in read(id_, "groups/figures", 400, start="2020-01-01", end="2020-02-01")["detail"]
     )
     assert "after the last" in read(id_, "branded", 400, start="2026-12-02", end="2026-12-01")["detail"]
     said = read(id_, "groups/figures", start="2020-01-01")
@@ -123,7 +122,7 @@ def test_dates_it_has_not_are_refused_or_said(filled, read):  # noqa: F811
     assert any(note.startswith("Not compared") for note in said["notes"])
     # A field that was only misspelled is not passed over.
     assert "begin" in read(id_, "groups/figures", 422, begin="2026-12-01")["detail"]
-    assert "There are no figures for" in read(id_, "anonymized-queries", 400, source="image")["detail"]
+    assert "There is no data for" in read(id_, "anonymized-queries", 400, source="image")["detail"]
 
 
 def test_a_query_can_ask_for_a_group_and_for_brand_words(filled, query):  # noqa: F811

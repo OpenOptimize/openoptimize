@@ -614,7 +614,7 @@ def test_a_domain_property_counts_only_what_the_site_covers(owner, fake):
         "https://www.example.com/australia": 10,
         "https://www.example.com/au/careers/job": 20,
         "https://shop.example.com/au/": 40,
-        "not an address": 80,
+        "not a URL": 80,
     }
     fake.add(DOMAIN, {D1: [(p, "a", "aus", c, c, 1.0) for p, c in pages.items()]})
     scopes = [

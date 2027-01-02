@@ -53,14 +53,14 @@ def _page(workspace: Workspace, site: Site, address: str) -> UUID:
     try:
         key = addresses.page_key(addresses.page_address(address))[0]
     except addresses.Refused:
-        raise HttpError(404, "The site has no page at that address") from None
+        raise HttpError(404, "The site has no page at that URL") from None
     found = PageUrl.objects.in_workspace(workspace).filter(key=key).values_list("page_id", flat=True)
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id, page_id__in=list(found))
     page_id = listed.filter(page_id__in=linkgraph.listed(workspace.id, site)).values_list(
         "page_id", flat=True
     )
     if not (first := page_id.first()):
-        raise HttpError(404, "The site has no page at that address")
+        raise HttpError(404, "The site has no page at that URL")
     return first
 
 

@@ -140,9 +140,9 @@ def _said(value: float) -> str:
 
 def _card(ask: Ask, found: Found) -> Card:
     if found.site is None:
-        return Card(None, "", f"This needs at least {WEEKS_LEAST * 7} days of figures.")
+        return Card(None, "", f"Needs at least {WEEKS_LEAST * 7} days of data.")
     if not found.site.known:
-        return Card(None, "", "Too many days haven't come in yet to tell.")
+        return Card(None, "", "Not enough days imported yet.")
     week, measure = found.site, ask.settings["measure"]
     over = f"over the last {found.weeks} weeks"
     if not week.differs:
@@ -195,10 +195,10 @@ def work(ask: Ask) -> Answer:
     if found.lacking:
         n = found.lacking
         some = "1 of these days hasn't" if n == 1 else f"Up to {n} of these days haven't"
-        left_out.append(f"{some} come in for some pages, and averages are of the days that have.")
+        left_out.append(f"{some} been imported for some pages, and averages are of the days that have.")
     if found.unknown:
         pages = "1 page isn't" if found.unknown == 1 else f"{found.unknown:,} pages aren't"
-        left_out.append(f"{pages} listed, as too many of its days haven't come in yet.")
+        left_out.append(f"{pages} listed, as too many of its days haven't been imported yet.")
     return Answer(
         card=_card(ask, found),
         columns=[
@@ -215,8 +215,7 @@ def work(ask: Ask) -> Answer:
         over=f"Last {found.weeks} weeks" if found.weeks else "",
         on="page",
         how=[
-            "The calendar has every day stored. The busier the day, the stronger its shade. 1 day in 20 has "
-            "the strongest, so that one odd day doesn't make the rest pale.",
+            "The calendar has every day stored. The busier the day, the stronger its shade.",
             f"Averages are over whole weeks, up to the newest day. They need at least {WEEKS_LEAST} of each "
             "day of the week.",
             "A row is shaded against its own busiest day, and only when that is above its quietest by more "
@@ -229,8 +228,8 @@ def work(ask: Ask) -> Answer:
 
 def _empty(found: Found) -> str:
     if found.span is None:
-        return f"This needs at least {WEEKS_LEAST * 7} days of figures"
-    return "Too little has come in to tell" if found.unknown else "No page has any on these days"
+        return f"Needs at least {WEEKS_LEAST * 7} days of data"
+    return "Not enough data yet" if found.unknown else "No page has any on these days"
 
 
 REPORT = Report(

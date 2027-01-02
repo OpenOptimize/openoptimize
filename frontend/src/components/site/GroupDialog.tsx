@@ -52,7 +52,7 @@ export function GroupDialog({ site, start, given, close, saved }: { site: Site; 
       saved(await work())
       close()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t save your changes. Try again.')
       setBusy(false)
     }
   }
@@ -71,7 +71,7 @@ export function GroupDialog({ site, start, given, close, saved }: { site: Site; 
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{id ? `Edit ${start.name}` : page ? 'New page group' : 'New keyword group'}</DialogTitle>
-            <DialogDescription>New {page ? 'pages' : 'searches'} that match the rules join by themselves.</DialogDescription>
+            <DialogDescription>New {page ? 'pages' : 'searches'} that match the rules are added automatically.</DialogDescription>
           </DialogHeader>
           <label className="space-y-1.5"><span className="block font-medium">Name</span><input autoFocus={!id} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${area} h-9 py-0 max-sm:h-10`} /></label>
           <fieldset className="flex min-w-0 flex-col gap-2">
@@ -83,12 +83,12 @@ export function GroupDialog({ site, start, given, close, saved }: { site: Site; 
             <label className="space-y-1.5"><span className="block font-medium">Always include</span><textarea rows={3} spellCheck={false} value={added} placeholder={page ? 'URLs or paths, one on each line' : 'Searches, one on each line'} onChange={(e) => setAdded(e.target.value)} className={area} /></label>
             <label className="space-y-1.5"><span className="block font-medium">Always leave out</span><textarea rows={3} spellCheck={false} value={removed} placeholder="One on each line" onChange={(e) => setRemoved(e.target.value)} className={area} /></label>
           </div>
-          <label className="flex items-center gap-2" title="Priorities come first, and one filter finds them all"><input type="checkbox" className="size-4 accent-(--brand)" checked={priority} onChange={(e) => setPriority(e.target.checked)} />Priority</label>
+          <label className="flex items-center gap-2" title="Priority groups are listed first, and one filter shows them all."><input type="checkbox" className="size-4 accent-(--brand)" checked={priority} onChange={(e) => setPriority(e.target.checked)} />Priority</label>
           {something && (
             <section aria-label="What this finds" className={steady ? '' : 'opacity-60'} aria-busy={!steady}>
               {found.error ? <p className="text-over">{found.error.message}</p>
                 : !found.data ? <p className="text-muted-foreground">Looking…</p>
-                  : found.data.total === 0 ? <p className="text-muted-foreground">{page ? 'No pages match yet.' : 'No searches Google names match yet.'}</p>
+                  : found.data.total === 0 ? <p className="text-muted-foreground">{page ? 'No pages match yet.' : 'No searches match yet.'}</p>
                     : (
                       <>
                         <p className="mb-2">Finds {page ? plural(found.data.total, 'page') : plural(found.data.total, 'search', 'searches')}.{found.data.rows.some((r) => r.clicks !== null) && <span className="text-muted-foreground"> Clicks are from the last 28 days.</span>}</p>

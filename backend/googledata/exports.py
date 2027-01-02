@@ -65,9 +65,9 @@ BY_PAGE = (
 RARE_IDEAS = "Google leaves rare searches out, so none of them are here."
 RARE_ON_PAGE = "Google leaves rare searches out, so these rows add up to less than the page’s total."
 RARE = "Google leaves rare searches out, so these rows add up to less than the site’s total."
-SOME = "Google leaves some figures out of this list, so it can add up to less than the site’s total."
-AI = "These figures are part of the overall ones for this kind of search. Never add the two up."
-ABSENT = "Google hasn’t given these figures, or they aren’t in yet. That isn’t 0."
+SOME = "Google leaves some data out of this list, so it can add up to less than the site’s total."
+AI = "These numbers are already included in the total for this search type. Don’t add them together."
+ABSENT = "No data from Google, or not imported yet. This doesn’t mean zero."
 ESTIMATE = (
     "Potential clicks are an estimate: the larger of the clicks a page lost and what its target keyword "
     "could bring at position 3, by this site’s own click rate there."
@@ -170,14 +170,14 @@ def left_out(search: dict | None, listed: dict | None = None) -> list[str]:
     if search is None:
         return []
     if search["state"] == "connect":
-        return ["The site has no Search Console property, so it has no figures."]
+        return ["The site has no Search Console property, so it has no data."]
     if search["period"] is None:
-        return ["Google hasn’t given any figures for this site yet."]
+        return ["Google hasn’t given any data for this site yet."]
     said = []
     if search["problem"]:
         said.append(search["problem"])
     if search["importing"]:
-        said.append("Figures were still being imported, so they can be too low.")
+        said.append("Data was still being imported, so totals may be low.")
     missing, partial = search["missing"], search["partial"]
     if listed is not None:
         days, partial = listed["missing"], listed["partial"]
@@ -185,11 +185,11 @@ def left_out(search: dict | None, listed: dict | None = None) -> list[str]:
     if missing:
         first, last, count = missing["first"], missing["last"], missing["days"]
         if count == 1:
-            said.append(f"{day(first)} is missing, so figures can be too low.")
+            said.append(f"{day(first)} is missing, so totals may be low.")
         else:
             said.append(
-                f"{count} days between {day(first)} and {day(last)} are missing, so figures can be too low."
+                f"{count} days between {day(first)} and {day(last)} are missing, so totals may be low."
             )
     elif partial:
-        said.append(SOME if listed else "Google left some pages out, so figures can be too low.")
+        said.append(SOME if listed else "Google left some pages out, so totals may be low.")
     return said

@@ -17,9 +17,9 @@ for (const width of [390, 768, 1440]) {
     await start(page)
     await form(page).getByRole('button', { name: 'Add filter' }).click()
     await form(page).getByLabel('Value').fill('/guides/')
-    await expect(form(page).getByText('It would have told you 2 times in the last 90 days.')).toBeVisible()
+    await expect(form(page).getByText('You would have had 2 alerts in the last 90 days.')).toBeVisible()
     await expect(form(page).getByText('3 days can’t be judged')).toBeVisible()
-    await expect(form(page).getByText('It holds now, so an alert opens once you save.')).toBeVisible()
+    await expect(form(page).getByText('It’s true now, so saving opens an alert.')).toBeVisible()
     await expectNoPageOverflow(page)
     expect(await form(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   })
@@ -71,14 +71,14 @@ test('one is changed, turned off, and deleted once sure', async ({ page, api }) 
   await form(page).getByRole('button', { name: 'Delete' }).click()
   expect(api.ownAlerts).toHaveLength(1)
   await form(page).getByRole('button', { name: 'Yes, delete it' }).click()
-  await expect(page.getByText('Choose a figure to watch')).toBeVisible()
+  await expect(page.getByText('Get an alert on any metric you choose')).toBeVisible()
 })
 
 test('why it can’t be tried is said, and so is that nothing matches', async ({ page, api }) => {
   const answer = api.ownAnswer
-  api.ownAnswer = 'There are no figures from Search Console yet.'
+  api.ownAnswer = 'There is no data from Search Console yet.'
   await start(page)
-  await expect(form(page).getByText('There are no figures from Search Console yet.')).toBeVisible()
+  await expect(form(page).getByText('There is no data from Search Console yet.')).toBeVisible()
   if (typeof answer !== 'string') api.ownAnswer = { ...answer, empty: true, times: [] }
   await form(page).getByRole('button', { name: 'Try again' }).click()
   await expect(form(page).getByText('Nothing matches these filters.')).toBeVisible()
@@ -96,7 +96,7 @@ test('a level someone chose stays, and an amount means nothing for another figur
 })
 
 test('one that can’t be read any more can be set again', async ({ page, api }) => {
-  api.ownAlerts = [{ ...api.ownAlerts[0]!, rule: null, sentence: 'What this watches can’t be read any more. Edit it to set it again.' }]
+  api.ownAlerts = [{ ...api.ownAlerts[0]!, rule: null, sentence: 'This alert’s rule is no longer valid. Edit the alert to fix it.' }]
   await page.goto('/sites/s1/alerts?tab=settings')
   await expect(page.getByRole('switch', { name: 'Guides' })).toBeDisabled()
   await page.getByRole('button', { name: 'Edit Guides' }).click()

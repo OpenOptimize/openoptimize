@@ -217,7 +217,7 @@ html[data-focus] [data-frame-main] { padding: 8px; }
   :root { --background: #fff !important; --panel: #fff !important; }
   body { overflow: visible; }
   [data-frame-main] { padding: 0; }
-  [data-frame], [data-not-printed], [aria-label^='Make a picture of'] { display: none !important; }
+  [data-frame], [data-not-printed] { display: none !important; }
   /* What scrolls on a screen has to run on over the pages. */
   :is(.card, .overflow-auto, .overflow-y-auto, .overflow-hidden:not(dl), .h-full, .min-h-0) { height: auto; min-height: 0; max-height: none; overflow: visible; }
   .card { box-shadow: none; border-radius: 0; }

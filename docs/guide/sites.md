@@ -41,7 +41,7 @@ Each is added by itself. If one can't be, it says why and the others are still a
 
 ### What happens next
 
-Its pages are then found by themselves. None of this costs anything. If one of
+Its pages are then found automatically. None of this costs anything. If one of
 several sites can't be added, none is, and the form says why.
 
 To see the titles of the pages it finds, [read them](#read-a-sites-pages) next.
@@ -103,7 +103,7 @@ no faster than the site's rate, and keeps:
 - its title, main heading and subheadings, and its text;
 - every link on it, with the words it is linked by;
 - a short **profile**: the phrases that name the page (its title without the
-  site's title ending, its main heading, its subheadings and the words of its
+  site's title suffix, its main heading, its subheadings and the words of its
   address), and the terms that set it apart from the site's other pages.
 
 The site shows how far along the reading is, then how many pages were read,
@@ -119,13 +119,12 @@ and paid for at most once a day. A run never pays more than the most it showed
 when it started; if the site has grown since, the extra pages are left unread
 until the next run. Before reading starts, OpenOptimize asks first if it could
 take the month over its budget. While pages are being read, finding them waits,
-and the other way round. If a site turns reads away, see
+and the other way round. If a site blocks OpenOptimize, see
 [Let OpenOptimize read your site](read-your-site.md).
 
 Most sites end every page title the same way, such as "| Example". OpenOptimize
 finds that ending from the titles and leaves it off. If it guesses wrong, edit
-the site and, under **Reading the site**, clear **Find the title ending from
-the page titles** and type it in.
+the site and, under **Reading the site**, clear **Detect the title suffix automatically** and type it in.
 
 ## One site or several
 
@@ -149,7 +148,7 @@ site left becomes the default.
 
 ## Delete a site
 
-Press the trash icon beside it. Its briefs stay, written for no site. Their
+Press the trash icon beside it. Its briefs stay, with no site. Their
 **Last edited** time doesn't change. A WordPress connected to the site is
 disconnected; its posts stay.
 

@@ -34,7 +34,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('ins', { hasText: 'twelve' })).toBeVisible()
     await expect(page.locator('ins', { hasText: 'quote → https://example.com/quote' })).toBeVisible()
     await expectNoPageOverflow(page)
-    await expect(page.getByRole('link', { name: 'See the page’s figures' })).toHaveAttribute('href', /\/pages\?q=.*&open=/)
+    await expect(page.getByRole('link', { name: 'See the page’s data' })).toHaveAttribute('href', /\/pages\?q=.*&open=/)
   })
 }
 
@@ -50,18 +50,18 @@ test('changes can be narrowed to one kind', async ({ page }) => {
 test('reading them again can be turned off, by those who manage sites', async ({ page, api }) => {
   await page.goto('/sites/s1/changes?kind=page')
   await page.getByRole('button', { name: 'Turn off' }).click()
-  await expect(page.getByText('Not reading the pages again. Turned on, it reads 214 pages every week, free.')).toBeVisible()
+  await expect(page.getByText('Weekly read is off. Turn it on to read 214 pages every week, free.')).toBeVisible()
   expect(api.rereading.on).toBe(false)
   api.role = 'member'
   await page.reload()
-  await expect(page.getByText('Not reading the pages again.')).toBeVisible()
+  await expect(page.getByText('Weekly read is off.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0)
 })
 
-test('a change leads to its page’s figures', async ({ page, api }) => {
+test('a change leads to its page’s data', async ({ page, api }) => {
   api.sitePages = { ...api.sitePages, rows: [own(1)], total: 1 }
   await page.goto('/sites/s1/changes?kind=page&open=c1')
-  await page.getByRole('link', { name: 'See the page’s figures' }).click()
+  await page.getByRole('link', { name: 'See the page’s data' }).click()
   await expect(page.getByRole('region', { name: 'What changed' })).toBeVisible()
 })
 

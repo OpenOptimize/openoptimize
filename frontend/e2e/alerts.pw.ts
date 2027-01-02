@@ -60,7 +60,7 @@ test('the chart is read with the arrow keys, and an unknown day is not 0', async
   await page.keyboard.press('ArrowLeft')
   await expect(panel(page).locator('[aria-live]')).toHaveText(/^30 Nov 2026: /)
   for (let n = 0; n < 49; n++) await page.keyboard.press('ArrowLeft')
-  await expect(panel(page).locator('[aria-live]')).toHaveText(/no figures$/)
+  await expect(panel(page).locator('[aria-live]')).toHaveText(/no data$/)
 })
 
 test('Escape closes an alert and goes back to its row', async ({ page }) => {
@@ -109,9 +109,9 @@ test('the list is narrowed on the server, and says when nothing matches', async 
 test('nothing open says up to when it was checked, and what can’t answer', async ({ page, api }) => {
   api.alerts = []
   await open(page)
-  await expect(page.getByRole('heading', { name: 'Nothing needs a look' })).toBeVisible()
-  await expect(page.getByText('Checked with the figures up to 30 Nov 2026.')).toBeVisible()
-  await expect(page.getByText('1 check can’t answer yet. It needs two months of figures without gaps.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No open alerts' })).toBeVisible()
+  await expect(page.getByText('Checked against data up to 30 Nov 2026.')).toBeVisible()
+  await expect(page.getByText('1 check doesn’t have enough data yet. It needs two months of data without gaps.')).toBeVisible()
   api.alertChecks = []
   await page.reload()
   await expect(page.getByRole('heading', { name: 'No alerts yet' })).toBeVisible()
@@ -125,7 +125,7 @@ test('a check is turned off, and its limits changed and put back', async ({ page
   await page.getByLabel('Fewest clicks lost in 28 days').fill('45')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Use the usual limits' }).click()
+  await page.getByRole('button', { name: 'Reset to defaults' }).click()
   await expect(page.getByLabel('Fewest clicks lost in 28 days')).toHaveValue('30')
   expect(api.alertChecksSent).toEqual([
     { name: 'search.clicks-fell', on: false, limits: { percent: 25, least: 20 } },
@@ -139,7 +139,7 @@ test('all sites are one list, named and narrowed by site', async ({ page, api })
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
   await page.getByRole('link', { name: 'All sites' }).click()
-  await expect(page.getByRole('heading', { name: 'Alerts for all sites' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'All alerts' })).toBeVisible()
   await expect(row(page, '7 pages losing clicks')).toContainText('Site s2')
   await page.getByLabel('Site', { exact: true }).selectOption('s2')
   await expect(row(page, 'Clicks fell 34%')).toHaveCount(0)
@@ -160,10 +160,10 @@ test('a member has no Alerts', async ({ page, api }) => {
 })
 
 test('a search is named whole, and what stopped is explained in the list', async ({ page, api }) => {
-  api.alerts[3] = { ...api.alerts[3]!, title: 'Figures stopped coming in', severity: 'look', kind: 'other', names: ['https://www.example.com/'], what: 'Sign in to Google again.' }
+  api.alerts[3] = { ...api.alerts[3]!, title: 'Data stopped coming in', severity: 'look', kind: 'other', names: ['https://www.example.com/'], what: 'Sign in to Google again.' }
   await open(page)
   await expect(row(page, '2 searches left')).toContainText('gutter: guard cost')
-  await expect(row(page, 'Figures stopped')).toContainText('Sign in to Google again.')
+  await expect(row(page, 'Data stopped')).toContainText('Sign in to Google again.')
 })
 
 test('another page of the list starts with nothing selected', async ({ page, api }) => {
@@ -202,12 +202,12 @@ test('on a phone, a refusal is shown where the button is', async ({ page, api })
 
 test('turning a check off keeps what was typed and not saved', async ({ page }) => {
   await open(page, '?tab=settings')
-  await page.getByLabel('Fewest clicks lost in a week').fill('33')
+  await page.getByLabel('Minimum clicks lost in a week').fill('33')
   const fell = page.getByRole('switch', { name: 'Clicks fell' })
   await fell.click()
   await expect(fell).not.toBeChecked()
   await fell.click()
-  await expect(page.getByLabel('Fewest clicks lost in a week')).toHaveValue('33')
+  await expect(page.getByLabel('Minimum clicks lost in a week')).toHaveValue('33')
 })
 
 test('a link to an alert still opens it when there is one site, and a bad filter is left out', async ({ page }) => {
@@ -268,13 +268,13 @@ test('a check from another area is shown by what it says of itself', async ({ pa
   await row(page, 'Errors rose').click()
   const at = panel(page)
   await expect(at.getByRole('img', { name: /^Share each day/ })).toBeVisible()
-  await expect(at.getByRole('heading', { name: 'Behind it' })).toBeVisible()
+  await expect(at.getByRole('heading', { name: 'Cause' })).toBeVisible()
   await expect(at.getByText('Some reader')).toBeVisible()
   // More errors are bad, more answers are good, and nothing is made of a figure nobody spoke for.
   await expect(at.getByText('90', { exact: true })).toHaveClass(/text-over/)
   await expect(at.getByText('53%', { exact: true })).toHaveClass(/text-good/)
   await expect(at.getByText('300', { exact: true })).toHaveClass(/text-foreground/)
-  await at.getByRole('link', { name: 'Change this check' }).click()
+  await at.getByRole('link', { name: 'Edit this check' }).click()
   await expect(page.getByRole('heading', { name: 'Made-up source' })).toBeVisible()
   await expect(page.getByLabel('Share (%)')).toHaveValue('2.5')
 })

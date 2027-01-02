@@ -21,7 +21,14 @@ SPREAD = 2
 
 SETTINGS = (
     Number("percent", "Within %", 20, 1, 100, whole=False, help="How far any month can be from its average."),
-    Number("clicks", "Fewest clicks a month", 10, 1, 1_000_000_000, help="With fewer, steady says little."),
+    Number(
+        "clicks",
+        "Minimum clicks a month",
+        10,
+        1,
+        1_000_000_000,
+        help="Pages with very few clicks aren't useful here.",
+    ),
 )
 
 
@@ -77,15 +84,16 @@ def _enough(pages: Pages) -> bool:
 
 def _card(found: Found) -> Card:
     if not _enough(found.pages):
-        return Card(None, "", f"This needs at least {DAYS * MONTHS_LEAST} days of figures.")
+        return Card(None, "", f"Needs at least {DAYS * MONTHS_LEAST} days of data.")
     if found.pages.nothing:
-        return Card(None, "", "Too many days haven't come in yet to tell.")
+        return Card(None, "", "Not enough days imported yet.")
     more = monthly.more_unknown(found.pages)
     if not found.listed:
         return Card(
             0,
             "pages",
-            f"None with enough clicks has stayed level over the last {len(found.pages.months)} months.{more}",
+            f"No pages with enough clicks stayed steady over the last "
+            f"{len(found.pages.months)} months.{more}",
         )
     one = len(found.listed) == 1
     # Fewer for a page with gaps.
@@ -150,8 +158,8 @@ def work(ask: Ask) -> Answer:
 
 def _empty(pages: Pages) -> str:
     if not _enough(pages):
-        return f"This needs at least {DAYS * MONTHS_LEAST} days of figures"
-    return "Too little has come in to tell" if pages.nothing else "No page has stayed level"
+        return f"Needs at least {DAYS * MONTHS_LEAST} days of data"
+    return "Not enough data yet" if pages.nothing else "No page has stayed level"
 
 
 def _how(ask: Ask, pages: Pages) -> list[str]:
@@ -171,7 +179,7 @@ REPORT = Report(
     key=KEY,
     filters=("address", "impressions", "position"),
     title="Steady pages",
-    about="Pages that have neither risen nor fallen for months",
+    about="Pages with stable clicks from month to month",
     order=600,
     work=work,
     card=card,

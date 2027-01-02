@@ -57,7 +57,7 @@ function List({ site }: { site: Site }) {
             : kind === 'test' ? <SeoTests site={site} open={params.get('open') ?? ''} page={page} change={change} reload={() => void reload()} />
             : kind === 'page' ? <PageChanges site={site} params={params} change={change} />
             : kind === 'update' && can('manage') ? <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 max-sm:px-4"><Updates site={site} open={params.get('open') ?? ''} set={(open) => change({ open })} /></div>
-              : all === 0 && !kind ? <Blank title="Nothing has changed yet"><p className="max-w-[44ch] text-muted-foreground">Notes, pages sent to WordPress from here, Google’s search updates and changes to your pages are listed here.</p>{add}</Blank>
+              : all === 0 && !kind ? <Blank title="Nothing has changed yet"><p className="max-w-[44ch] text-muted-foreground">See what happened and when: your notes, published pages, Google updates and page edits. They also show on your charts.</p>{add}</Blank>
                 : (
                   <>
                     <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 max-sm:px-4">
@@ -87,13 +87,13 @@ function Row({ site, mark, edit }: { site: Site; mark: Mark; edit?: () => void }
       <div className="min-w-0 flex-1 max-sm:order-2 max-sm:basis-full">
         {edit ? <button className="block max-w-full text-left font-medium wrap-anywhere hover:underline" aria-label={`Edit note: ${mark.title}`} onClick={edit}>{mark.title}</button>
           : mark.brief ? <Link to={`/briefs/${mark.brief}`} title="Open the brief" className="block font-medium hover:underline">{mark.title}</Link>
-            : mark.kind === 'update' && can('manage') ? <Link to={`/sites/${site.id}/changes?${new URLSearchParams({ kind: 'update', open: mark.id })}`} title="See what it did" className="block font-medium hover:underline">{mark.title}</Link>
+            : mark.kind === 'update' && can('manage') ? <Link to={`/sites/${site.id}/changes?${new URLSearchParams({ kind: 'update', open: mark.id })}`} title="See its effect" className="block font-medium hover:underline">{mark.title}</Link>
               : mark.kind === 'test' ? <Link to={`/sites/${site.id}/changes?${new URLSearchParams({ kind: 'test', open: mark.id })}`} title="See the test" className="block font-medium hover:underline">{mark.title}</Link>
               : mark.kind === 'move' ? <Link to={`/sites/${site.id}/changes?kind=move`} title="See which pages moved" className="block font-medium hover:underline">{mark.title}</Link>
               : mark.kind === 'page' ? <Link to={`/sites/${site.id}/changes?kind=page`} title="See what changed" className="block font-medium hover:underline">{mark.title}</Link>
                 : <span className="block font-medium wrap-anywhere">{mark.title}</span>}
         <span className="mt-0.5 flex flex-wrap gap-x-3 text-muted-foreground">
-          {mark.kind === 'update' ? <span>Google update</span> : mark.kind === 'page' && !about.length ? <span>Found when the pages were read</span> : mark.kind === 'move' && !about.length ? <span>Now at new addresses</span> : mark.whole_site ? <span>Whole site</span> : about.map((page) => <PageLink key={page.address} site={site} page={page} />)}
+          {mark.kind === 'update' ? <span>Google update</span> : mark.kind === 'page' && !about.length ? <span>Found in the last read</span> : mark.kind === 'move' && !about.length ? <span>Now at new URLs</span> : mark.whole_site ? <span>Whole site</span> : about.map((page) => <PageLink key={page.address} site={site} page={page} />)}
           {mark.pages.length > NAMED && <span title={mark.pages.slice(NAMED).map((p) => pageName(p, site)).join('\n')}>and {count(mark.pages.length - NAMED)} more</span>}
         </span>
       </div>

@@ -218,7 +218,7 @@ def _apis(workspace: Workspace, row: Connection, listing: bool) -> list[dict]:
         },
         {
             "name": "Google Analytics Data API",
-            "about": "Gives their figures",
+            "about": "Gives their data",
             "on": figures,
             "link": f"{library}/analyticsdata.googleapis.com{about}",
         },

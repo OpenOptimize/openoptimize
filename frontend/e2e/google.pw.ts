@@ -8,10 +8,10 @@ const jo = (over: Partial<GoogleAccount> = {}) => account({ id: 'g2', email: 'jo
 
 // Connecting Google to read Search Console, in Settings → Integrations (decisions 0070 and 0140).
 
-test('with no keys, the option is hidden and the redirect address and guide are shown', async ({ page, api }) => {
+test('with no keys, the option is hidden and the redirect URL and guide are shown', async ({ page, api }) => {
   await page.goto('/settings/integrations')
   const section = page.getByRole('region', { name: 'Google Search Console' })
-  await expect(section.getByText('This install has no Google keys yet')).toBeVisible()
+  await expect(section.getByText('This server has no Google credentials yet')).toBeVisible()
   await expect(section.getByText('/api/google/callback')).toBeVisible()
   await expect(section.getByRole('link', { name: 'How to add them' })).toHaveAttribute('href', /search-console/)
   await expect(section.getByRole('button')).toHaveCount(0)
@@ -109,11 +109,11 @@ test('a withdrawn account offers Reconnect, and removing it says when Google was
   api.googleAfter.properties = [{ name: 'example.com', taken_by: null, sure: true }]
   await page.goto('/settings/integrations')
   const section = page.getByRole('region', { name: 'Google Search Console' })
-  await expect(section.getByText('Google no longer accepts this account. Reconnect it to get new figures.')).toBeVisible()
+  await expect(section.getByText('Google no longer accepts this account. Reconnect it to get new data.')).toBeVisible()
   await expect(section.getByRole('button', { name: 'Reconnect Google account' })).toBeVisible()
   await section.getByRole('button', { name: 'Remove Google account' }).click()
   const dialog = page.getByRole('dialog', { name: 'Remove Google account?' })
-  await expect(dialog.getByText('No other account can see example.com, so new figures stop. History is kept.')).toBeVisible()
+  await expect(dialog.getByText('No other account can see example.com, so new data stops. History is kept.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(section.getByText('Google couldn’t be told')).toBeVisible()
   await expect(section.getByRole('link', { name: 'Open your Google account' })).toBeVisible()
@@ -138,7 +138,7 @@ test('disconnecting says first who takes over each property', async ({ page, api
   const dialog = page.getByRole('dialog', { name: 'Disconnect jo@client.example?' })
   await expect(dialog.getByText('sam@agency.example will take over example.com and https://shop.example.com/.')).toBeVisible()
   await expect(dialog.getByText('sam@agency.example may take over example.org, but Google couldn’t be asked just now.')).toBeVisible()
-  await expect(dialog.getByText('No other account can see example.net, so new figures stop. History is kept.')).toBeVisible()
+  await expect(dialog.getByText('No other account can see example.net, so new data stops. History is kept.')).toBeVisible()
   await expect(dialog.getByText('Other workspaces in Test organization lose this account too.')).toBeVisible()
   await expect(dialog.getByText('so its access at Google stays.')).toBeVisible()
   const sent = page.waitForRequest('**/api/google/disconnect')
@@ -149,11 +149,11 @@ test('disconnecting says first who takes over each property', async ({ page, api
   await expect(page.getByRole('button', { name: 'Disconnect sam@agency.example' })).toBeVisible()
 })
 
-test('a working account from before addresses were asked for can be reconnected to show its own', async ({ page, api }) => {
+test('a working account from before URLs were asked for can be reconnected to show its own', async ({ page, api }) => {
   api.google.configured = true
   api.google.accounts = [account({ email: '' }), jo({ email: '', level: 'organisation' })]
   await page.goto('/settings/integrations')
-  await expect(page.getByText('Reconnect it to show its address.')).toHaveCount(2)
+  await expect(page.getByText('Reconnect to show its email address.')).toHaveCount(2)
   // Two with no address are told apart by who can use them.
   await expect(page.getByRole('button', { name: 'Disconnect Google account, Every workspace in Test organization, connected 20 Dec 2026' })).toBeVisible()
   await page.getByRole('button', { name: /^Reconnect Google account, This workspace only/ }).click()
@@ -190,7 +190,7 @@ test('when an account stops working it says whether the others cover it', async 
   await expect(section.getByRole('alert')).toHaveCount(0)
   api.workspaceProperties.properties[0].readable = false
   await page.reload()
-  await expect(section.getByText('Reconnect it to get new figures.')).toBeVisible()
+  await expect(section.getByText('Reconnect it to get new data.')).toBeVisible()
   await expect(section.getByRole('row', { name: /example\.com/ }).getByText('Not updating')).toBeVisible()
 })
 
@@ -269,7 +269,7 @@ test('when Google can’t be reached the rest of Integrations still works', asyn
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('the old Publishing address goes to Integrations and keeps what it says', async ({ page }) => {
+test('the old Publishing URL goes to Integrations and keeps what it says', async ({ page }) => {
   await page.goto('/settings/publishing?problem=cancelled')
   await expect(page).toHaveURL(/\/settings\/integrations$/)
   await expect(page.getByRole('alert')).toContainText("wasn't approved in WordPress")

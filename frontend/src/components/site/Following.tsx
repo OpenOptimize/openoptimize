@@ -24,7 +24,7 @@ function useDecide(site: string, done: () => void) {
       setBusy(false)
       done()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t update the searches you follow. Try again.')
       setBusy(false)
     }
   }
@@ -39,7 +39,7 @@ export function Follow({ site, search }: { site: string; search: string }) {
   if (!data || !fresh) return <div className="h-8 max-sm:h-10" />
   return (
     <div className="space-y-2">
-      <button className="btn max-sm:h-10!" aria-pressed={data.followed} disabled={busy} title={data.followed ? 'Stop following it in Rank tracking' : 'See where you come for it each day in Rank tracking'} onClick={() => void decide({ searches: [search], followed: !data.followed })}>
+      <button className="btn max-sm:h-10!" aria-pressed={data.followed} disabled={busy} title={data.followed ? 'Stop following it in Rank tracking' : 'See its position every day in Rank tracking'} onClick={() => void decide({ searches: [search], followed: !data.followed })}>
         {data.followed ? <Check aria-hidden className="size-3.5" /> : <Plus aria-hidden className="size-3.5" />}{data.followed ? 'Following' : 'Follow'}
       </button>
       {error && <Notice tone="over">{error}</Notice>}
@@ -81,15 +81,15 @@ const lacking = (days: ChartPoint[]) => days.filter((p) => !p.now).length
 /** Why there is nothing to draw. */
 function unseen(days: ChartPoint[]): string {
   const gone = lacking(days)
-  if (gone === days.length) return 'There are no figures for these days.'
-  if (gone) return `It wasn’t seen on the ${plural(days.length - gone, 'day')} that ${days.length - gone === 1 ? 'has' : 'have'} come in. The other ${gone === 1 ? 'one' : gone} may be different.`
-  return 'It wasn’t seen on any of these days.'
+  if (gone === days.length) return 'There is no data for these days.'
+  if (gone) return `It wasn’t seen on the ${plural(days.length - gone, 'day')} that ${days.length - gone === 1 ? 'has' : 'have'} been imported. The other ${gone === 1 ? 'one' : gone} may be different.`
+  return 'No ranking on these days.'
 }
 
 /** A picture has no tooltip to tell a day it wasn't seen from one that isn't known. */
 function unknown(days: ChartPoint[]): string[] {
   const gone = lacking(days)
-  return gone ? [`${plural(gone, 'day')} ${gone === 1 ? 'hasn’t' : 'haven’t'} come in, so whether it was seen then isn’t known.`] : []
+  return gone ? [`${plural(gone, 'day')} ${gone === 1 ? 'hasn’t' : 'haven’t'} been imported, so its position then is unknown.`] : []
 }
 
 /** The average position on each day, with a gap on those it wasn't seen on. */

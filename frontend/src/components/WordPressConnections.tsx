@@ -31,7 +31,7 @@ const SEO_PLUGINS: Record<SeoPlugin, string> = {
 const STOPPED = {
   access: 'Nothing can be sent here until an owner or admin reconnects it: the person who connected it no longer has access to this workspace. Revoke the old password in WordPress as well.',
   refused: 'WordPress stopped accepting its password, so nothing can be sent here until it is reconnected. The password may have been revoked, or the user removed.',
-  unreadable: "Nothing can be sent here until it is reconnected: this install can't read the saved password. Its link key has changed since the site was connected.",
+  unreadable: "Nothing can be sent here until it is reconnected: this server can't read the saved password. The encryption key has changed since the site was connected.",
 }
 
 const bare = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
@@ -68,7 +68,7 @@ function NoApproval() {
   const { protocol, hostname, port } = window.location
   if (protocol === 'https:') {
     // Already https, so the server has another address for this install.
-    return <p className="text-muted-foreground">Approve in WordPress can't be used with the way this install's address is set up, so paste a password here.</p>
+    return <p className="text-muted-foreground">Approve in WordPress can't be used with the way this server's URL is set up, so paste a password here.</p>
   }
   return (
     <p className="text-muted-foreground">
@@ -143,7 +143,7 @@ function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again
         {!found ? (
           <form onSubmit={find} className="grid gap-3">
             <label className="grid gap-1.5">
-              <span className="font-medium">WordPress address</span>
+              <span className="font-medium">WordPress URL</span>
               <Input required autoFocus maxLength={1000} inputMode="url" autoCapitalize="none" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="example.com" className="h-9" />
             </label>
             {!again && (
@@ -244,7 +244,7 @@ function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose:
             </select>
             <span id={`${ids}-who`} className={hint}>Live means published, scheduled or private, and changing a post that is. Everyone else who writes can still send drafts.</span>
           </label>
-          <Tick on={tokens} onChange={setTokens} label="API tokens can publish live" about="When off, a token can only send drafts and posts for review." />
+          <Tick on={tokens} onChange={setTokens} label="Access tokens can publish live" about="When off, a token can only send drafts and posts for review." />
           <Tick on={excerpt} onChange={setExcerpt} label="Copy the meta description into an empty excerpt" />
           <button disabled={busy} className={`ml-auto ${primary}`}>{busy ? 'Saving…' : 'Save'}</button>
         </form>
@@ -313,7 +313,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
         <Fact label="Site">{row.site?.name ?? 'None'}</Fact>
         <Fact label="WordPress user">{row.login} ({roleName(row.role)})</Fact>
         <Fact label="SEO plugin">{SEO_PLUGINS[row.seo_plugin_override || row.seo_plugin_found]}{row.seo_plugin_override && ' (set by hand)'}</Fact>
-        <Fact label="Can publish live">{WHO[row.who_publishes_live]}{row.tokens_publish_live && ', and API tokens'}</Fact>
+        <Fact label="Can publish live">{WHO[row.who_publishes_live]}{row.tokens_publish_live && ', and access tokens'}</Fact>
         <Fact label="Connected">{shortDate(row.connected_at)}{row.connected_by && ` by ${row.connected_by}`}</Fact>
       </dl>
       {row.stopped && <Notice tone="over">{STOPPED[row.stopped]}</Notice>}

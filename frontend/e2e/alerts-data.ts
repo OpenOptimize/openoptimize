@@ -10,7 +10,7 @@ export const day = (n: number) => new Date(Date.UTC(2026, 10, 30) - n * DAY).toI
 
 export const alert = (n: number, more: Partial<AlertRow> = {}): AlertRow => ({
   id: `a0000000-0000-4000-8000-00000000000${n}`, site: 's1', check: 'search.pages-losing', severity: 'look', status: 'open', title: `${n + 1} pages losing clicks`,
-  what: 'Fewer clicks in the 28 days to 30 November 2026 than in the best 28 days of the 24 weeks before, by more than the time of year explains.',
+  what: 'Fewer clicks in the 28 days to 30 November 2026 than in the best 28 days of the 24 weeks before, even allowing for seasonality.',
   figure: { name: 'Clicks', now: 120, before: 410, unit: '', better: 'more' }, began: day(9), since: day(0), day: day(0), created: WHEN, changed: WHEN, changed_by: '', snoozed_until: null, over: false, returned: 0, names: [1, 2, 3].map((n) => `https://www.example.com/guides/gutter-guide-${n}/`), kind: 'page', items_total: 14, ...more,
 })
 export const ROWS: AlertRow[] = [
@@ -45,8 +45,8 @@ export const detail = (row: AlertRow): AlertDetail => {
 
 const limit = (name: string, title: string, value: number, usual = value) => ({ name, title, value, usual, least: 1, most: null, whole: true })
 export const CHECKS: AlertCheck[] = [
-  { name: 'search.clicks-fell', title: 'Clicks fell', about: 'The last 7 days are well below a usual week, and lower than each of the four before.', source: 'Search Console', on: true, limits: [limit('percent', 'Fell by at least (%)', 25), limit('least', 'Fewest clicks lost in a week', 20)], unsure: '', day: day(0) },
-  { name: 'search.pages-losing', title: 'Pages losing clicks', about: 'A page has far fewer clicks than in its own best month of the six before.', source: 'Search Console', on: true, limits: [limit('percent', 'Below its best by at least (%)', 50, 40), limit('least', 'Fewest clicks lost in 28 days', 30)], unsure: 'It needs two months of figures without gaps.', day: day(0) },
+  { name: 'search.clicks-fell', title: 'Clicks fell', about: 'The last 7 days are well below a usual week, and lower than each of the four before.', source: 'Search Console', on: true, limits: [limit('percent', 'Fell by at least (%)', 25), limit('least', 'Minimum clicks lost in a week', 20)], unsure: '', day: day(0) },
+  { name: 'search.pages-losing', title: 'Pages losing clicks', about: 'A page has far fewer clicks than in its own best month of the six before.', source: 'Search Console', on: true, limits: [limit('percent', 'Below its best by at least (%)', 50, 40), limit('least', 'Fewest clicks lost in 28 days', 30)], unsure: 'It needs two months of data without gaps.', day: day(0) },
   { name: 'search.pages-rising', title: 'Pages rising fast', about: 'A page has far more clicks than in either 14 days before.', source: 'Search Console', on: false, limits: [limit('percent', 'Rose by at least (%)', 50)], unsure: '', day: day(0) },
 ]
 
@@ -66,7 +66,7 @@ const place = (more: Partial<AlertPlace>): AlertPlace => ({
 })
 export const PLACES: AlertPlace[] = [
   place({}),
-  place({ id: 'place-2', kind: 'slack', person: null, all_sites: true, name: '#seo', title: '#seo', levels: ['look'], when: 'now', digest: true, sent: null, problem: 'Slack refused it (404). The address may have been removed there. Paste a new one.' }),
+  place({ id: 'place-2', kind: 'slack', person: null, all_sites: true, name: '#seo', title: '#seo', levels: ['look'], when: 'now', digest: true, sent: null, problem: 'Slack refused it (404). The URL may have been removed there. Paste a new one.' }),
 ]
 
 export function fill(api: MockApi, ...more: string[]) {

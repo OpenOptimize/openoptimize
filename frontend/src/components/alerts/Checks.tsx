@@ -54,7 +54,7 @@ function CheckRow({ site, check, marked, saved }: { site: Site; check: AlertChec
       if (!keep) setLimits(typed(said))
       void loadCounts()
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t save the check. Try again.')
     }
     setBusy(false)
   }
@@ -81,7 +81,7 @@ function CheckRow({ site, check, marked, saved }: { site: Site; check: AlertChec
             </label>
           ))}
           {changed && <button className={primary} disabled={busy}>Save</button>}
-          {!changed && unusual && <button type="button" className="btn max-sm:h-10" disabled={busy} onClick={() => void send(check.on, Object.fromEntries(check.limits.map((l) => [l.name, String(l.usual)])))}>Use the usual limits</button>}
+          {!changed && unusual && <button type="button" className="btn max-sm:h-10" disabled={busy} onClick={() => void send(check.on, Object.fromEntries(check.limits.map((l) => [l.name, String(l.usual)])))}>Reset to defaults</button>}
         </div>
       )}
       {problem && <Notice tone="over">{problem}</Notice>}

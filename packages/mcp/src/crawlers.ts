@@ -49,7 +49,7 @@ function kinds(by: Record<string, number> | null): string {
 
 export function formatCrawlers(found: Crawlers): string {
   if (found.state === 'none') return 'This site’s requests aren’t sent here yet. That is set up in the app, on the site’s Crawlers screen.'
-  if (found.state === 'waiting' || !found.figures) return 'Set up, and nothing from a crawler has come in yet.'
+  if (found.state === 'waiting' || !found.figures) return 'Set up, and no crawler visits have arrived yet.'
   const f = found.figures
   const lines = heading('Requests by crawlers', f)
   lines.push(`By kind: ${kinds(f.requests)}${f.previous ? ` (before: ${kinds(f.previous)})` : ''}`)
@@ -83,7 +83,7 @@ const NAMES: Record<CrawlerList, string> = {
   pages: 'Pages crawlers asked for',
   ai: 'How far each page got with AI crawlers',
   'not-visited': 'Pages in the sitemaps with no request like the ones asked about',
-  'not-found': 'Addresses crawlers asked for that were never there',
+  'not-found': 'URLs crawlers asked for that were never there',
 }
 
 export function formatRows(which: CrawlerList, a: CrawlerRows, offset = 0): string {
@@ -115,7 +115,7 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
       title: 'See which crawlers read a site',
       description:
         'Which search engines, AI tools and others asked a site for its pages, from its own server log: how often, whether it was really them, the answers they were given, and requests by kind over time. ' +
-        'Days nothing came in for are not known, never zero. Read the notes in the answer and pass on any that matter.',
+        'Days with no log data are unknown, never zero. Read the notes in the answer and pass on any that matter.',
       inputSchema: z.strictObject({ site_id: site, start, end, compare, kind, crawler, check, files }),
       annotations: READS,
     },
@@ -131,8 +131,8 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
       title: 'List a site’s pages by what crawlers did',
       description:
         'One of four lists of a site’s pages. `pages`: those crawlers asked for, most asked for first; with status `errors` or a code, only those answered so. ' +
-        '`ai`: whether AI crawlers were given each page, were turned away, or never asked (narrow it with step), and with Google Analytics the visits each had from AI tools. Being given a page doesn’t show it was used in an answer. ' +
-        '`not-visited`: pages in the sitemaps no crawler asked for. `not-found`: addresses that were never there, with the closest real page to redirect each to.',
+        '`ai`: whether AI crawlers were given each page, were blocked, or never asked (narrow it with step), and with Google Analytics the visits each had from AI tools. Being given a page doesn’t show it was used in an answer. ' +
+        '`not-visited`: pages in the sitemaps no crawler asked for. `not-found`: URLs that were never there, with the closest real page to redirect each to.',
       inputSchema: z.strictObject({
         site_id: site,
         list: z.enum(LISTS),
@@ -143,12 +143,12 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
         crawler,
         check,
         files: files.describe('For pages and not-found only. Pictures, scripts and the like too'),
-        q: z.string().optional().describe('Words the address has to have, each of them. For ai and not-visited, or the title'),
+        q: z.string().optional().describe('Words the URL has to have, each of them. For ai and not-visited, or the title'),
         status: z.string().regex(/^([1-5]|[1-9]\d\d|errors)$/).optional().describe('For pages only. A code (404), its first digit (5), or errors for 400 and up'),
         step: z.enum(['read', 'asked', 'never']).optional().describe('For ai only. `asked` is asked for and never given'),
-        visited: z.enum(['yes', 'no', 'unsure']).optional().describe('For ai only, and with Google Analytics. yes for pages someone came to from an AI tool, no for those known to have had none, unsure for those none were found for in figures that aren’t whole'),
+        visited: z.enum(['yes', 'no', 'unsure']).optional().describe('For ai only, and with Google Analytics. yes for pages someone came to from an AI tool, no for those known to have had none, unsure for those none were found for in data that isn’t whole'),
         sort: z.enum(['requests', 'reads', 'visits', 'last', 'crawlers', 'address']).optional().describe('Not for not-visited. For ai: reads, visits, last or address. For the others: requests, last, crawlers or address'),
-        descending: z.boolean().optional().describe('Not for not-visited. Default true, but addresses come in order'),
+        descending: z.boolean().optional().describe('Not for not-visited. Default true, but URLs come in order'),
         limit: z.number().int().min(1).max(1000).optional().describe('Rows to return, up to 1,000 (default 50)'),
         offset: z.number().int().min(0).optional().describe('Rows to skip'),
       }),
@@ -164,7 +164,7 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
     'get_page_crawlers',
     {
       title: 'See which crawlers read one page',
-      description: 'Who asked for one page of a site, how often, when, the answers given and the newest single requests. Give the page’s full address.',
+      description: 'Who asked for one page of a site, how often, when, the answers given and the newest single requests. Give the page’s full URL.',
       inputSchema: z.strictObject({ site_id: site, address: z.string().min(1).max(4000).describe('Such as https://example.com/pricing'), start, end }),
       annotations: READS,
     },

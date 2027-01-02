@@ -44,6 +44,6 @@ it('shows TF, IDF and headings for a brief weighed by TF-IDF, and explains each 
 it('keeps the four signals for a brief built before TF-IDF', async () => {
   const host = await show(old)
   expect(host.textContent).toContain('Keyword match')
-  expect(host.textContent).toContain('Specificity')
+  expect(host.textContent).toContain('Topic relevance')
   expect(host.textContent).not.toContain('IDF')
 })

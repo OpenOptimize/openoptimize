@@ -41,7 +41,7 @@ export function AlertChart({ series, began = null, spans = [], line = null, said
   const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const start = began ? points.findIndex((p) => p.day === began) : -1
   const held = began && start >= 0 ? [[start, end] as const] : spans.map((s) => [points.findIndex((p) => p.day === s.first), points.findIndex((p) => p.day === s.last)] as const).filter(([a, b]) => a >= 0 && b >= 0)
-  const said = (n: number) => `${dayName(points[n]!.day, true)}: ${points[n]!.value === null ? 'no figures' : figure(points[n]!.value, unit)}`
+  const said = (n: number) => `${dayName(points[n]!.day, true)}: ${points[n]!.value === null ? 'no data' : figure(points[n]!.value, unit)}`
   if (!points.length) return null
   return (
     <div ref={box} className="relative" style={{ minHeight: height + 20 }} onPointerLeave={() => setAt(null)}>

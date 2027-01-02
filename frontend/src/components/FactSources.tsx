@@ -41,7 +41,7 @@ export function HowFound({ brief }: { brief: Brief }) {
         <dl className="ev-rows">
           {engines.map((e) => <div key={e.engine}><dt>{e.engine}</dt><dd>{asking(e)}</dd></div>)}
         </dl>
-        <p className="mt-2">{answers === 0 ? 'No answers came back.' : `${count(answers, 'answer')} came back. A fact is kept when at least two of them say it.`}</p>
+        <p className="mt-2">{answers === 0 ? 'No answers came back.' : `${count(answers, 'answer')} came back. Only facts given by at least two answers are used.`}</p>
       </div>
     </details>
   )

@@ -36,12 +36,12 @@ SETTINGS = (
         ((ALL, "Any"), (UP, "Up a group"), (DOWN, "Down a group")),
         help="Since the 28 days before.",
     ),
-    Number("impressions", "Fewest impressions", LEAST, 1, 1_000_000_000, help="To be counted in a column."),
+    Number("impressions", "Minimum impressions", LEAST, 1, 1_000_000_000, help="To be counted in a column."),
 )
 
 
 BY_PAGE = (
-    "The site's own figures for searches aren't here for every day stored, so a search is counted once for "
+    "The site's own data for searches aren't here for every day stored, so a search is counted once for "
     "each page shown. Beside the table it can have fewer impressions and another position."
 )
 
@@ -116,7 +116,7 @@ def _why(ask: Ask, said: dict, was: dict | None, known: bool) -> str:
 
 def _card(found: Found) -> Card:
     if found.now is None:
-        return Card(None, "", "Too many days haven't come in yet to tell.")
+        return Card(None, "", "Not enough days imported yet.")
     total = found.now.total()
     first = found.now[ORDER[0]] + found.now[ORDER[1]]
     sentence = f"{first:,} {'is' if first == 1 else 'are'} on the first page, at position 10 or higher."
@@ -239,7 +239,7 @@ REPORT = Report(
     key=KEY,
     filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="Searches by position",
-    about="How many searches you appear for, and how far up",
+    about="How many searches you rank for, grouped by position",
     order=900,
     work=work,
     card=lambda ask: _card(_found(ask)),

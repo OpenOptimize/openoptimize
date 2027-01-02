@@ -17,7 +17,7 @@ export function stateOf({ state }: MovedPage): string {
   if (state === 'elsewhere') return 'Leads to another site'
   if (state === 'broken') return 'Its new page doesn’t open'
   if (state === 'unseen') return 'Not shown by Google yet'
-  return state === 'waiting' ? 'New page found' : 'Across'
+  return state === 'waiting' ? 'New page found' : 'Moved'
 }
 
 /** How it changed, as `12% fewer`. Empty when that can't be said. */
@@ -42,9 +42,9 @@ export function pageNow({ now_old, now_new, state }: MovedPage): number | null {
 export function progress({ counts, clicks, clicks_before, clicks_new }: MoveReport): string {
   const sum = (of: Partial<Record<string, number>>) => Object.values(of).reduce<number>((n, v) => n + (v ?? 0), 0)
   const all = sum(counts), had = sum(clicks)
-  if (clicks_before === null) return 'No figures from before the move, so the old pages aren’t known.'
+  if (clicks_before === null) return 'No data from before the move, so the old pages aren’t known.'
   if (!all) return 'Google showed none of the old pages just before the move.'
   if (clicks_new === null) return `${plural((counts.waiting ?? 0), 'old page has', 'old pages have')} a new page, of ${count(all)}.`
   const share = had ? `, with ${Math.round(((clicks.across ?? 0) / had) * 100)}% of the clicks before the move` : ''
-  return `${count(counts.across ?? 0)} of ${plural(all, 'old page is', 'old pages are')} across${share}.`
+  return `${count(counts.across ?? 0)} of ${plural(all, 'old page has', 'old pages have')} moved${share}.`
 }

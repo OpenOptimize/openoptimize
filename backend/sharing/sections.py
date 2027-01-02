@@ -34,11 +34,9 @@ from .shows import Only, View, has
 ROWS_MOST = 50
 SECTIONS_MOST = 20
 PUBLISHED_MOST = 100
-UNEVEN = "The two sets of dates aren’t the same length, so nothing can be said to have risen or fallen."
-UNKNOWN = (
-    "There are no figures for the dates it is compared with, so nothing can be said to have risen or fallen."
-)
-TOO_FEW = "Too many of these days are missing to say what rose or fell."
+UNEVEN = "The two sets of dates aren’t the same length, so gains and losses can’t be shown."
+UNKNOWN = "There is no data for the dates it is compared with, so gains and losses can’t be shown."
+TOO_FEW = "Too many days are missing to show gains and losses."
 # Of either set of dates.
 MISSING_MOST = 0.1
 NO_CHANGE = "This needs clicks, and dates to compare with."
@@ -244,7 +242,7 @@ def _kept(address: str, only: list[Only]) -> bool:
 
 # In the order they are offered.
 SECTIONS: dict[str, Kind] = {
-    "totals": Kind("Headline figures", "totals", TotalsOut, _totals),
+    "totals": Kind("Headline metrics", "totals", TotalsOut, _totals),
     "chart": Kind("Totals and chart", "chart", SCREENS["chart"].out, _chart),
     "queries": Kind("Top queries", "table", TableOut, _top("queries"), split("queries"), True),
     "pages": Kind("Top pages", "table", TableOut, _top("pages"), split("pages"), True),

@@ -18,7 +18,7 @@ export function StopEmails() {
       await api.post('/stop-emails', { token: window.location.hash.slice(1) })
       setState('done')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Couldn’t unsubscribe you. Try again.')
       setState('')
     }
   }
@@ -26,8 +26,8 @@ export function StopEmails() {
     <div className="flex h-full flex-col p-2 text-[13.5px]">
       <main className="card flex min-h-0 flex-1 flex-col overflow-auto p-6">
         <div className="m-auto grid w-full max-w-[320px] gap-3">
-          <h1 className="text-[16px] font-semibold">{state === 'done' ? 'You won’t get these emails any more' : 'Stop getting this report by email?'}</h1>
-          {state !== 'done' && <p className="text-muted-foreground">Only your address is taken off.</p>}
+          <h1 className="text-[16px] font-semibold">{state === 'done' ? 'You won’t get these emails any more' : 'Unsubscribe from this report?'}</h1>
+          {state !== 'done' && <p className="text-muted-foreground">This only unsubscribes you.</p>}
           {error && <Notice tone="over">{error}</Notice>}
           {state !== 'done' && <button type="button" disabled={state === 'busy'} className={primary} onClick={() => void stop()}>Stop these emails</button>}
         </div>

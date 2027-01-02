@@ -3,7 +3,7 @@ import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { Copy, Download, ImageDown } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { useIcon } from '@/components/SiteIcon'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { download as save } from '@/lib/export'
 import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, aboutFor, toPng, type Look, type Picture, type Tone } from '@/lib/picture'
@@ -53,9 +53,9 @@ function notesOn(points: ChartPoint[], changing: number, measures: Measure[], ot
   const counts = others.length > 0 || measures.some((m) => m === 'clicks' || m === 'impressions')
   return [
     ...(weekly ? ['Each point is a week.'] : []),
-    ...(gap ? ['Gaps have no figures.'] : []),
+    ...(gap ? ['Gaps have no data.'] : []),
     // The first can be a week of one day.
-    ...(weekly && settled.some((p) => p.part || p.part_before) ? [counts ? 'Some weeks lack days, so counts are low.' : 'Some weeks lack days.'] : []),
+    ...(weekly && settled.some((p) => p.part || p.part_before) ? [counts ? 'Some weeks are missing days, so their totals are low.' : 'Some weeks are missing days.'] : []),
   ]
 }
 
@@ -69,12 +69,11 @@ export function ChartPicture({ name, disabled = false, picture }: { name: string
   const [open, setOpen] = useState<Picture | null>(null)
   return (
     <>
-      <button type="button" className="tool tool-touch flex-none" aria-label={`Make a picture of ${name}`} title="Make a picture" disabled={disabled} onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
+      <button type="button" className="tool tool-touch flex-none" aria-label={`Save ${name} as image`} title="Save as image" data-not-printed disabled={disabled} onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
       <Dialog open={open !== null} onOpenChange={(o) => { if (!o) setOpen(null) }}>
         <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[940px]">
           <DialogHeader className="gap-1 pr-8">
-            <DialogTitle className="text-[16px] font-semibold">Share this chart as a picture</DialogTitle>
-            <DialogDescription className="text-[13.5px]">It is made in your browser. Nothing is sent anywhere.</DialogDescription>
+            <DialogTitle className="text-[16px] font-semibold">Share this chart as an image</DialogTitle>
           </DialogHeader>
           {open && <Maker picture={open} />}
         </DialogContent>

@@ -7,7 +7,7 @@ test('a move is said from a site\'s own options, and leads to how it went', asyn
   fill(api)
   await page.goto('/sites')
   await page.getByRole('button', { name: 'Options for Old Mill Bakery' }).click()
-  await page.getByRole('button', { name: 'This site moved' }).click()
+  await page.getByRole('button', { name: 'Record a site move' }).click()
   const dialog = page.getByRole('dialog', { name: 'Old Mill Bakery moved' })
   await expect(dialog.getByLabel('New site').getByRole('option', { name: 'Old Mill Bakery' })).toHaveCount(0)
   await dialog.getByLabel('New site').selectOption({ label: 'Harbor Gutters' })
@@ -35,7 +35,7 @@ for (const width of [390, 1440]) {
     await chart.focus()
     await page.keyboard.press('ArrowRight')
     await expect(page.getByText('Harbor Gutters Unknown')).toBeAttached()
-    await expect(page.getByText('38 of 44 old pages are across, with 80% of the clicks before the move.')).toBeVisible()
+    await expect(page.getByText('38 of 44 old pages have moved')).toBeVisible()
     const rows = page.getByRole('table').getByRole('row')
     await expect(rows).toHaveCount(4)
     await expect(rows.nth(1)).toContainText('No new page found')
@@ -89,8 +89,8 @@ test('what isn\'t known is not said to be nothing, or across', async ({ page, ap
   // No figures of the old one from before it moved.
   api.move = { ...move, clicks_before: null, counts: {}, clicks: {}, total: 0, pages: [], also: ['s2'], split: ['s2'] }
   await page.goto('/moves/m1')
-  await expect(page.getByText('No figures from before the move')).toBeVisible()
-  await expect(page.getByText('Every old page is across.')).toHaveCount(0)
+  await expect(page.getByText('No data from before the move')).toBeVisible()
+  await expect(page.getByText('Google now shows the new URL for every old page.')).toHaveCount(0)
   await expect(clicks).toContainText('moved to Harbor Gutters too, so its clicks include theirs.')
   await expect(clicks).toContainText('whose clicks aren’t counted here.')
   // Sent to a third site, which isn't a page here to open.

@@ -719,7 +719,7 @@ def test_a_bad_pair_holds_up_none_of_the_rest(fixture_site):  # noqa: F811
         ("/au/flights", "/au/hotels"),
     )
     assert (said["joined"], said["outside"], len(said["problems"])) == (2, 1, 3)
-    assert all(p["why"].startswith("Not an address") for p in said["problems"])
+    assert all(p["why"].startswith("Not a URL") for p in said["problems"])
 
 
 def test_a_slash_or_a_capital_is_no_move(fixture_site):  # noqa: F811
@@ -796,9 +796,9 @@ def test_a_list_joins_what_it_can_and_says_why_not_the_rest(fixture_site):  # no
     assert said["joined"] == 1
     why = {(p["old"], p["new"]): p["why"] for p in said["problems"]}
     assert why[pairs[0]] == "They are one page already"
-    assert why[pairs[2]] == "The two addresses are the same"
-    assert why[pairs[3]] == "The new address isn’t one of this site’s pages"
-    assert why[pairs[4]].startswith("Not an address")
+    assert why[pairs[2]] == "The two URLs are the same"
+    assert why[pairs[3]] == "The new URL isn’t one of this site’s pages"
+    assert why[pairs[4]].startswith("Not a URL")
 
 
 def test_every_site_that_lists_the_page_follows(fixture_site):  # noqa: F811

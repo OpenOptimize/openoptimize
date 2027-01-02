@@ -41,7 +41,7 @@ function All({ site }: { site: Site }) {
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : reports.length === 0 && data.search?.state === 'connect' ? (
-        <Blank title="See what this site’s searches say"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
+        <Blank title="Find ranking problems and wins"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
       ) : (
         <div className="min-h-0 flex-1 space-y-6 overflow-auto px-6 pb-6 max-sm:px-4">
           {error && <Notice tone="over">{error.message}</Notice>}

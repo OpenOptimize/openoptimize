@@ -179,7 +179,7 @@ def test_one_brief_cannot_hold_more_than_the_install_allows(owner, brief_id, set
     assert put(owner, path).status_code == 201
     assert put(owner, path).status_code == 201
     full = put(owner, path)
-    assert full.status_code == 413 and "this install allows" in full.json()["detail"]
+    assert full.status_code == 413 and "this server allows" in full.json()["detail"]
 
 
 def test_an_upload_needs_a_sign_in_and_a_request_without_a_file_is_refused(owner, brief_id):
@@ -809,7 +809,7 @@ def test_no_key_or_token_is_kept_in_a_link_or_in_written_text(owner, brief_id):
     assert second["marks"][1]["attrs"]["href"] == made["url"]
     assert third["marks"] == [{"type": "bold"}]
     assert text["text"] == (
-        f' ![A jar]({made["url"]}) and <img src="{made["url"]}"> and [image address removed] end.'
+        f' ![A jar]({made["url"]}) and <img src="{made["url"]}"> and [image URL removed] end.'
     )
     seen = Client().get(f"/api/shared/{view}").content.decode()
     assert key not in seen and writer not in seen

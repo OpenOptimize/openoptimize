@@ -25,7 +25,7 @@ from .models import BingSite, CrawlIssue, LinkedPage
 
 router = Router(auth=django_auth)
 
-NONE_YET = "There are no Bing figures for this site yet."
+NONE_YET = "There is no Bing data for this site yet."
 
 
 class Asked(Schema):

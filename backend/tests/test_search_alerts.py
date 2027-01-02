@@ -380,12 +380,16 @@ def test_a_sign_in_that_ended_is_said_at_once_and_a_failed_import_only_after_a_w
     assert made.look("imports") == []
     said[made.prop.id] = upkeep.RECONNECT
     (found,) = made.look("imports")
-    assert (found.title, found.severity, found.what) == ("Google sign-in ended", LOOK, upkeep.RECONNECT)
+    assert (found.title, found.severity, found.what) == (
+        "Reconnect your Google account",
+        LOOK,
+        upkeep.RECONNECT,
+    )
     assert found.items[0].name == WWW
     said[made.prop.id] = "Google didn't answer."
     assert made.look("imports") == []
     Property.objects.update(imported_at=timezone.now() - timedelta(hours=49))
-    assert made.look("imports")[0].title == "Search Console figures stopped coming in"
+    assert made.look("imports")[0].title == "Search Console import stopped"
 
 
 def test_every_check_is_registered_and_says_how_it_decides():
@@ -590,7 +594,7 @@ def test_a_day_cut_short_is_not_compared(make):
 def test_no_new_figures_is_said_though_imports_finish(make, monkeypatch):
     made = make(1)
     monkeypatch.setattr(upkeep, "warnings", lambda *_: {made.prop.id: upkeep.BEHIND.format(day="1 June")})
-    assert made.look("imports")[0].title == "No new figures from Google"
+    assert made.look("imports")[0].title == "No new data from Google"
 
 
 def test_through_the_engine_a_problem_is_one_alert_until_it_is_over(make):

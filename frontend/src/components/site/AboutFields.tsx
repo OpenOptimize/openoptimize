@@ -32,7 +32,7 @@ export const tidy = (about: About, kind: Kind, queries: boolean): About => ({
   only: about.only.filter((o) => queries || o.on === 'page'),
 })
 
-export const lacks = (about: About) => about.measures.length === 0 ? 'Choose at least one figure.' : about.only.some((o) => !o.value.trim()) ? 'Fill in the filter, or take it out.' : ''
+export const lacks = (about: About) => about.measures.length === 0 ? 'Choose at least one metric.' : about.only.some((o) => !o.value.trim()) ? 'Fill in the filter or remove it.' : ''
 
 type Props = { about: About; set: (next: Partial<About>) => void; offered: Offered; kind: Kind; queries: boolean; /** Filters on the screen it was started from that it can't keep to. */ left?: string; children?: ReactNode }
 
@@ -55,14 +55,14 @@ export function AboutFields({ about, set, offered, kind, queries, left, children
         {children}
       </fieldset>
       <fieldset className="grid gap-2">
-        <legend className="mb-1.5 font-medium">Limit to</legend>
+        <legend className="mb-1.5 font-medium">Filters</legend>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
           <Pick label="Search type" value={kind.id} set={(t) => set({ type: t as SearchType })} options={offered.types.map((t): [string, string] => [t.id, TYPES[t.id].name])} />
           <Pick label="Country" value={place} set={(c) => set({ country: c })} options={[['', 'All countries'], ...(!place || offered.countries.some(([c]) => c === place) ? [] : [[place, 'Unknown'] as [string, string]]), ...offered.countries.map(([code, short]): [string, string] => [code, country(short)])]} />
           {kind.devices && <Pick label="Device" value={device} set={(d) => set({ device: d as About['device'] })} options={[['', 'All devices'], ...DEVICES]} />}
         </div>
-        {keeps.length < about.only.length && <Notice tone="over">Google gives no queries for this kind of search, so your filters on queries can’t be kept.</Notice>}
-        {left && <Notice tone="over">Not every filter on your screen can be kept here, so this shows more than you saw. Left out: {left}.</Notice>}
+        {keeps.length < about.only.length && <Notice tone="over">Google has no query data for this search type, so query filters are removed.</Notice>}
+        {left && <Notice tone="over">Some of your filters can’t be used here, so this includes more data than your screen. Not applied: {left}.</Notice>}
         {keeps.map((o, n) => {
           const put = (next: Partial<typeof o>) => setOnly(keeps.map((x, i) => (i === n ? { ...x, ...next } : x)))
           return (

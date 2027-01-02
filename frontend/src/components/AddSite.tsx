@@ -153,7 +153,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Add a site</DialogTitle>
-          <DialogDescription className="text-[13.5px]">Its pages and figures come in by themselves, at no cost.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Pages and search data are imported automatically, free.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
           {looking && <p className="text-muted-foreground">Asking Google for its properties…</p>}
@@ -183,7 +183,7 @@ export function AddSite({ start, markets, onClose, onAdded }: {
           {match && (
             <label className="flex items-start gap-2.5">
               <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={link} disabled={busy} onChange={(e) => setLink(e.target.checked)} />
-              <span className="min-w-0 wrap-anywhere">Use its Search Console figures, from {named(match.site_url)}</span>
+              <span className="min-w-0 wrap-anywhere">Use its Search Console data, from {named(match.site_url)}</span>
             </label>
           )}
           {about && about.folders.length > 0 && (

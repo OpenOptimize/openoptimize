@@ -42,9 +42,12 @@ from .shapes import ChartOut, DayOut, FiguresOut, Measure, PointOut
 
 router = Router(auth=django_auth)
 
-NONE_YET = "There are no Google Analytics figures for this site yet."
-NOT_GIVEN = "Google hasn't given these figures for these dates, so there is nothing to download."
-NOT_SPLIT = "Google Analytics figures narrowed to one part are only split by page and by date."
+NONE_YET = "There is no Google Analytics data for this site yet."
+NOT_GIVEN = "Google hasn't given this data for these dates, so there is nothing to download."
+NOT_SPLIT = (
+    "With a filter on, Google Analytics data is only available by page and by "
+    "date. Clear the filter to see other lists."
+)
 List = Literal["channels", "sources", "ai", "pages", "countries", "devices", "events", "dates"]
 Cut = Literal["", "channel", "source", "ai", "country", "device", "event"]
 HEADS = {

@@ -216,7 +216,7 @@ def access_token(row: Connection, workspace: Workspace, user_id=None) -> str:
     asked = timezone.now()
     token = _token(row)
     if token is None:
-        log.warning("A Google connection's token can't be read. Has the link key changed?")
+        log.warning("This server's encryption key may have changed. Reconnect the Google account.")
         _note(row, workspace, Problem.RECONNECT, user_id)
         raise google.Withdrawn
     if not google.configured():

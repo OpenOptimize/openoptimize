@@ -376,7 +376,7 @@ def test_only_a_page_that_can_be_suggested_is_skipped(ready):
     cars = "https://example.com/au/cars"
     Page.objects.filter(id=by_path("/au/cars").id).update(excluded=True)
     assert skip(client, brief, cars).status_code == 409
-    for nonsense in ("\0", "https://example.com/\0", "not an address", "https://example.com/au/gone"):
+    for nonsense in ("\0", "https://example.com/\0", "not a URL", "https://example.com/au/gone"):
         assert skip(client, brief, nonsense).status_code == 409
         assert skip(client, brief, nonsense, False).json() == {"skipped": []}
 
@@ -621,7 +621,7 @@ def test_the_page_goes_with_a_site_that_does_not_have_it(ready):
     assert got(client, brief)["page"] == hotels
     assert change(client, brief, site=other["id"]).status_code == 200
     assert got(client, brief)["page"] is None
-    for page in ("https://example.org/none", "https://nowhere.example/", "not an address"):
+    for page in ("https://example.org/none", "https://nowhere.example/", "not a URL"):
         assert change(client, brief, page=page).status_code == 400
     assert change(client, brief, page="").status_code == 422
     change(client, brief, site=None)

@@ -953,7 +953,7 @@ def _keep_unsaved(
         if draft is None:
             raise HttpError(404, "Brief not found")
         if not 0 <= payload.revision <= draft.revision:
-            raise HttpError(400, "That is not a revision of this draft")
+            raise HttpError(400, "That version no longer exists. Reload History.")
         mine = history.copy_of(draft)
         mine.doc, mine.revision = payload.doc, payload.revision
         if payload.seo_title is not None:
@@ -1048,7 +1048,7 @@ def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
     try:
         found = links.of(brief)
     except scorer.ScorerError:
-        raise HttpError(503, "The pages to link to could not be worked out. Try again.") from None
+        raise HttpError(503, "Couldn't load link suggestions. Try again.") from None
     site = found.site
     about = site and {"id": site.id if known else None, "name": site.name, "home": site.home}
     return {
@@ -1097,7 +1097,7 @@ def _skip_link(
         except scorer.ScorerError:
             raise HttpError(503, "The scorer could not run. Try again.") from None
         if kept is None:
-            raise HttpError(409, "That page is not one this draft could link to now.")
+            raise HttpError(409, "This page can't be linked right now. Reload the list and try again.")
         draft.links_skipped = kept
         draft.save(update_fields=["links_skipped", "updated"])
         return {"skipped": kept}
@@ -1791,7 +1791,7 @@ def _picked_pages(offered: list[str], urls: list[str], added: list[str]) -> tupl
         if len(text) > MAX_ADDRESS:
             raise HttpError(
                 400,
-                f"“{text.strip()[:100]}…” is too long. An address can have up to {MAX_ADDRESS:,} characters.",
+                f"“{text.strip()[:100]}…” is too long. A URL can have up to {MAX_ADDRESS:,} characters.",
             )
         try:
             url = added_address(text)
@@ -1799,7 +1799,7 @@ def _picked_pages(offered: list[str], urls: list[str], added: list[str]) -> tupl
             raise HttpError(
                 400,
                 f"“{text.strip()[:100]}” can’t be added. "
-                "Enter a public web address starting with http:// or https://.",
+                "Enter a public URL starting with http:// or https://.",
             ) from e
         if page_key(url) not in known:
             known[page_key(url)] = url
@@ -2142,7 +2142,7 @@ def check_draft(request: HttpRequest, brief_id: UUID, payload: CheckIn, over_bud
     if payload.revision != brief.draft.revision:
         raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
     if not ai_check.ready():
-        raise HttpError(409, "AI checks need a DataForSEO login on this install.")
+        raise HttpError(409, "AI checks need a DataForSEO login on this server.")
     try:
         why = aicheck.why_not(brief, brief.draft)
     except scorer.ScorerError as e:
@@ -2216,9 +2216,9 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn, over_b
     try:
         address = web_url(payload.url.strip(), standard_ports=True)
         if address.userinfo:
-            raise Blocked("Address contains credentials")
+            raise Blocked("URL contains credentials")
     except Blocked as e:
-        raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
+        raise HttpError(400, "Enter a public URL starting with http:// or https://.") from e
     budget.guard(brief.workspace, request.user.pk, budget.estimate_import(), over_budget)
     with transaction.atomic():
         # The workspace and membership held, and the role asked again, before the old jobs

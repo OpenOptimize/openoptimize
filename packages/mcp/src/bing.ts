@@ -29,10 +29,10 @@ export function registerBing(server: McpServer, api: OpenOptimizeApi): void {
   server.registerTool(
     'get_bing_data',
     {
-      title: 'Read Bing figures',
+      title: 'Read Bing data',
       description:
-        'A site’s stored Bing Webmaster Tools figures: totals by date, queries, pages, crawling by date, addresses with crawl problems, or pages other sites link to. ' +
-        'Never add Bing figures or positions to Google’s. Read the notes and pass on any that matter.',
+        'A site’s stored Bing Webmaster Tools data: totals by date, queries, pages, crawling by date, URLs with crawl problems, or pages other sites link to. ' +
+        'Never add Bing data or positions to Google’s. Read the notes and pass on any that matter.',
       inputSchema: z.strictObject({
         site_id: z.string().min(1).describe('The site ID, from list_sites'),
         what: z.enum(WHAT).optional().describe('Default totals'),

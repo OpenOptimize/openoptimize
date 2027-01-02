@@ -96,7 +96,7 @@ export function useAutosave<T>(initialRevision: number, save: Save<T>) {
 }
 
 const ALL_PARTS: RestorePart[] = ['text', 'seo_title', 'description', 'slug', 'excerpt', 'featured', 'social', 'facts']
-const cannotRestoreStale = 'This draft was changed somewhere else, so nothing was put back. Reload to get the latest.'
+const cannotRestoreStale = 'This draft was changed somewhere else, so nothing was restored. Reload to get the latest.'
 
 const frozen = new PluginKey('frozen')
 const importing = new PluginKey('importing')
@@ -556,7 +556,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   }, [uploads])
   const [putBackNote, setPutBackNote] = useState<{ kept: string; text: string } | null>(null)
   const cannotRestore = conflict ? 'This draft was changed somewhere else. Reload to get the latest, then restore.' : ''
-  const unsavedYet = 'Your latest changes are not saved yet, so nothing was put back. Try again once they are.'
+  const unsavedYet = 'Your latest changes are not saved yet, so nothing was restored. Try again once they are.'
   // Everything a restore could write over is saved first, the marks on facts among it.
   const readyToRestore = async (): Promise<string | null> => {
     if (!editor) return unsavedYet
@@ -907,7 +907,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             <span className="min-w-0 max-sm:basis-full sm:flex-1">
               {clash?.how === 'saved'
-                ? 'This draft is saved, but the answer never reached this screen. Reload to keep writing.'
+                ? 'Your draft is saved, but this page is out of date. Reload to keep writing.'
                 : 'This draft was changed somewhere else, so this copy is now read only.'}
               {clash && clash.how !== 'saved' && ` ${clashText(clash.how, Boolean(history && clash.id))}`}
             </span>
@@ -928,7 +928,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
           </div>
         ) : noRoom && trouble(autosave.state) && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
-            <span className="min-w-0 flex-1">This browser has no room to keep what isn’t saved yet. Leave this page open until it saves.</span>
+            <span className="min-w-0 flex-1">This browser’s storage is full, so unsaved writing isn’t backed up. Keep this page open until it saves.</span>
             {copyMineButton}
           </div>
         ))}
@@ -948,12 +948,12 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         {kept && editor && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--low-bg) px-4 py-2.5" role="status">
             {fits
-              ? 'This browser kept writing you had not saved here.'
-              : `This browser kept writing you had not saved here, but ${stands() ? 'you have typed since' : 'this brief was saved since'}, so it can’t be put back over that. Copy it to add what you need.`}
+              ? 'We found unsaved writing in this browser.'
+              : `We found unsaved writing in this browser, but ${stands() ? 'you have typed since' : 'this brief was saved since'}, so it can’t be restored. Copy it and paste what you need.`}
             <span className="ml-auto flex flex-none gap-2">
               <button className="btn bg-(--page-bg)" onClick={dropKept}>Discard it</button>
               {fits
-                ? <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Put it back</button>
+                ? <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Restore</button>
                 : <button className="btn bg-(--page-bg)" onClick={() => void copyKept()}>{copiedKept ? 'Copied' : copiedKept === false ? 'Couldn’t copy. Try again' : 'Copy it'}</button>}
             </span>
           </div>

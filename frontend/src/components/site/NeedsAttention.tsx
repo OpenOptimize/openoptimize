@@ -18,7 +18,7 @@ export function NeedsAttention({ found, sites }: { found: Attention; sites: Site
     ...found.problems.map(({ said, sites: held }) => ({
       key: said,
       mark: <TriangleAlert aria-hidden className="size-[18px] text-over" />,
-      line: <><span className="font-medium" title={names(held).join(', ')}>{some(names(held))}</span>: <Link to="/settings/sites" className="font-medium text-over underline underline-offset-2">no new figures</Link></>,
+      line: <><span className="font-medium" title={names(held).join(', ')}>{some(names(held))}</span>: <Link to="/settings/sites" className="font-medium text-over underline underline-offset-2">no new data</Link></>,
       why: said,
     })),
     ...found.falls.flatMap((fall) => {
@@ -58,11 +58,11 @@ export function NeedsAttention({ found, sites }: { found: Attention; sites: Site
 function How({ seasonal }: { seasonal: string[] }) {
   return (
     <Popover>
-      <PopoverTrigger render={<button type="button" aria-label="How this is worked out" title="How this is worked out" className="tool tool-touch ml-auto inline-grid" />}><CircleHelp className="size-4" /></PopoverTrigger>
+      <PopoverTrigger render={<button type="button" aria-label="How this is calculated" title="How this is calculated" className="tool tool-touch ml-auto inline-grid" />}><CircleHelp className="size-4" /></PopoverTrigger>
       <PopoverContent align="end" className="w-[min(340px,calc(100vw-2rem))] gap-2 p-3.5 text-[13px]">
-        <p>First, sites whose figures stopped coming in. Then those that lost at least 30 clicks and 20% against the 28 days before, most clicks first.</p>
-        <p>If a site also fell at this time last year, only what it lost beyond that counts. Without last year’s figures, a fall could be the season.</p>
-        {seasonal.length > 0 && <p>Left out, as they fell at this time last year too, and by little more now: {some(seasonal, 5)}.</p>}
+        <p>Lists sites with no new data first, then sites that lost at least 30 clicks and 20% compared to the previous 28 days.</p>
+        <p>If clicks also fell at this time last year, only the extra loss counts. Without last year’s data, a drop could be seasonal.</p>
+        {seasonal.length > 0 && <p>Not listed, because they fell about as much last year: {some(seasonal, 5)}.</p>}
       </PopoverContent>
     </Popover>
   )

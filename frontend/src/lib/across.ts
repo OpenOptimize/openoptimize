@@ -5,7 +5,7 @@ import type { AcrossSites, OfSite } from './types'
 
 export type What = 'searches' | 'pages' | 'competing'
 export type Way = 'fell' | 'rose'
-export const WHATS: [What, string][] = [['searches', 'Searches'], ['pages', 'Pages'], ['competing', 'Competing']]
+export const WHATS: [What, string][] = [['searches', 'Searches'], ['pages', 'Pages'], ['competing', 'Competing sites']]
 
 /** `3 of 4 sites`, when some of them went the other way, and otherwise how many there are. */
 export function howMany(sites: OfSite[], way: Way): string {
@@ -24,14 +24,14 @@ export function toSite(id: string, name: string, what: What, dates: AcrossSites[
 
 /** Why the list is empty. */
 export function nothing({ counted, even, counting, top, dates }: AcrossSites, what: What, way: Way, text: string): string {
-  if (counting && !counted.length) return 'Figures are still being added up'
-  if (!dates) return 'No sites have figures yet'
+  if (counting && !counted.length) return 'Data is still being added up'
+  if (!dates) return 'No sites have data yet'
   if (what !== 'competing' && !even) {
     if (dates.before) return 'Choose two periods of the same length'
-    return dates.compare === 'none' ? 'Choose dates to compare with' : 'No earlier figures to compare with. Try fewer days'
+    return dates.compare === 'none' ? 'Choose dates to compare with' : 'No earlier data to compare with. Try fewer days'
   }
-  if (!counted.length) return 'No sites with figures for all of these dates'
+  if (!counted.length) return 'No sites with data for all of these dates'
   if (text) return `No ${what === 'pages' ? 'pages' : 'searches'} match`
-  if (what === 'competing') return top ? 'Your sites only share searches where all are near the top' : 'No two sites compete for a search'
+  if (what === 'competing') return top ? 'Your sites only share searches where they all rank in the top 3' : 'No two sites compete for a search'
   return `No ${what} ${way}`
 }

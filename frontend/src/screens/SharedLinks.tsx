@@ -18,7 +18,7 @@ type Row = { id: string; what: string; to: string; kind: string; label: string; 
 
 const ofBrief = (l: ShareLink): Row => ({
   id: l.id, what: l.keyword, to: `/briefs/${l.brief_id}`, kind: 'Brief', label: l.label, by: l.made_by, used: l.last_used, created: l.created, ended: Boolean(l.revoked), ends: null, token: l.token,
-  access: l.can_edit ? (l.can_edit_brief ? 'Write + instructions' : 'Can write') : 'View only', hint: l.can_edit_brief ? 'Can write the draft and change the instructions' : undefined,
+  access: l.can_edit ? (l.can_edit_brief ? 'Can write and edit instructions' : 'Can write') : 'View only', hint: l.can_edit_brief ? 'Can write the draft and change the instructions' : undefined,
 })
 const ofSite = (l: SiteLink): Row => ({
   id: l.id, what: l.report_id ? `${l.report}, ${l.site}` : l.site, to: l.report_id ? `/sites/${l.site_id}/site-reports/${l.report_id}` : `/sites/${l.site_id}/overview`, kind: l.report_id ? 'Report' : 'Site', label: l.name, by: l.made_by, used: l.last_used, created: l.created, token: l.token, site: l,
@@ -46,14 +46,14 @@ export function SharedLinks() {
     try {
       await api.delete(l.site ? `/site-links/${l.id}` : `/links/${l.id}`)
     } catch (e) {
-      setFailed(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setFailed(e instanceof ApiError ? e.message : 'Couldn’t end the link. Try again.')
     }
     await reload()
   }
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Shared links" sub="Each link opens one brief, or the figures you chose of one site. No account needed.">
+      <Head title="Shared links" sub="Links you’ve shared to briefs, sites and reports. No account is needed to open one.">
         <div className="seg">{tabs.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
       </Head>
       {(error || failed) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? failed}</Notice></div>}
@@ -74,7 +74,7 @@ export function SharedLinks() {
             <span className="flex-none @min-[1130px]:w-[58px]"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span></span>
             <span className="flex basis-full items-center gap-1.5 max-sm:*:h-10 @min-[1130px]:w-[232px] @min-[1130px]:flex-none @min-[1130px]:basis-auto @min-[1130px]:justify-end">
               {l.site && (l.site.shows || l.site.report_id) && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
-              {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}
+              {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End link</button></>}
             </span>
           </div>
         ))}

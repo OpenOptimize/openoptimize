@@ -139,7 +139,7 @@ function Pages({ site }: { site: Site }) {
     try {
       await api.post(`/sites/${site.id}/find-pages`, {})
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem(e instanceof ApiError ? e.message : 'Couldn’t check for new pages. Try again.')
     }
     void loadSites()
   }
@@ -206,7 +206,7 @@ function Pages({ site }: { site: Site }) {
                     <PopoverTrigger render={<button aria-label="More" className="tool tool-touch" />}><Ellipsis className="size-4" /></PopoverTrigger>
                     <PopoverContent align="end" className="w-48 gap-0 p-1 text-[13.5px]">
                       {can('change') && <button className="nav-item h-10 sm:hidden" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
-                      {can('manage') && <button className="nav-item max-sm:h-10" disabled={finding} onClick={() => void find()}>Find new pages</button>}
+                      {can('manage') && <button className="nav-item max-sm:h-10" title="Checks your sitemap for new pages" disabled={finding} onClick={() => void find()}>Check for new pages</button>}
                       {files(`/sites/${site.id}/pages`, listed).map(([name, href]) => <a key={name} className="nav-item max-sm:h-10" href={href} download>Export to {name}</a>)}
                     </PopoverContent>
                   </Popover>

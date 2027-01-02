@@ -19,7 +19,7 @@ deleted.
 
 ## Add a log file
 
-1. Open the site's **Crawlers** and press **Add data**.
+1. Open the site's **Crawlers** and press **Add log data**.
 2. Press **Choose a file** and pick your access log.
 
 These are read, gzipped or not:
@@ -36,9 +36,9 @@ out and why.
 
 ## Send it from your server
 
-To keep the screen up to date by itself, press **Add data**. For a site behind
+To keep the screen up to date by itself, press **Add log data**. For a site behind
 Cloudflare, press [**Connect Cloudflare**](#cloudflare). For anything else, press
-**Create an address** and choose one of these. Each file you
+**Create endpoint** and choose one of these. Each file you
 download has the site's address and secret in it already, so keep it to yourself.
 
 Use **one way only** for a site. Two at once can count the same request twice.
@@ -57,7 +57,7 @@ OpenOptimize adds a small Worker, a script Cloudflare runs in front of your site
 passes each request on untouched, notes the ones from crawlers and sends them after
 the page has gone out, so it adds no wait.
 
-1. Press **Add data**, then **Connect Cloudflare**.
+1. Press **Add log data**, then **Connect Cloudflare**.
 2. Press **Make a token in Cloudflare**. Its form opens with the permissions filled in.
    Under **Zone Resources**, choose only this site's domain. Create the token and copy it.
 3. Paste it and press **Connect**.
@@ -116,21 +116,21 @@ OpenOptimize sets this when Cloudflare lets it, and tells you when it couldn't:
 
 #### Take it out again
 
-Press **Add data**, then **Remove from Cloudflare**, and paste a new token with the same
+Press **Add log data**, then **Remove from Cloudflare**, and paste a new token with the same
 permissions. The Worker and its routes are deleted.
 
 If the domain has left Cloudflare, or you deleted the Worker there yourself, press
-**I've deleted it myself**, then **Forget it**, instead. OpenOptimize then forgets it, with no token and nothing
+**Forget without removing**, then **Forget connection**, instead. OpenOptimize then forgets it, with no token and nothing
 changed in Cloudflare.
 
-**Stop taking data**, or deleting the site or its workspace, leaves the Worker in
+**Stop receiving logs**, or deleting the site or its workspace, leaves the Worker in
 Cloudflare, as OpenOptimize keeps no token to remove it with. So remove it first. To do it by
 hand, open **Workers & Pages** in Cloudflare and delete the Worker whose name starts with
 `openoptimize-crawlers`, and its route.
 
 #### Add it by hand
 
-With no token, press **Create an address**, then **Or add it by hand**. If the site has a
+With no token, press **Create endpoint**, then **Or add it by hand**. If the site has a
 Worker already, don't add this one on the same route: only one of them would run.
 
 1. Press **Download the Worker**.
@@ -242,7 +242,7 @@ can send 120 batches a minute, so send many requests in each.
 ### Replace the secret
 
 The secret only works for this site. Press **New secret** to replace it. Whatever
-still sends the old one is turned away, so download its file again.
+still sends the old one is blocked, so download its file again.
 
 ## Read the screen
 
@@ -258,7 +258,7 @@ off:
 | **Previews** | Apps making the card shown with a shared link |
 | **Other** | Everything else that says it is a bot |
 
-A gap in a line means nothing came in that day. It doesn't mean no crawler came.
+A gap in a line means there is no log data for that day. It doesn't mean no crawler came.
 Days are in UTC and the dates end yesterday, as today isn't over. Under the lists'
 buttons it says when the log starts, how many days are missing, and when the last
 data was for if it has stopped.
@@ -288,7 +288,7 @@ is the last one that got it.
 **Read by AI** puts each page of your site at one step:
 
 - **Read**: an AI crawler was given the page, and how many times.
-- **Asked for, not given**: AI crawlers asked, and none got it. Look at the answer
+- **Request failed**: AI crawlers asked, and none got it. Look at the answer
   they were given: **403** often means a firewall or a setting that blocks AI
   crawlers.
 - **Not asked for**: no AI crawler came for it on these dates. A link from a page
@@ -337,18 +337,18 @@ too.
 
 Once a day, alerts look at what crawlers did, up to the last whole day:
 
-- **A crawler stopped coming**: a search engine or AI tool that came on most days, and
+- **A crawler stopped crawling**: a search engine or AI tool that came on most days, and
   then asked for no page for 5 days. One that often skips days is given longer.
 - **Crawlers get more errors**: server errors, or pages that have gone missing, at least
   twice as often as the week before.
-- **An AI crawler is turned away**: at least half of what it asked for in 7 days was
+- **An AI crawler is blocked**: at least half of what it asked for in 7 days was
   refused.
-- **Requests stopped coming in**: your server sent nothing from a crawler for 3 days. Files
+- **Crawler logs stopped arriving**: your server sent nothing from a crawler for 3 days. Files
   you add by hand don't count.
 
-You can change each limit. A day nothing came in for counts as unknown, never as a day
+You can change each limit. A day with no log data counts as unknown, never as a day
 without crawlers. An AI crawler your robots.txt keeps out never asks, so it can't be
-seen as turned away.
+seen as blocked.
 
 ## Ask from a script or an AI agent
 
@@ -362,7 +362,7 @@ the crawler's maker says to: against the list of addresses the maker publishes, 
 by the name its address has.
 
 - **Verified**: it came from the maker.
-- **Not from it**: the maker's own check says it didn't. These are left out until
+- **Fake**: the maker's own check says it didn't. These are left out until
   you choose **Fakes only** or **Every request**.
 - **Can't be checked**: the maker gives no way to, its list doesn't cover that
   day, or the log has no address. These are counted.

@@ -39,7 +39,7 @@ test('the chart is read with the arrow keys, and days that may change are dotted
   for (let n = 0; n < 9; n++) await page.keyboard.press('ArrowRight')
   await expect(chart.locator('[aria-live]')).toHaveText('12 Nov 2026: missing')
   for (let n = 0; n < 30; n++) await page.keyboard.press('ArrowRight')
-  await expect(chart.locator('[aria-live]')).toHaveText('2 Dec 2026: Clicks 1. Impressions 30. May still change')
+  await expect(chart.locator('[aria-live]')).toHaveText('2 Dec 2026: Clicks 1. Impressions 30. Not final yet')
 })
 
 test('the search type changes everything, in Google’s words', async ({ page, api }) => {

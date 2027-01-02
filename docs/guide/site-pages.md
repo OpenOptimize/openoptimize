@@ -32,7 +32,7 @@ if none does, one it already does well for. A page with a brief has that brief's
 
 Select the keyword to change it. Pick one of the page's own queries, shown with its clicks and position,
 or type another. A check mark shows a keyword a person chose, and it's never changed for you. If another query
-later gets the page far more clicks, it's shown underneath for you to consider. **Remove my choice** goes back to
+later gets the page far more clicks, it's shown underneath for you to consider. **Use the suggested keyword** goes back to
 the suggestion.
 
 **Used on another page** means two pages of the site have the same keyword, so they may be
@@ -57,7 +57,7 @@ you only pay to read the page.
 - Rest the pointer on a score, or open the page, to see when it was measured.
 - **Old keyword** means the target keyword has changed since. Select the dial beside it to score the page again.
 - **Couldn't score** means the last try failed. Open the page to see why. The other pages continue.
-  If your site turned OpenOptimize away, [let it read your site](read-your-site.md).
+  If your site blocked OpenOptimize, [let it read your site](read-your-site.md).
 
 A score doesn't change when you edit the page on your site. Score it again after a change.
 

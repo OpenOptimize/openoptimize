@@ -209,7 +209,7 @@ def robots(home: str) -> tuple[RobotFileParser | None, list[str], str | None]:
     try:
         text, _ = read_file(url)
     except fetch.Blocked:
-        return None, [], "robots.txt: not a public address"
+        return None, [], "robots.txt: not a public URL"
     except Unreadable as e:
         if e.status is not None and 400 <= e.status < 500:
             return None, [], None
@@ -273,7 +273,7 @@ def discover(
         try:
             kind, addresses, cached, cut = read_sitemap(url, max(room, files_left))
         except fetch.Blocked:
-            found.problems.append(f"{url}: not a public address")
+            found.problems.append(f"{url}: not a public URL")
             found.complete = False
             continue
         except Unreadable as e:
@@ -304,7 +304,7 @@ def discover(
                 seen_pages.add(address)
                 found.addresses.append(address)
         if cut or len(addresses) > room:
-            found.problems.append(f"Stopped at {MAX_ADDRESSES:,} page addresses.")
+            found.problems.append(f"Stopped at {MAX_ADDRESSES:,} page URLs.")
             found.complete = False
             break
     return found
