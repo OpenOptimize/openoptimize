@@ -147,6 +147,39 @@ for (const screen of ['pages', 'opportunities']) {
   })
 }
 
+test('using Filters leaves a phone where it was in the list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/sites/s1/pages')
+  const card = page.locator('.list-card')
+  await expect(page.getByRole('button', { name: /part 1/ }).locator('visible=true').first()).toBeVisible()
+  await card.evaluate((el) => el.scrollTo({ top: 900 }))
+  const at = await card.evaluate((el) => el.scrollTop)
+  expect(at).toBeGreaterThan(600)
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await page.getByRole('button', { name: 'Add filter' }).click()
+  await page.getByRole('dialog').getByRole('textbox').first().click()
+  expect(await card.evaluate((el) => el.scrollTop)).toBe(at)
+})
+
+test('the next page of a list starts at its top on a phone', async ({ page, api }) => {
+  api.sitePages = { ...api.sitePages, total: 120, all: 120 }
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/sites/s1/pages')
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page).toHaveURL(/page=2/)
+  await expect.poll(() => page.locator('.list-card').evaluate((el) => el.scrollTop)).toBe(0)
+})
+
+test('the shortcut to search works while the header is hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 480 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  const header = page.locator('header[data-frame]')
+  await expect(header).toBeHidden()
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect(header.getByRole('textbox')).toBeFocused()
+})
+
 test('there is room to write with the keyboard up, and with Find open', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 })
   await page.goto(`/briefs/${BRIEF_ID}`)

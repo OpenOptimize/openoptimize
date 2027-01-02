@@ -4,7 +4,7 @@
 import { useRef, type FocusEvent, type ReactNode } from 'react'
 
 /** The card that holds the heading, the tools and the list. */
-export const listCard = 'card flex h-full flex-col overflow-hidden small:relative small:block small:overflow-y-auto'
+export const listCard = 'list-card card flex h-full flex-col overflow-hidden small:relative small:block small:overflow-y-auto'
 /** Around the list. At least a screen high when small, so there is always enough to scroll the heading away. */
 export const listBody = 'flex min-h-0 flex-1 small:block small:min-h-full'
 export const listScroll = 'more-aside relative min-w-0 flex-1 overflow-auto small:overflow-visible small:[mask-image:none]'
@@ -17,6 +17,8 @@ export function ListTools({ notices, before, find, children, picked, after }: { 
   const all = useRef<HTMLDivElement>(null)
   // Searching on a phone: the list moves up under the field, so what is found shows over the keyboard.
   const makeRoom = (e: FocusEvent<HTMLElement>) => {
+    // React also sends the focus of fields in the Filters popover here, though it is drawn elsewhere.
+    if (!e.currentTarget.contains(e.target)) return
     const list = all.current?.nextElementSibling
     const card = e.currentTarget.offsetParent
     if (!(e.target instanceof HTMLInputElement) || !(list instanceof HTMLElement) || getComputedStyle(e.currentTarget).position !== 'sticky') return
