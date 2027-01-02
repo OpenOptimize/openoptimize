@@ -41,6 +41,10 @@ Search Console's figures.
 device, or shows another kind of search. Google Analytics can't be narrowed the same
 way, and two charts of different things would be read as one.
 
+**A page whose address differs from another's only after the `?` has no visits here, not
+0.** Google Analytics reports the address a visit began on without that part, so they can't
+be told apart. The panel says so.
+
 ## Consequences
 
 - The list of pages takes longer with the columns on: about 1.2 seconds for 28 days, and 2.4 for two years, on a site with 5,000 pages (measured on a busy server)

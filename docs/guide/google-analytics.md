@@ -79,6 +79,27 @@ The real number is higher. Apps and copied links often don't say where a visit c
 from, so Google counts those as Direct. Google puts visits from its own AI Overviews
 and AI Mode in Organic Search, and doesn't say which they are.
 
+## Find missing pages people land on
+
+On **Analytics**, press **Pages not found**. It lists the addresses people opened that your
+site has no page at, the most viewed first, with where they came from.
+
+- **Likely made up by** an AI tool means the tool sent someone to an address your site was
+  never seen to have.
+- **Has been a page here** means the site has had a page at this address. If the page still works, its title only
+  sounds like a missing one.
+- **Closest page** is the page of yours with the most similar address. Check it, then
+  redirect the old address to it on your website. OpenOptimize doesn't change your site.
+- **Export** downloads both addresses side by side, to start a list of redirects from.
+
+Google Analytics doesn't say that a page was missing, so this goes by the page's title,
+such as "Page not found". If yours says something else:
+
+1. Open an address your site doesn't have, and copy a few words from the browser tab.
+2. Press **Change the wording**, add them on a line of their own and press **Save**.
+
+Google is then asked again for every day, which can take a while.
+
 ## See visits beside search
 
 With Search Console connected too, owners and admins also see these figures there:
@@ -108,6 +129,18 @@ window. If other sites use the property, it changes there too.
 
 If new days stop coming in, the site's row in **Settings → Sites** says why and
 what to do.
+
+## Get alerts
+
+Each time new days come in, OpenOptimize looks for:
+
+- **visits that fell** well below a usual week;
+- **key events that fell** in the same way;
+- **Google Analytics that stopped counting**, such as when the website lost its Google tag;
+- **figures that stopped coming in**, such as when the Google sign-in ended.
+
+Google needs up to two days to count a day, so a problem shows about three or four days after
+it starts. Falls that could be chance, and ones that come every year, are left out.
 
 ## What is counted
 
@@ -181,3 +214,8 @@ same project in the [Google Cloud console](https://console.cloud.google.com/):
 
 You don't need new keys or to restart anything. It's free. If one of the two APIs is off,
 **Settings → Integrations** says which, with a link to turn it on.
+
+## Use the figures somewhere else
+
+You can read the same figures through the [API](api.md#read-google-analytics), or have an AI
+agent read them with the [MCP server](api.md#use-it-from-an-ai-agent-mcp).

@@ -27,6 +27,7 @@ from analytics.models import (
     AnalyticsPlace,
     AnalyticsProperty,
     AnalyticsSource,
+    NotFoundTitles,
     SiteAnalytics,
 )
 from bing.models import FIGURES as BING_FIGURES
@@ -162,6 +163,7 @@ LOCK_ORDER = (
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
+    NotFoundTitles,
     SiteAnalytics,
     AnalyticsProperty,
     BingLink,
@@ -260,6 +262,7 @@ ORDER = (
     AnalyticsGap,
     AnalyticsPlace,
     AnalyticsSource,
+    NotFoundTitles,
     SiteAnalytics,
     AnalyticsProperty,
     *BING_FIGURES,

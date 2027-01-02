@@ -34,7 +34,7 @@ from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from alerts import api as alerts_api
 from analytics import api as analytics_api
-from analytics import visits_api
+from analytics import notfound_api, visits_api
 from bing import api as bing_api
 from bing import screen_api as bing_screen_api
 from changes import api as changes_api
@@ -2689,6 +2689,7 @@ api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
 api.add_router("", analytics_api.router)
+api.add_router("", notfound_api.router)
 api.add_router("", visits_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)

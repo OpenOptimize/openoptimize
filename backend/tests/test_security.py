@@ -154,6 +154,7 @@ REPORT = {
 }
 FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
+    ("PUT", "/api/sites/{site_id}/not-found/titles"): {"titles": ["page not found"]},
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
     ("PUT", "/api/v1/briefs/{brief_id}/links/skipped"): {"address": "https://example.com/", "skipped": True},
     ("PUT", "/api/briefs/{brief_id}/draft/links-skipped"): {
@@ -850,6 +851,8 @@ def test_route_walk_covers_public_and_automation_apis():
     assert {route for route in routes() if route[1].startswith(("/api/v1/", "/api/automation/"))} == {
         ("GET", "/api/v1/me"),
         ("GET", "/api/v1/meta"),
+        ("GET", "/api/v1/sites/{site_id}/analytics"),
+        ("GET", "/api/v1/sites/{site_id}/analytics/not-found"),
         ("GET", "/api/v1/briefs"),
         ("POST", "/api/v1/briefs"),
         ("GET", "/api/v1/folders"),

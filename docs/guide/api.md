@@ -76,6 +76,8 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| Read its [Google Analytics](google-analytics.md) figures | `GET /api/v1/sites/{id}/analytics`, as [below](#read-google-analytics) |
+| List missing pages people land on | `GET /api/v1/sites/{id}/analytics/not-found` with any of `start`, `end`, `compare`, `q`, `limit`, `offset` |
 | List the search reports | `GET /api/v1/sites/{id}/reports` |
 | Run one | `POST /api/v1/sites/{id}/reports/{key}`, as [below](#read-the-search-reports) |
 | List what changed on a site | `GET /api/v1/sites/{id}/changes`, as [below](#read-what-changed) |
@@ -582,6 +584,33 @@ Google doesn't give every combination: hours go with pages and nothing else, for
 with no answer gets a 400 that lists the splits there are. So does one for a split Google refused
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
+
+## Read Google Analytics
+
+Ask for a site's visits, split one way at a time. It reads what was imported and never calls
+Google. The token has to be made by an owner or admin.
+
+```bash
+curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
+  "https://openoptimize.example.com/api/v1/sites/SITE_ID/analytics?what=channels&compare=previous"
+```
+
+| Field | What it takes |
+| --- | --- |
+| `what` | `dates` (the default), `channels`, `sources`, `ai`, `pages`, `countries`, `devices` or `events` |
+| `start`, `end` | Days. Left out, the newest 28 finished days |
+| `compare` | `previous` for as many days just before, or `last_year` for 364 days earlier |
+| `only`, `value` | Count one row's visits, such as `only=channel&value=Direct`. Then `what` can be `pages` or `dates`. `only=ai` alone is every AI tool |
+| `page` | Count only visits that began on this address |
+| `q` | Only rows whose name has all of these words |
+| `sort`, `descending` | `name`, `sessions`, `new_people`, `engagement`, `key_events` or `revenue` |
+| `limit`, `offset` | Up to 1,000 rows at a time |
+
+`total` is every visit that matches, not the sum of the rows. A figure that is `null` is
+unknown, never 0. `notes` says in words what is missing: read it before using the figures.
+
+These are visits from everywhere, so don't match them to clicks in Search Console. Google
+never says which search a visit or a key event came from.
 
 ### Ask about a group, or join conditions
 
