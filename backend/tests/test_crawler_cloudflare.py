@@ -356,7 +356,7 @@ def test_part_of_a_list_is_never_taken_for_all_of_it(owner, site, fake, kind):
         fake.totals[kind] = 2
     refused(connect(owner, site), 502, "only part of a list")
     assert not fake.changes()
-    fake.totals = {"zones": 1, "routes": 0, "domains": 0, "dns_records": 1}
+    fake.totals = {"routes": 0, "domains": 0, "dns_records": 1}
     assert connect(owner, site).status_code == 200
 
 
