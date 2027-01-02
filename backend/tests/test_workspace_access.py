@@ -436,8 +436,6 @@ EACH_THEIR_OWN = {
 SPLIT = {"score_split": {"coverage": 60, "usage": 15, "structure": 25}}
 OWN_BODIES = {
     **BODIES,
-    ("POST", "/api/sites/{site_id}/crawler-log/cloudflare"): {"token": "made-up-token-0123456789"},
-    ("POST", "/api/sites/{site_id}/crawler-log/cloudflare/remove"): {"token": "made-up-token-0123456789"},
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "changed"},
     ("PUT", "/api/briefs/{brief_id}/done"): {"done": True},
     ("POST", "/api/briefs"): {"keyword": "a new keyword"},
