@@ -16,6 +16,7 @@ import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { dayName, plural, shortAddress } from '@/lib/sites'
 import type { Site, SitePageRow, VisitCut, VisitList, VisitMeasure, VisitRow, VisitScreen, VisitTable } from '@/lib/types'
+import { useImport } from '@/components/ImportNow'
 import { useLoad } from '@/lib/useLoad'
 
 const LISTS: Record<VisitList, { many: string; one: string; cut?: VisitCut }> = {
@@ -56,7 +57,9 @@ function Screen({ site }: { site: Site }) {
   const [moving, setMoving] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<VisitScreen>(`/sites/${site.id}/visits?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
-  if (importing !== moving) setMoving(importing)
+  const updating = importing || !!data?.search.updating
+  if (updating !== moving) setMoving(updating)
+  const fetching = useImport(`/sites/${site.id}/analytics/import`, {}, data?.search, reload)
 
   const chart = data?.chart ?? null
   const lists = data?.lists ?? []
@@ -134,7 +137,8 @@ function Screen({ site }: { site: Site }) {
 
   return (
     <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Analytics">{chart && <Link to={`/sites/${site.id}/analytics/not-found`} className="btn max-sm:h-10">Pages not found</Link>}{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+      <SiteHead site={site} title="Analytics">{chart && <Link to={`/sites/${site.id}/analytics/not-found`} className="btn max-sm:h-10">Pages not found</Link>}{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}{fetching.button}</SiteHead>
+      {fetching.problem}
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>

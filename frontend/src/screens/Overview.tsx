@@ -7,6 +7,7 @@ import { Blank, Change, primary, SiteHead, Uneven } from '@/components/site/bits
 import { evenly } from '@/lib/days'
 import { SearchPicture } from '@/components/site/ChartPicture'
 import { Dates } from '@/components/site/Dates'
+import { ShareSite } from '@/components/site/ShareSite'
 import { Legend, LineChart } from '@/components/site/LineChart'
 import { Marked, MarksBar } from '@/components/site/Marks'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -65,12 +66,14 @@ function Figures({ site }: { site: Site }) {
   // Dates nothing is known of have no figures to show, and 0 would be wrong.
   const known = !!chart && !chart.absent
   const even = evenly(data?.search)
-  const when = [dates, known, even, data?.search.days_done]
+  // A comparison that never came in is no reason to call anything a gain or a loss.
+  const moved = even && !!chart?.before
+  const when = [dates, known, moved, data?.search.days_done]
   const table = (more: string, on = true) => (known && on ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${dates && `${dates}&`}${more}`) : Promise.resolve(null))
   const best = useLoad(() => (chart && on('work') ? api.get<OpportunityList>(`/sites/${site.id}/opportunities`) : Promise.resolve(null)), [!!chart, on('work'), data?.search.days_done])
   const queries = useLoad(() => table('by=queries', on('queries')), [...when, on('queries')])
-  const growing = useLoad(() => table('by=pages&show=growing', even && on('gaining')), [...when, on('gaining')])
-  const declining = useLoad(() => table('by=pages&show=declining', even && on('losing')), [...when, on('losing')])
+  const growing = useLoad(() => table('by=pages&show=growing', moved && on('gaining')), [...when, on('gaining')])
+  const declining = useLoad(() => table('by=pages&show=declining', moved && on('losing')), [...when, on('losing')])
 
   if (!data || !boxes) {
     return (
@@ -156,17 +159,18 @@ function Figures({ site }: { site: Site }) {
         )}
       </Panel>
     ),
-    gaining: known && even ? () => movers('Gaining clicks', 'growing', growing) : null,
-    losing: known && even ? () => movers('Losing clicks', 'declining', declining) : null,
+    gaining: known && moved ? () => movers('Gaining clicks', 'growing', growing) : null,
+    losing: known && moved ? () => movers('Losing clicks', 'declining', declining) : null,
   }
   const showing = boxes.filter((b) => b.shown && box[b.name])
   return (
     <Uneven value={!!data?.search.before && !even}><Frame
       site={site}
       side={chart && (
-        <div className="flex min-w-0 items-center gap-2 max-sm:w-full max-sm:*:first:flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:*:first:flex-1">
           <Dates search={data.search} asked={params} change={change} />
           <button type="button" className="btn max-sm:h-10!" aria-label="Customize" title="Customize" onClick={() => setArranging(true)}><SlidersHorizontal aria-hidden className="size-3.5" /><span className="max-sm:sr-only">Customize</span></button>
+          <ShareSite site={site} start={{ range: data.search.range || '28', compare: data.search.compare || 'previous' }} />
         </div>
       )}
     >

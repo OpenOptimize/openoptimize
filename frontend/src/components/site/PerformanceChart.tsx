@@ -124,7 +124,7 @@ function Plot({ lines, points, height, mixed }: { lines: ChartLine[]; points: Dr
     <div ref={box} className="relative" style={{ minHeight: height + 20 }} onPointerLeave={() => setAt(null)}>
       {width > 0 && (
         <svg
-          width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
+          width={width} height={height + 20} viewBox={`0 0 ${width} ${height + 20}`} tabIndex={0} role="img" className="block rounded-md"
           aria-label={`${lines.map(name).join(', ')}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.${marks.hint}`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {

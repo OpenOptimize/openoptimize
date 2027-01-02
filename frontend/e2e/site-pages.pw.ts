@@ -127,7 +127,7 @@ test('it is searched, sorted, filtered and paged by the server, and kept in the 
 
 async function openMore(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'More', exact: true }).click()
-  return page.getByRole('link', { name: 'Export as CSV' }).getAttribute('href')
+  return page.getByRole('link', { name: 'Export to CSV' }).getAttribute('href')
 }
 
 test('Optimize says the cost and asks for a brief for the page', async ({ page, api }) => {

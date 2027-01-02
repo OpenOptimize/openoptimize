@@ -18,6 +18,7 @@ import { registerCrawlers } from './crawlers.ts'
 import { registerIndexing } from './indexing.ts'
 import { registerAlerts } from './alerts.ts'
 import { registerAllSites } from './allSites.ts'
+import { registerSharing } from './sharing.ts'
 import { registerSearchConsole } from './searchConsole.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -67,7 +68,8 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'get_indexing says which of a site’s pages Google has in its index and get_core_web_vitals how fast people find them. ' +
         'When a site’s server log is sent here, get_crawlers says which search engines and AI tools read it, list_crawled_pages which pages they were given, refused or never asked for, and get_page_crawlers the same for one page. ' +
         'Asked what changed or what needs a look, start with list_alerts, then get_alert for the pages and searches behind one. ' +
-        'For several sites at once use compare_sites, sites_needing_attention and changes_across_sites, and check_site_move for a site that moved to a new address.',
+        'For several sites at once use compare_sites, sites_needing_attention and changes_across_sites, and check_site_move for a site that moved to a new address. ' +
+        'list_site_reports and read_site_report give the reports people here have built, and list_shared_links says what of a site is shared with a link.',
     },
   )
 
@@ -467,6 +469,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
   registerBing(server, api)
   registerAlerts(server, api)
   registerAllSites(server, api)
+  registerSharing(server, api)
 
   return server
 }

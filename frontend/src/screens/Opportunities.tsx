@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
+import { ExportMenu } from '@/components/site/ExportMenu'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
@@ -179,6 +180,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                   {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
+                  {data.all > 0 && <ExportMenu path={`/sites/${site.id}/opportunities`} asked={asked} />}
                 </>
               )}
             </div>
@@ -202,9 +204,9 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                             <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">
                               <span className="text-foreground">{reasonsLine(row.why)}</span>
                               {row.estimate && <span>{plural(row.estimate.clicks, 'potential click')}</span>}
-                              <span>{plural(row.now!.clicks, 'click')} {row.before && <Change now={row.now!} before={row.before} of="clicks" />}</span>
-                              <span>{plural(row.now!.impressions, 'impression')}</span>
-                              <span>position {shown(row.now!.position, 'position')}</span>
+                              {row.now && <span>{plural(row.now.clicks, 'click')} {row.before && <Change now={row.now} before={row.before} of="clicks" />}</span>}
+                              {row.now && <span>{plural(row.now.impressions, 'impression')}</span>}
+                              {row.now && <span>position {shown(row.now.position, 'position')}</span>}
                             </span>
                           </button>
                           <div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>
@@ -240,7 +242,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                             {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} /></td>}
                             {columns.map(([c]) => c === 'why' ? <td key={c} className="px-3 py-2.5">{row.why.map((w) => <span key={w} className="block">{REASONS[w]}</span>)}</td>
                               : c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} title={title} ask={() => setScoring(row)} busy={running} /></td> : (
-                                <td key={c} className="px-3 py-2.5 text-right tabular-nums">{c === 'potential' ? (row.estimate ? count(row.estimate.clicks) : '–') : <Figure now={row.now!} before={row.before} of={c} />}</td>
+                                <td key={c} className="px-3 py-2.5 text-right tabular-nums">{c === 'potential' ? (row.estimate ? count(row.estimate.clicks) : '–') : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}</td>
                               ))}
                           </tr>
                         )

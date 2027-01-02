@@ -110,6 +110,9 @@ editing. Use the full path to `node` if the client cannot find it.
 | `list_seo_tests` | A site's SEO tests, and whether each can be read yet. |
 | `get_seo_test` | What one found (`test_id`): a likely range for the effect on clicks, or why it can't tell. |
 | `list_moved_pages` | Old addresses and the page each is now. Optional `address`, `page` and `page_size`. |
+| `list_site_reports` | The reports built in the app on a site (`site_id`), and whether each keeps its figures or follows the dates. |
+| `read_site_report` | What a report (`id`) says: its notes, figures and lists, with the dates it is compared with and what each section leaves out. |
+| `list_shared_links` | The links that share a site (`site_id`): who each is for, whether it still opens, and when it was last opened. Never their addresses. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.

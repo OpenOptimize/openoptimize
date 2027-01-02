@@ -56,7 +56,7 @@ test('with no import under way, it says how to start one', async ({ page, api })
   Object.assign(api.notFound!, { absent: true, coming: false, rows: [], total: 0 })
   await page.goto('/sites/s1/analytics/not-found')
   await expect(page.getByText('Pages not found haven’t come in yet')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Import now in Settings' })).toHaveAttribute('href', '/settings/sites')
+  await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeVisible()
 })
 
 test('views are not compared while days are missing', async ({ page, api }) => {

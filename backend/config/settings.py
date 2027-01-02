@@ -151,6 +151,7 @@ INSTALLED_APPS = [
     "changes",
     "filters",
     "alerts",
+    "sharing",
 ]
 
 MIDDLEWARE = [
@@ -266,11 +267,22 @@ SHARED_LIMITS = {
     # A brief that is open asks for the list of site icons again while any are being looked up,
     # up to 16 times a minute.
     "icons": _limit("OPENOPTIMIZE_SHARED_ICONS_PER_LINK", 600),
+    # A link to a site's figures works them out each time. Opening one takes about three.
+    "figures": _limit("OPENOPTIMIZE_SHARED_FIGURES_PER_LINK", 90),
+    # A report works out all its sections in one request.
+    "report": _limit("OPENOPTIMIZE_SHARED_REPORTS_PER_LINK", 20),
+    # The same, asked for without the link's password. Refused, but it still costs a little.
+    "locked": _limit("OPENOPTIMIZE_SHARED_FIGURES_PER_LINK", 90),
 }
 # Requests one address may make in each window with links that do not work (unknown
 # or revoked). Requests with a working link never count here, so one person at a
 # shared address cannot stop everyone else there.
 SHARED_MISSES_PER_ADDRESS = _limit("OPENOPTIMIZE_SHARED_MISSES_PER_ADDRESS", 60)
+# Tries at a link's password in 15 minutes: from one address, and from everyone together. See
+# docs/decisions/0232.
+SHARED_PASSWORD_WINDOW_SECONDS = 900
+SHARED_PASSWORDS_PER_ADDRESS = _limit("OPENOPTIMIZE_SHARED_PASSWORDS_PER_ADDRESS", 10)
+SHARED_PASSWORDS_PER_LINK = _limit("OPENOPTIMIZE_SHARED_PASSWORDS_PER_LINK", 100)
 
 # Batches one site may send to its crawler address in each window (docs/decisions/0185).
 CRAWLER_BATCHES_PER_SITE = _limit("OPENOPTIMIZE_CRAWLER_BATCHES_PER_SITE", 120)

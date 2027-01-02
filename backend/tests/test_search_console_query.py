@@ -12,7 +12,7 @@ from django.db import connection
 from django.utils import timezone
 
 from accounts.models import Membership, Workspace
-from googledata import figures, kinds, query
+from googledata import figures, kinds, query, sitepages
 from googledata.models import (
     BrandDay,
     HourTotal,
@@ -21,9 +21,11 @@ from googledata.models import (
     SearchDay,
     SearchGap,
     SearchPart,
+    Source,
 )
 from publicapi.models import ApiToken
-from sites.models import SiteScope
+from sites.addresses import page_key
+from sites.models import Page, PageUrl, SiteScope
 
 from .helpers import send
 from .test_google_connection import connect
@@ -406,6 +408,18 @@ def test_a_property_without_a_period_is_never_passed_off_as_a_change(ask, owner,
     both = D1 if stopped else D2
     fine = ask(site, start=str(both), end=str(both), dimensions=["page"])
     assert not fine["partial"] and not any("shop.example.com" in n for n in fine["notes"])
+
+
+def test_a_pages_searches_lack_only_the_days_its_own_property_does(owner, fake):  # noqa: F811
+    site = pair(owner, fake, [D1, D2], [D2])
+    Property.objects.filter(site_url="https://shop.example.com/").update(since=D2, looked_since=D2)
+    workspace = Workspace.objects.get()
+    for address, lacks in (("https://shop.example.com/b", {D1}), (f"{WWW}a", set())):
+        seen = {"first_seen": timezone.now(), "last_seen": timezone.now()}
+        page = Page.objects.create(workspace=workspace, address=address, **seen)
+        key, host, path = page_key(address)
+        PageUrl.objects.create(workspace=workspace, page=page, key=key, host=host, path=path)
+        assert sitepages.queries_lack(workspace, site, page.id, [(D1, D2)], Source.WEB) == lacks
 
 
 def test_a_day_a_broader_property_has_is_not_missing(ask, owner, fake):  # noqa: F811

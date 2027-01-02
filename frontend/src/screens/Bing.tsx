@@ -15,6 +15,7 @@ import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, daysName, MEASURES, plural, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
 import type { BingPerformance, BingTable, Site } from '@/lib/types'
+import { useImport } from '@/components/ImportNow'
 import { useLoad } from '@/lib/useLoad'
 
 const MEASURED: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
@@ -47,6 +48,7 @@ function Figures({ site }: { site: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<BingPerformance>(`/sites/${site.id}/bing/performance?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
   if (importing !== moving) setMoving(importing)
+  const fetching = useImport(`/sites/${site.id}/bing/import`, {}, data?.search, reload)
 
   const chart = data?.chart ?? null
   const by = get('by') === 'pages' ? 'pages' : 'queries'
@@ -103,7 +105,9 @@ function Figures({ site }: { site: Site }) {
           </span>
         )}
         {data && (!view || view === 'google') && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '', page: '' })} />}
+        {fetching.button}
       </SiteHead>
+      {fetching.problem}
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -209,7 +213,7 @@ function Status({ data }: { data: BingPerformance }) {
       {search.importing && (
         <Notice>Importing from Bing{search.days_total > 0 && `: ${count(search.days_done)} of ${plural(search.days_total, 'request')}`}.</Notice>
       )}
-      {search.state === 'waiting' && !search.problem && <Notice>No Bing figures have been imported for this site yet.<Link to="/settings/sites" className={act}>Import</Link></Notice>}
+      {search.state === 'waiting' && !search.problem && <Notice>No Bing figures have been imported for this site yet.</Notice>}
       {!search.importing && search.missing && <Notice>Bing gave no total for {plural(search.missing.days, 'day')} between {daysName(search.missing.first, search.missing.last).replace(' to ', ' and ')}.</Notice>}
       {covers_more && <Notice>These figures are for all of {url}, which takes in more than this site.</Notice>}
     </>

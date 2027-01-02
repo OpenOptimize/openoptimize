@@ -39,6 +39,7 @@ from portfolio.models import SiteMove
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from reports.models import FollowedSearch, SavedReport
+from sharing.models import SiteLink, SiteReport
 from sites.addresses import page_key
 from sites.models import Page, PageUrl, Site, SitePage
 
@@ -73,6 +74,12 @@ OPEN = {
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
     ("GET", "/api/shared/{token}/uploads/{upload_id}"),
+    ("GET", "/api/view/{token}"),  # a link to a site's figures is its own proof too (0232)
+    ("POST", "/api/view/{token}/unlock"),
+    ("GET", "/api/view/{token}/site-icons"),
+    ("GET", "/api/view/{token}/screens/{screen}"),
+    ("GET", "/api/view/{token}/report"),
+    ("POST", "/api/stop-emails"),  # what the email holds is its own proof (0234)
     # Checks who is asking itself: an error page would leave a new password in the address (0068)
     ("GET", "/api/publishing/callback"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
@@ -140,6 +147,11 @@ BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
 SITE_SECRET = {("POST", "/api/crawler-logs/{log_id}")}
 PRIVATE = [route for route in routes() if route not in OPEN | SITE_SECRET and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
+REPORT = {
+    "title": "A report",
+    "about": {"measures": ["clicks"]},
+    "sections": [{"kind": "totals"}],
+}
 FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
     ("PUT", "/api/sites/{site_id}/not-found/titles"): {"titles": ["page not found"]},
@@ -149,6 +161,11 @@ BODIES = {
         "address": "https://example.com/",
         "skipped": True,
     },
+    ("POST", "/api/sites/{site_id}/links"): {"shows": {"screens": ["chart"], "measures": ["clicks"]}},
+    ("PUT", "/api/brand"): {"name": "mine now"},
+    ("PUT", "/api/site-reports/{site_report_id}"): REPORT,
+    ("POST", "/api/sites/{site_id}/site-reports"): REPORT,
+    ("PUT", "/api/site-links/{site_link_id}"): {"shows": {"screens": ["chart"], "measures": ["clicks"]}},
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("PATCH", "/api/briefs/{brief_id}/targets"): {"words": 900},
@@ -400,6 +417,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     site = Site.objects.create(
         workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
     )
+    shared = SiteLink.objects.create(workspace=other, site=site, shows={})
+    written = SiteReport.objects.create(workspace=other, site=site, title="Theirs", about={}, sections=[])
     # The one in `QUERIES`, so that only the site keeps it from being found.
     now = timezone.now()
     page = Page.objects.create(workspace=other, address=site.home, first_seen=now, last_seen=now)
@@ -450,6 +469,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         connection_id=connected.id,
         brief_id=theirs.id,
         link_id=link.id,
+        site_link_id=shared.id,
+        site_report_id=written.id,
         user_id=stranger.id,
         invite_id=invite.id,
         token_id=token.id,
@@ -489,6 +510,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
+    assert SiteLink.objects.get().revoked is None and SiteReport.objects.get().title == "Theirs"
     assert SavedReport.objects.get().name == "Theirs" and not FollowedSearch.objects.exists()
     assert Alert.objects.get().status == "open" and not SiteCheck.objects.exists()
     assert OwnAlert.objects.get().name == "Theirs"
@@ -533,6 +555,8 @@ def test_link_tokens_are_kept_out_of_the_logs():
     for address in (
         "/api/shared/",
         "/s/",
+        "/api/view/",
+        "/view/",
         "/api/access/invite/",
         "/api/access/reset/",
         "/invite/",
@@ -861,6 +885,9 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
         ("GET", "/api/v1/sites/{site_id}/reports"),
+        ("GET", "/api/v1/site-reports/{site_report_id}"),
+        ("GET", "/api/v1/sites/{site_id}/links"),
+        ("GET", "/api/v1/sites/{site_id}/site-reports"),
         ("POST", "/api/v1/sites/{site_id}/reports/{key}"),
         ("GET", "/api/v1/sites/{site_id}/changes"),
         ("GET", "/api/v1/sites/{site_id}/page-changes"),

@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -135,6 +135,7 @@ from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import FollowedSearch, SavedReport, SearchCount
+from sharing.models import Brand, LinkEmail, SiteLink, SiteReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -285,6 +286,17 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         workspace=workspace, test=test, key=f"{tag}.example.com/", address=page.address
     )
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
+    shared = SiteLink(workspace=workspace, site=site, name=f"{tag} client", shows={"screens": ["chart"]})
+    shared.lock_with(f"{tag} password")
+    shared.save()
+    written = SiteReport.objects.create(
+        workspace=workspace, site=site, title=f"{tag} report", about={}, sections=[{"kind": "totals"}]
+    )
+    sent = SiteLink.objects.create(workspace=workspace, site=site, report=written)
+    LinkEmail.objects.create(
+        workspace=workspace, link=sent, to=["kim@example.com"], every="week", day=1, next_on=date(2027, 1, 4)
+    )
+    Brand.objects.create(workspace=workspace, name=f"{tag} agency", accent="#0a66c2")
     SearchCount.objects.create(
         workspace=workspace,
         site=site,

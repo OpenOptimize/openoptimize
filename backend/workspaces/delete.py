@@ -95,6 +95,7 @@ from portfolio.models import SiteGroup as GroupOfSites
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import FollowedSearch, SavedReport, SearchCount
+from sharing.models import Brand, LinkEmail, SiteLink, SiteReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -141,6 +142,10 @@ LOCK_ORDER = (
     BrandWords,
     SiteGroup,
     PageScore,
+    Brand,
+    SiteLink,
+    LinkEmail,
+    SiteReport,
     KeywordBrief,
     PageLink,
     # Not what it holds, as with the figures below.
@@ -230,6 +235,10 @@ ORDER = (
     GroupOfSites,
     SiteProperty,
     Property,
+    Brand,
+    LinkEmail,
+    SiteLink,
+    SiteReport,
     CrawlerRequest,
     CrawlerPageDay,
     CrawlerDay,

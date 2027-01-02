@@ -9,6 +9,7 @@ import { useLoad } from '@/lib/useLoad'
 import { BingOnPage } from './BingOnPage'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
+import { ExportMenu } from './ExportMenu'
 import { History, PageCrawlers } from './CrawlerHistory'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
@@ -63,7 +64,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
           {row.score_error && <Notice tone="over">{row.score_error}{row.score_refused && <> <AllowGuide /></>}</Notice>}
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {has && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
-          {search && !has && search.period && <p className="text-muted-foreground">Google hasn’t shown this page on these dates.</p>}
+          {search && !has && search.period && <p className="text-muted-foreground">{row.now ? 'Google hasn’t shown this page on these dates.' : 'The figures for these dates aren’t in yet.'}</p>}
           {has && data && fresh && (
             <>
               <Marked site={site} days={search!.period} page={row}><div className="space-y-4">
@@ -86,7 +87,10 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                 ))}
               </div></Marked>
               {named && <section>
-                <h3 className="mb-1 font-medium">Queries</h3>
+                <div className="mb-1 flex items-center gap-2">
+                  <h3 className="flex-1 font-medium">Queries</h3>
+                  {data.searches.length > 0 && <ExportMenu path={`/sites/${site.id}/pages/${row.id}/searches`} asked={new URLSearchParams({ range: search!.range, ...(type !== 'web' && { type }) })} />}
+                </div>
                 {data.searches.length > 0 ? (
                   <table className="ev-table mt-0!">
                     <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>

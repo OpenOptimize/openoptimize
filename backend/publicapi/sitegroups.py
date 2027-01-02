@@ -170,7 +170,7 @@ def _asked(workspace: Workspace, site: Site, given: GroupPeriodIn) -> tuple[perf
             notes.append(f"Not compared: the first day held is {first}, after the first to compare with.")
         else:
             periods.append((held[0] - back, held[1] - back))
-    return performance.Asked(given.source, periods, given.country.lower(), given.device), notes
+    return performance.Asked(given.source, periods, country=given.country.lower(), device=given.device), notes
 
 
 def _dated(asked: performance.Asked, notes: list[str]) -> dict:

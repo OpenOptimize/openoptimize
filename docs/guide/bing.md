@@ -23,7 +23,8 @@ and never shows it again.
    **Bing Webmaster Tools** and add the key.
 2. Open **Settings → Sites** and choose the site's Bing site. The best match by
    address comes first.
-3. Press **Import**. It carries on by itself, then updates once a day.
+3. Press **Import**. It carries on by itself, then updates once a day. The site's
+   **Bing** screen has the same button.
 
 ## What you get
 

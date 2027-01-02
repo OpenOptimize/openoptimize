@@ -586,6 +586,48 @@ export type SeoTestResult = {
 }
 export type MovedPage = { id: string; old: string; page: SitePage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
 
+export type SiteReportRow = { id: string; title: string; fixed: boolean; kept_at: string | null; updated: string }
+
+type ReportNumbers = { clicks?: number | null; impressions?: number | null; ctr?: number | null; position?: number | null }
+type Dates = { start: string; end: string }
+
+/** A section's figures. Which of these it has depends on its kind. */
+export type SiteReportAnswer = {
+  now?: ReportNumbers | null
+  before?: ReportNumbers | null
+  rows?: { name?: string; title?: string; now?: ReportNumbers; before?: ReportNumbers | null; address?: string; day?: string; updated?: boolean }[]
+  total?: number
+  absent?: boolean
+  notes: string[]
+}
+
+export type SiteReportSaid = {
+  id: string
+  title: string
+  site: string
+  home: string
+  source: string
+  country: string
+  device: string
+  period: Dates | null
+  compared_with: Dates | null
+  fixed: boolean
+  kept_at: string | null
+  filtered: boolean
+  sections: { kind: string; heading: string; text: string; answer: SiteReportAnswer | null }[]
+}
+
+export type SharedLink = {
+  id: string
+  name: string
+  report_id: string | null
+  has_password: boolean
+  open: boolean
+  created: string
+  ends: string | null
+  last_used: string | null
+}
+
 /** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
 export type SearchSources = {
   properties: { id: string; site_url: string; status: string; imported_at: string | null; counts_as_site: boolean }[]
@@ -932,6 +974,18 @@ export class OpenOptimizeApi {
 
   listSites(): Promise<SiteSummary[]> {
     return this.#request('GET', '/sites')
+  }
+
+  listSiteReports(siteId: string): Promise<SiteReportRow[]> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/site-reports`)
+  }
+
+  readSiteReport(id: string): Promise<SiteReportSaid> {
+    return this.#request('GET', `/site-reports/${encodeURIComponent(id)}`)
+  }
+
+  listSharedLinks(siteId: string): Promise<SharedLink[]> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/links`)
   }
 
   groupsOfSites(): Promise<GroupOfSites[]> {

@@ -41,6 +41,7 @@ def site_summary(request: HttpRequest, site_id: UUID):
             search = _search(asked, site_id)
             if asked.periods and asked.stand:
                 question = performance.Asked(Source.WEB, asked.periods).question()
+                # None when none of the days ever came in: that is unknown, not 0.
                 totals = query.ask(asked.workspace, site_id, question)["matched"]
                 rows, _rate, _estimates = found(asked.workspace, site_id, asked.periods, asked.stand.last)
                 own = DismissedPage.objects.in_workspace(asked.workspace).filter(site_id=site_id)

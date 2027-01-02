@@ -30,7 +30,7 @@ export type Picture = {
   site: { name: string; home: string }
   /** What the figures were narrowed to, such as a country. */
   about: string[]
-  /** The same, for when the site is hidden and its address could be in a filter. */
+  /** Said instead of `about` with the site hidden, when that could name it: a filter by URL or query. */
   hiddenAbout?: string[]
   period: DayRange
   compared: DayRange | null

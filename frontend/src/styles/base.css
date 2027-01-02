@@ -209,3 +209,33 @@ html[data-focus] [data-frame-main] { padding: 8px; }
 .writer-brief .prose-draft p.is-editor-empty:first-child { min-height: 3.1em; }
 .writer-brief .prose-draft > * + * { margin-top: 0.6em; }
 .writer-brief .prose-draft h1, .writer-brief .prose-draft h2 { font-size: 1.15em; margin-top: 1em; }
+
+/* A report on paper: every page of it, and nothing of the app around it. */
+@media print {
+  @page { margin: 14mm; }
+  html, body, #root { height: auto; }
+  :root { --background: #fff !important; --panel: #fff !important; }
+  body { overflow: visible; }
+  [data-frame-main] { padding: 0; }
+  [data-frame], [data-not-printed], [aria-label^='Make a picture of'] { display: none !important; }
+  /* What scrolls on a screen has to run on over the pages. */
+  :is(.card, .overflow-auto, .overflow-y-auto, .overflow-hidden:not(dl), .h-full, .min-h-0) { height: auto; min-height: 0; max-height: none; overflow: visible; }
+  .card { box-shadow: none; border-radius: 0; }
+  * { print-color-adjust: exact; }
+  [data-part='chart'], [data-part='totals'], [data-part] :is(tr, li) { break-inside: avoid; }
+  [data-part] h2 { break-after: avoid; }
+  [data-part] .truncate { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  [data-part] svg[role='img'] { width: 100%; height: auto; }
+  [data-part] div:has(> svg[role='img']) { min-height: 0 !important; }
+}
+
+/* A workspace's own color on what it shares, in the shade that can be read on each theme. */
+.branded, [data-preview='dark'] .branded { --brand: var(--accent-on-dark); }
+:root[data-theme='light'] .branded, [data-preview='light'] .branded { --brand: var(--accent-on-light); }
+:root[data-theme='light'] [data-preview='dark'] .branded { --brand: var(--accent-on-dark); }
+/* A logo of the panel's own tone gets the other one behind it. */
+:root:not([data-theme='light']) .brand-logo[data-logo='dark'] { padding: 4px 6px; border-radius: 6px; background: #fff; }
+:root[data-theme='light'] .brand-logo[data-logo='light'] { padding: 4px 6px; border-radius: 6px; background: #111; }
+:root [data-preview='light'] .brand-logo[data-logo='dark'], :root [data-preview='dark'] .brand-logo[data-logo='light'] { padding: 0; background: none; }
+:root [data-preview='dark'] .brand-logo[data-logo='dark'] { padding: 4px 6px; border-radius: 6px; background: #fff; }
+:root [data-preview='light'] .brand-logo[data-logo='light'] { padding: 4px 6px; border-radius: 6px; background: #111; }

@@ -18,6 +18,8 @@ FEWEST = 10
 # Positions are given to two places, so one just outside can be shown as the limit itself.
 _ROUNDED = 0.005
 
+NOT_IN = Card(None, "", "The searches on these dates haven't come in yet.")
+
 SETTINGS = (
     Number("first", "From position", lambda limits: limits.close_from, 1, 100, whole=False),
     Number("last", "To position", lambda limits: limits.close_to, 1, 100, whole=False),
@@ -94,8 +96,15 @@ def _card(ask: Ask, found: list[dict], rate: float | None) -> Card:
     return Card(sum(below), label, f"{which} reached position {goal}. An estimate.")
 
 
+def _unknown(ask: Ask) -> bool:
+    """Whether what was searched on these dates isn't in, which isn't that nothing was."""
+    return performance.absent(query.ask(ask.workspace, ask.site.id, _question(ask, limit=0)))
+
+
 def card(ask: Ask) -> Card:
     found = _found(ask, ask.settings["impressions"])
+    if not found and _unknown(ask):
+        return NOT_IN
     return _card(ask, found, _rate(ask) if found else None)
 
 
@@ -103,6 +112,7 @@ def work(ask: Ask) -> Answer:
     least, goal, listing = ask.settings["impressions"], ask.settings["goal"], ask.listing
     rate = _rate(ask)
     found = _found(ask, least)
+    unknown = not found and _unknown(ask)
     rows = [
         Row(
             row["query"],
@@ -127,7 +137,7 @@ def work(ask: Ask) -> Answer:
         offer = Offer(label, {**ask.settings, "impressions": FEWEST})
     extra = [Column("extra", "Extra clicks", help=f"An estimate, if it reached position {goal}")]
     return Answer(
-        card=_card(ask, found, rate),
+        card=NOT_IN if unknown else _card(ask, found, rate),
         columns=[
             *(extra if rate is not None else []),
             Column("clicks", "Clicks"),
@@ -141,7 +151,9 @@ def work(ask: Ask) -> Answer:
         descending=down,
         how=_how(ask, rate),
         left_out=_left_out(ask),
-        empty=f"No searches at these positions with at least {counted(least, 'impression')}",
+        empty="The searches on these dates haven't come in yet"
+        if unknown
+        else f"No searches at these positions with at least {counted(least, 'impression')}",
         offer=offer,
     )
 
@@ -181,8 +193,10 @@ def _how(ask: Ask, rate: float | None) -> list[str]:
 def _left_out(ask: Ask) -> list[str]:
     """How much of the site's traffic Google gives no search for, which nothing here can show."""
     said = query.ask(ask.workspace, ask.site.id, _question(ask, limit=0))
-    all_, named = said["whole"]["clicks"], said["matched"]["clicks"]
     out = ["Searches with an operator such as site: are left out."]
+    if not said["whole"] or not said["matched"]:
+        return out
+    all_, named = said["whole"]["clicks"], said["matched"]["clicks"]
     if all_ > named:
         of = f"{all_ - named:,} of {counted(all_, 'click')}"
         out.insert(0, f"Google doesn't say what was searched for {of} on these dates.")

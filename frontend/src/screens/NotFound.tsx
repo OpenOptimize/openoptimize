@@ -14,6 +14,7 @@ import { useAddress } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, plural, shortAddress } from '@/lib/sites'
 import type { NotFoundList, NotFoundRow, NotFoundTitles, Site } from '@/lib/types'
+import { useImport } from '@/components/ImportNow'
 import { useLoad } from '@/lib/useLoad'
 
 export function NotFound() {
@@ -44,8 +45,9 @@ function Screen({ site }: { site: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<NotFoundList>(`/sites/${site.id}/not-found?${asked}`), [asked.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
   // New words are read from every day, which goes on after the screen has loaded.
-  const waits = importing || (!!data?.coming && data.absent)
+  const waits = importing || !!data?.search.updating || (!!data?.coming && data.absent)
   if (waits !== moving) setMoving(waits)
+  const fetching = useImport(`/sites/${site.id}/analytics/import`, {}, data?.search, reload)
   const narrowed = !!q || !!get('show')
   const words = <button className="btn max-sm:h-10" onClick={() => setChoosing(true)}>Change the wording</button>
 
@@ -79,7 +81,7 @@ function Screen({ site }: { site: Site }) {
           </div>
           <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
             {!data.search.period ? null : data.absent ? (
-              data.refused ? <Blank title="Google won’t give these figures for this site" /> : !data.coming ? <Blank title="Pages not found haven’t come in yet"><p className="max-w-[420px] text-muted-foreground">They come with the next import.</p><Link to="/settings/sites" className="btn">Import now in Settings</Link></Blank> : <Blank title="Pages not found are still coming in"><p className="max-w-[420px] text-muted-foreground">Google is asked for each day on its own, the newest first. This screen looks again by itself.</p></Blank>
+              data.refused ? <Blank title="Google won’t give these figures for this site" /> : !data.coming ? <Blank title="Pages not found haven’t come in yet"><p className="max-w-[420px] text-muted-foreground">They come with the next import.</p>{fetching.button}{fetching.problem}</Blank> : <Blank title="Pages not found are still coming in"><p className="max-w-[420px] text-muted-foreground">Google is asked for each day on its own, the newest first. This screen looks again by itself.</p></Blank>
             ) : data.rows.length === 0 ? (
               narrowed ? <Blank title="No addresses match"><button className="btn" onClick={() => { setText(''); change({ q: '', show: '' }) }}>Clear</button></Blank>
                 : <Blank title="Nobody landed on a missing page"><p className="max-w-[420px] text-muted-foreground">If your missing pages have another title, say what it is.</p>{words}</Blank>

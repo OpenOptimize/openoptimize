@@ -9,6 +9,8 @@ import { NotFound } from './screens/NotFound'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
+import { StopEmails } from './screens/StopEmails'
+import { View } from './screens/View'
 import { Groups } from './screens/Groups'
 import { HowScoresWork } from './screens/HowScoresWork'
 import { Alerts, AllAlerts } from './screens/Alerts'
@@ -22,6 +24,7 @@ import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { Crawlers } from '@/screens/Crawlers'
 import { SearchConsole } from './screens/SearchConsole'
+import { EditSiteReport, ReadSiteReport, SiteReports } from './screens/SiteReports'
 import { Analytics } from './screens/Analytics'
 import { Bing } from './screens/Bing'
 import { AcrossSitesScreen } from '@/screens/AcrossSites'
@@ -48,6 +51,8 @@ function Signed() {
 const router = createBrowserRouter([
   // A shared link stands alone: no sign-in, no menu, nothing else from the workspace.
   { path: '/s/:token', element: <Shared /> },
+  { path: '/view/:token', element: <View /> },
+  { path: '/stop-emails', element: <StopEmails /> },
   { path: '/invite/:token', element: <AcceptInvite /> },
   { path: '/reset/:token', element: <ResetPassword /> },
   {
@@ -75,6 +80,10 @@ const router = createBrowserRouter([
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/alerts', element: <Alerts /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/site-reports', element: <SiteReports /> },
+      { path: 'sites/:id/site-reports/new', element: <EditSiteReport /> },
+      { path: 'sites/:id/site-reports/:report', element: <ReadSiteReport /> },
+      { path: 'sites/:id/site-reports/:report/edit', element: <EditSiteReport /> },
       { path: 'sites/:id/crawlers', element: <Crawlers /> },
       { path: 'sites/:id/analytics', element: <Analytics /> },
       { path: 'sites/:id/analytics/not-found', element: <NotFound /> },

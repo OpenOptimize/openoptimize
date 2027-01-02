@@ -33,7 +33,7 @@ POLICY = "; ".join(
 # googleusercontent.com hold other people's content, so they are not allowed.
 APPS_SCRIPT_ORIGIN = re.compile(r"^https://n-[a-z0-9]+-[0-9]+lu-script\.googleusercontent\.com$")
 SHARED_CORS_PATH = re.compile(r"^/api/shared/[^/]+(?:/draft)?$")
-SHARED_PATH_PREFIX = "/api/shared/"
+SHARED_PATH_PREFIXES = ("/api/shared/", "/api/view/")
 
 
 def addon_origin_allowed(origin: str) -> bool:
@@ -61,7 +61,7 @@ class SharedLinkCors:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         response = self._respond(request)
-        if request.path.startswith(SHARED_PATH_PREFIX):
+        if request.path.startswith(SHARED_PATH_PREFIXES):
             # A shared brief must not outlive its link in a browser or proxy cache. An image
             # response sets its own policy first and keeps it.
             response.headers.setdefault("Cache-Control", "private, no-store")

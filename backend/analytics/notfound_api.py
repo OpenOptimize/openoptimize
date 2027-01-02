@@ -15,7 +15,8 @@ from ninja.security import django_auth
 
 from accounts.models import Workspace
 from googledata import query
-from googledata.sitepages_api import PAGE_SIZE, Compare, Range, SearchOut, _safe
+from googledata.sitepages_api import PAGE_SIZE, Compare, Range, SearchOut
+from sharing.tables import safe
 from sites.models import Page, Site
 
 from . import notfound, properties, visits
@@ -217,12 +218,12 @@ def export_not_found(request: HttpRequest, site_id: UUID, given: Query[NotFoundI
     for row in rows:
         writer.writerow(
             [
-                _safe(row["address"]),
-                _safe(row["nearest"]["address"]) if row["nearest"] else "",
+                safe(row["address"]),
+                safe(row["nearest"]["address"]) if row["nearest"] else "",
                 row["views"],
                 row["before"],
-                _safe(row["title"]),
-                _safe(row["came"][0]["source"]),
+                safe(row["title"]),
+                safe(row["came"][0]["source"]),
                 ", ".join(one["source"] for one in row["ai"]),
                 "yes" if row["made_up"] else "",
             ]

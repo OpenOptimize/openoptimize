@@ -4,6 +4,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
+import { files } from '@/components/site/ExportMenu'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -206,7 +207,7 @@ function Pages({ site }: { site: Site }) {
                     <PopoverContent align="end" className="w-48 gap-0 p-1 text-[13.5px]">
                       {can('change') && <button className="nav-item h-10 sm:hidden" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
                       {can('manage') && <button className="nav-item max-sm:h-10" disabled={finding} onClick={() => void find()}>Find new pages</button>}
-                      <a className="nav-item max-sm:h-10" href={`/api/sites/${site.id}/pages.csv?${listed}`} download>Export as CSV</a>
+                      {files(`/sites/${site.id}/pages`, listed).map(([name, href]) => <a key={name} className="nav-item max-sm:h-10" href={href} download>Export to {name}</a>)}
                     </PopoverContent>
                   </Popover>
                 </span>

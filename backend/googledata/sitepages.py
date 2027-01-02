@@ -11,17 +11,18 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from itertools import permutations
 from typing import Any
 from uuid import UUID
 
 from django.db import connection
 from django.db.models import QuerySet
 
-from sites.models import Page, PageScore, PageUrl, Site, SitePage
+from sites.models import Page, PageScore, PageUrl, Site, SitePage, SiteScope
 
 from . import figures, keywords, query, upkeep
-from .models import Kind, Source
-from .properties import BUSY, of_site
+from .models import Kind, Property, SearchAddress, Source
+from .properties import BUSY, covers, of_site
 
 Period = tuple[date, date]
 # The last is as long as Google itself keeps figures: 16 months.
@@ -148,16 +149,18 @@ def standing(workspace, site_id) -> Standing:
     )
 
 
-def left_out(workspace, site_id, periods: list[Period]) -> dict:
+def left_out(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> dict:
     """Which days are missing from figures by page, and whether any can be too low."""
     compare = periods[1] if len(periods) > 1 else None
-    asked = query.Question(start=periods[0][0], end=periods[0][1], compare=compare, by=["page"], limit=0)
+    start, end = periods[0]
+    asked = query.Question(source=source, start=start, end=end, compare=compare, by=["page"], limit=0)
     said = query.ask(workspace, site_id, asked)
     days = said["days"]
     return {
         "partial": said["partial"] or bool(days["cut_short"]),
         "cut_short": bool(days["cut_short"]),
-        "missing": sorted({*days["missing"], *days["never_imported"]}),
+        "missing": sorted({*days["missing"], *days["never_imported"], *days["unsure"]}),
+        "reach": days["reach"],
     }
 
 
@@ -174,8 +177,11 @@ class Row:
     address: str
     title: str
     brief: UUID | None = None
-    # As `query.answers` gives them. None without Search Console.
+    # As `query.answers` gives them. None without Search Console, or when none of the dates ever came
+    # in: that is unknown, which is not 0.
     found: dict | None = None
+    # The same of the dates they are compared with.
+    before: dict | None = None
     queries: int = 0
     target: keywords.Target = keywords.Target()
     # How it did for its target keyword, on the dates shown.
@@ -264,9 +270,9 @@ def everything(workspace, site_id, periods: list[Period] | None, last: date | No
         counts = _queries(workspace, site_id, periods[0])
         wanted = {row.id: row.target.keyword for row in rows.values()}
         placed = keywords.placed(workspace, site_id, periods[0], wanted)
-        none = query.answers(defaultdict(lambda: None), periods)
+        _give(workspace, site_id, rows, found, periods, Source.WEB)
         for row in rows.values():
-            row.found, row.queries = found.get(row.id, none), counts.get(row.id, 0)
+            row.queries = counts.get(row.id, 0)
             row.placed = placed.get(row.id)
     return list(rows.values())
 
@@ -343,10 +349,76 @@ def some(
     if not periods:
         return rows
     found = figures_by_page(workspace, site_id, periods, source, list(rows))
+    _give(workspace, site_id, rows, found, periods, source)
+    return rows
+
+
+def _give(
+    workspace, site_id, rows: dict[UUID, Row], found: dict[UUID, dict], periods: list[Period], source: Source
+) -> None:
+    """Each its figures, and 0 where the dates came in without it."""
+    now, *then = _known(workspace, site_id, rows, periods, source)
     none = query.answers(defaultdict(lambda: None), periods)
     for row in rows.values():
-        row.found = found.get(row.id, none)
-    return rows
+        said = found.get(row.id, none)
+        row.before = said["previous"] if then and row.id in then[0] else None
+        row.found = {**said, "change": said["change"] if row.before else None} if row.id in now else None
+
+
+def _holding(workspace, properties: list[Property], urls: QuerySet[PageUrl]) -> dict[UUID, set[UUID]]:
+    """The properties that could have figures of each page. A site can use both `http` and `https`, and
+    then the one Google has never given the page's address in says nothing of it."""
+    twins: dict[UUID, UUID] = {}
+    for one_, other in permutations(properties, 2):
+        if "://" in one_.site_url and one_.site_url.partition("://")[2] == other.site_url.partition("://")[2]:
+            twins[one_.id] = other.id
+    given: dict[str, set[UUID]] = defaultdict(set)
+    if twins:
+        seen = SearchAddress.objects.in_workspace(workspace).filter(property__in=twins)
+        seen = seen.filter(key__in=urls.values("key"))
+        for key, property_id in seen.values_list("key", "property_id").iterator():
+            given[key].add(property_id)
+    found: dict[UUID, set[UUID]] = defaultdict(set)
+    for page_id, key, host, path in urls.values_list("page_id", "key", "host", "path").iterator():
+        ids = {p.id for p in properties if figures.could_hold(p.site_url, host, path)}
+        has = given.get(key, set())
+        found[page_id] |= {id_ for id_ in ids if id_ in has or twins.get(id_) not in has}
+    return found
+
+
+def _known(
+    workspace, site_id, pages: Collection[UUID], periods: list[Period], source: Source
+) -> list[set[UUID]]:
+    """For each of the periods, the pages there is anything to say of. When one of the site's
+    properties lacks one, that is so of the pages it alone could have. A page with figures from
+    several is compared only when the same of them are known on both sides."""
+    reach = left_out(workspace, site_id, periods, source)["reach"]
+    found = [set(pages) if known else set() for known in reach.known]
+    if reach.known_by is None:
+        return found
+    properties = of_site(workspace, site_id)
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
+    could = _holding(workspace, properties, urls)
+    apart: dict[UUID, set[UUID]] = {}
+    for page_id, ids in could.items():
+        now, *then = (ids & known for known in reach.known_by)
+        if ids and not now:
+            found[0].discard(page_id)
+        if ids and then and not (now and then[0]):
+            found[1].discard(page_id)
+        elif then and then[0] != now:
+            apart[page_id] = then[0] ^ now
+    if apart:
+        # One that has nothing of the page, as `http` beside `https`, takes nothing from it.
+        kept = urls.filter(page_id__in=apart).values_list("key", "page_id")
+        page_of = dict(kept.iterator())
+        rows = _of_pages(workspace, site_id, periods, source).filter(
+            property__in=set().union(*apart.values())
+        )
+        for key, property_id in rows.order_by().values_list("address__key", "property_id").distinct():
+            if property_id in apart.get(page_of.get(key), ()):
+                found[1].discard(page_of[key])
+    return found
 
 
 def _of_pages(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> QuerySet:
@@ -487,19 +559,39 @@ def days_in(periods: list[Period]) -> set[date]:
     return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
 
 
-def one(workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB) -> dict:
-    """A page's figures over time, and the searches that showed it, most clicked first."""
+def queries_lack(workspace, site_id, page_id, periods: list[Period], source: Source) -> set[date]:
+    """The days a page's searches never came in. A day Google doesn't list had nothing on it."""
+    properties = of_site(workspace, site_id)
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
+    at = [SiteScope(host=host, path=path) for host, path in urls.values_list("host", "path")]
+    days = figures.days_of(workspace, properties, source)
+    unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
+    absent = figures.absent(workspace, site_id, properties, source, days, periods)
+    # Another property's gaps say nothing of a page it can't hold.
+    gone = {day for a in absent if covers(a.property.site_url, at) for day in a.gone}
+    return figures.coverage(workspace, properties, source, Kind.QUERY, periods).missing | unasked | gone
+
+
+def one(
+    workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB, *, every: bool = False
+) -> dict:
+    """A page's figures over time, and the searches that showed it, most clicked first: as many as its
+    panel has room for, or every one."""
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
     keys = list(urls.values_list("key", flat=True))
     # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
     properties = of_site(workspace, site_id)
+    # Another property's days say nothing of a page it can't hold.
+    holding = _holding(workspace, properties, urls).get(page_id)
+    properties = [p for p in properties if p.id in holding] if holding else properties
     whole = figures.coverage(workspace, properties, source, Kind.PAGE_TOTAL, periods)
     held = whole.held
     if source != Source.WEB:
         # A day Google doesn't list had nothing on it, unless nobody asked about it.
         days = figures.days_of(workspace, properties, source)
         unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
-        held = days_in(periods) - whole.missing - unasked
+        late = figures.unfinished(days, periods)
+        held = days_in(periods) - ((whole.missing | unasked | late) - whole.held)
     rows = _of_pages(workspace, site_id, periods, source).filter(address__key__in=keys)
     if source in UNNAMED:
         return {"points": points(rows, periods, held), "searches": []}
@@ -511,6 +603,6 @@ def one(workspace, site_id, page_id, periods: list[Period], source: Source = Sou
         "points": points(rows, periods, held),
         "searches": [
             {"query": row["query__query"], **query.answers(row, periods[:1])}
-            for row in searches[:SEARCHES_SHOWN]
+            for row in searches[: None if every else SEARCHES_SHOWN]
         ],
     }

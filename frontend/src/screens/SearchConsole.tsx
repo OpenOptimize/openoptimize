@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowDown, ArrowUp, ChartNoAxesColumn, Download, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChartNoAxesColumn, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Branded } from '@/components/site/Branded'
 import { Anonymized } from '@/components/site/Anonymized'
 import { Dates } from '@/components/site/Dates'
+import { ExportMenu } from '@/components/site/ExportMenu'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { Marked } from '@/components/site/Marks'
@@ -16,28 +17,23 @@ import { PerformanceChart } from '@/components/site/PerformanceChart'
 import { QueryPanel } from '@/components/site/QueryPanel'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { SearchTypePick } from '@/components/site/SearchType'
+import { carried, ShareSite } from '@/components/site/ShareSite'
 import { SiteBeside } from '@/components/site/Visits'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
 import { byFigures, describe, every, isGroup, make, NONE, ofChart, used, type Choice, type Field } from '@/lib/filters'
-import { countryName } from '@/lib/keywords'
+import { country, DEVICES, LISTS, WIDTHS } from '@/lib/performance'
 import { useAddress, useKept, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, MEASURES, noFigures, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
-import type { Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
+import type { LinkShows, Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
+import { useImport } from '@/components/ImportNow'
 import { useLoad } from '@/lib/useLoad'
 
-const LISTS: Record<PerformanceList, { many: string; one: string }> = {
-  queries: { many: 'Queries', one: 'Query' }, pages: { many: 'Pages', one: 'Page' }, countries: { many: 'Countries', one: 'Country' },
-  devices: { many: 'Devices', one: 'Device' }, dates: { many: 'Dates', one: 'Date' },
-}
 const BANDS: ['3' | '10' | '20' | 'more', string][] = [['3', 'Top 3'], ['10', '4 to 10'], ['20', '11 to 20'], ['more', '21 and lower']]
-const WIDTHS: Record<Measure, number> = { clicks: 88, impressions: 116, ctr: 84, position: 96 }
-const DEVICES: [string, string][] = [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']]
 const QUERIES: Field[] = ['query', 'query_is', 'query_words', 'branded', 'query_group']
 const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'impressions_change', 'ctr']
 const PLACES: Field[] = ['position', 'position_change']
-const country = (short: string) => (short ? countryName(short) : 'Unknown')
 type Sort = 'name' | Measure
 
 export function SearchConsole() {
@@ -69,6 +65,7 @@ function Console({ site }: { site: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<Performance>(`/sites/${site.id}/performance?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
   if (importing !== moving) setMoving(importing)
+  const fetching = useImport(`/sites/${site.id}/search-console/import`, {}, data?.search, reload)
 
   // The server gives web instead of a type the site has none of, and the table has to follow.
   const type = data?.type ?? 'web'
@@ -185,8 +182,9 @@ function Console({ site }: { site: Site }) {
   const hidden = chart && found && fresh && rows.fresh && whole && (by === 'queries' || filtered.length > 0) && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
   const note = apart || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'anonymizes the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
+  const rare = !!chart && !chart.absent && chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google anonymizes. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google anonymizes when it splits figures this way.')
   const about = !chart || chart.absent ? [] : [
-    chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google anonymizes. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google anonymizes when it splits figures this way.'),
+    rare,
     byFigures(used(filters.group, even)) && 'Filters on figures change the list, not the chart.',
   ].filter((said) => typeof said === 'string')
   /** What a picture says the figures are narrowed to. With the site hidden, words typed into a filter could still name it. */
@@ -200,11 +198,18 @@ function Console({ site }: { site: Site }) {
   const undated = chart?.absent && !splits ? noFigures(importing) : ''
   const what = filtered.length ? 'Figures for these filters are' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
+  // What narrows the list and isn't one of the filters, as a link can't keep to it.
+  const besides = [
+    q ? `The search for “${q}”` : '',
+    BANDS.filter(([b]) => by === 'queries' && b === get('band')).map(([, label]) => `Position: ${label}`)[0] ?? '',
+    even && by !== 'dates' && get('show') ? `Only what is ${get('show')}` : '',
+  ].filter(Boolean)
   // The days Google may still change come after the period, on the same chart.
   const marked = data?.search.period ? { start: data.search.period.start, end: chart?.changing?.at(-1)?.day ?? data.search.period.end } : null
   return (
     <Uneven value={!!data?.search.before && !even}><Marked site={site} days={marked}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+      <SiteHead site={site} title="Search Console">{data && <><Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />{chart && <ShareSite site={site} start={{ type, range: data.search.range || '28', compare: data.search.compare || 'previous', country: get('country'), device: get('device') as LinkShows['device'], ...carried(used(filters.group, even), given, besides) }} />}</>}{fetching.button}</SiteHead>
+      {fetching.problem}
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -229,7 +234,7 @@ function Console({ site }: { site: Site }) {
                 {about.map((said) => <p key={said} className="text-[12.5px] text-muted-foreground">{said}</p>)}
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
                   {chart.absent ? (!undated || importing || !data.search.missing) && <Notice>{undated || waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
-                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh || filters.waiting }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
+                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, notes: rare ? [rare] : [], missing: data.search.missing, old: !fresh || filters.waiting }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 {analytics && <SiteBeside site={site} period={data.search.period!} before={data.search.before} until={chart.changing.at(-1)?.day} narrowed={type !== 'web' || cut || drawn.items.length > 0} height={phone ? 140 : 160} />}
                 <div className="max-w-full overflow-x-auto">
@@ -247,7 +252,7 @@ function Console({ site }: { site: Site }) {
                     </>
                   )}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
-                  <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
+                  <ExportMenu path={`/sites/${site.id}/performance`} asked={listed} className="ml-auto max-sm:ml-0" />
                 </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}

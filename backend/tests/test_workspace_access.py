@@ -50,6 +50,7 @@ from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
 from reports.models import FollowedSearch, SavedReport
+from sharing.models import SiteLink, SiteReport
 from sites.models import Page, PageUrl, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
@@ -211,6 +212,9 @@ def _ids(place) -> dict:
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    shows = {"screens": ["chart"], "measures": ["clicks"]}
+    shared = SiteLink.objects.create(workspace=a, site=site, shows=shows)
+    written = SiteReport.objects.create(workspace=a, site=site, title="A report", about={}, sections=[])
     site_move = SiteMove.objects.create(workspace=a, old=site, new=site, moved_on="2026-01-02")
     now = timezone.now()
     page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
@@ -332,6 +336,8 @@ def _ids(place) -> dict:
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
+        "site_link_id": shared.id,
+        "site_report_id": written.id,
         "user_id": place["people"]["member"].id,
         "invite_id": invite.id,
         "token_id": token.id,
@@ -368,6 +374,7 @@ def _unchanged(place, ids) -> None:
     brief = Brief.objects.get(id=ids["brief_id"])
     assert (brief.title, brief.status) == ("", "queued")
     assert ShareLink.objects.get(id=ids["link_id"]).revoked is None
+    assert SiteLink.objects.get().revoked is None and SiteReport.objects.exists()
     assert Invite.objects.get(id=ids["invite_id"]).revoked is None
     assert ApiToken.objects.get(id=ids["token_id"]).revoked is None
     assert Webhook.objects.get(id=ids["hook_id"]).revoked is None
@@ -533,6 +540,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/table"): 400,
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
+    ("GET", "/api/sites/{site_id}/performance.xlsx"): 400,
     ("POST", "/api/sites/{site_id}/moves/{move_id}/together"): 409,  # they are one page already
     # Nor any from Google Analytics.
     ("GET", "/api/sites/{site_id}/visits/table"): 400,

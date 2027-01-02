@@ -44,6 +44,10 @@ def judge(
     if not periods:
         return None, {}
     lost = _lost(workspace, site_id, periods, missing) if len(periods) > 1 else {}
+    # Nothing fell to or from what isn't known.
+    for row in rows:
+        if not (row.found and row.before):
+            lost.pop(row.id, None)
     site = sum(before for before, _now in lost.values())
     least = least_lost(site, limits)
     rate = clicked_at(workspace, site_id, periods[0])

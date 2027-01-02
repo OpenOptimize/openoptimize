@@ -193,7 +193,8 @@ def test_it_is_searched_sorted_and_exported(fixture_site):  # noqa: F811
     )
     # A spreadsheet would run it otherwise.
     assert lines[1].startswith("'=HYPERLINK(1),https://example.com/au/cars,,,,,,0,0,")
-    assert len(lines) == 4
+    # What it covers comes after the rows.
+    assert (len(lines[: lines.index("")]), lines[lines.index("") + 1].startswith("Site,")) == (4, True)
 
 
 def test_only_dates_the_figures_can_answer_are_offered():

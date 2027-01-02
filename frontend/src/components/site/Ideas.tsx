@@ -12,6 +12,7 @@ import type { BriefFull, Idea, IdeaList, Site, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { BatchDialog } from './Batch'
 import { Blank, Foot, primary, SiteHead, SortBy } from './bits'
+import { ExportMenu } from './ExportMenu'
 import { SearchStatus } from './SearchStatus'
 
 type Sort = 'query' | 'impressions' | 'position'
@@ -124,6 +125,7 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
                   </label>
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[['impressions', 'Impressions'], ['position', 'Position'], ['query', 'Query']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
+                  {data.all > 0 && <ExportMenu path={`/sites/${site.id}/ideas`} asked={asked} />}
                 </>
               )}
             </div>

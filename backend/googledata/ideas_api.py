@@ -3,12 +3,13 @@ of Search Console figures. See docs/decisions/0115."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from django.db import transaction
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
@@ -16,16 +17,18 @@ from ninja.security import django_auth
 from accounts import access
 from accounts.access import Action
 from accounts.api import refusal
-from accounts.models import hold_workspace
+from accounts.models import Workspace, hold_workspace
+from sharing import tables
+from sharing.tables import Column
 from sites import api as sites_api
 from sites import optimizing, scoring
 from sites.models import DismissedIdea, Site
 from usage import budget
 
-from . import ideas, keywords, performance, query, sitepages
+from . import exports, ideas, keywords, performance, query, sitepages
 from .models import Source
 from .opportunities_api import _place
-from .sitepages_api import PAGE_SIZE, SearchOut, _asked, _search, market
+from .sitepages_api import PAGE_SIZE, Asked, SearchOut, _asked, _search, market
 from .sites_api import GONE
 
 router = Router(auth=django_auth)
@@ -68,16 +71,33 @@ class IdeasOut(Schema):
     search: SearchOut
 
 
-@router.get("/sites/{site_id}/ideas", response=IdeasOut)
-def list_ideas(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+@dataclass(frozen=True)
+class Listed:
+    """The list as it is asked for: every idea that matches, in order, and those to show."""
+
+    workspace: Workspace
+    site: Site
+    asked: Asked
+    search: dict
+    match: list[ideas.Idea]
+    # How many are on it before they are narrowed, and how many were taken off.
+    listed: int
+    dismissed: int
+    pages: int
+    page: int
+    rows: list[dict]
+
+
+def _listed(request: HttpRequest, site_id: UUID, given: ListIn, *, every: bool = False) -> Listed:
     workspace = _place(request)
     try:
         with query.answering():
             asked = _asked(request, site_id, "28", "none")
-            search = _search(asked, site_id)
+            search = _search(asked, site_id) or {}
             last = asked.stand.last if asked.stand else None
             rows = sitepages.everything(workspace, site_id, None, last)
-            ending = Site.objects.in_workspace(workspace).get(id=site_id).title_suffix
+            site = exports.site_of(workspace, site_id)
+            ending = site.title_suffix
             found = ideas.found(workspace, site_id, asked.periods[0], rows, ending) if asked.periods else []
             own = DismissedIdea.objects.in_workspace(workspace).filter(site_id=site_id)
             gone = set(own.values_list("keyword", flat=True))
@@ -86,7 +106,7 @@ def list_ideas(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
             match = [idea for idea in listed if all(word in idea.keyword for word in words)]
             _sort(match, given)
             page = min(max(given.page, 1), max(1, -(-len(match) // PAGE_SIZE)))
-            shown = match[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+            shown = match if every else match[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
             at, pages = {}, {}
             if shown:
                 screen = performance.Asked(Source.WEB, asked.periods[:1])
@@ -95,7 +115,6 @@ def list_ideas(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     titles = {row.id: row.title for row in rows}
-    paid = scoring.paid_for(workspace, {i.keyword for i in shown}, *market(workspace, site_id))
 
     def out(idea: ideas.Idea) -> dict:
         address = at.get(idea.keyword, "")
@@ -108,20 +127,87 @@ def list_ideas(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
             "page": page_id,
             "title": titles.get(page_id, "") if page_id else "",
             "brief": idea.brief,
-            "paid": idea.keyword in paid,
         }
 
+    dismissed = sum(idea.keyword in gone for idea in found)
+    told = [out(idea) for idea in shown]
+    return Listed(workspace, site, asked, search, match, len(listed), dismissed, len(rows), page, told)
+
+
+@router.get("/sites/{site_id}/ideas", response=IdeasOut)
+def list_ideas(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+    said = _listed(request, site_id, given)
+    wanted = {row["keyword"] for row in said.rows}
+    paid = scoring.paid_for(said.workspace, wanted, *market(said.workspace, site_id))
     return {
-        "rows": [out(idea) for idea in shown],
-        "total": len(match),
-        "all": len(listed),
-        "dismissed": sum(idea.keyword in gone for idea in found),
-        "pages": len(rows),
-        "page": page,
+        "rows": [{**row, "paid": row["keyword"] in paid} for row in said.rows],
+        "total": len(said.match),
+        "all": said.listed,
+        "dismissed": said.dismissed,
+        "pages": said.pages,
+        "page": said.page,
         "page_size": PAGE_SIZE,
         "cost": budget.estimate_build("build_brief", None),
-        "search": search,
+        "search": said.search,
     }
+
+
+@router.get("/sites/{site_id}/ideas.csv", response={200: None})
+def export_ideas(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+    """The whole list, with its search and in its order."""
+    return _export(request, site_id, given, "csv")
+
+
+@router.get("/sites/{site_id}/ideas.xlsx", response={200: None})
+def export_ideas_to_excel(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+    """The same, for Excel."""
+    return _export(request, site_id, given, "xlsx")
+
+
+def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Format) -> HttpResponse:
+    said = _listed(request, site_id, given, every=True)
+    notes = exports.left_out(said.search)
+    if periods := said.asked.periods:
+        # They come from the queries, which can lack other days than the pages do.
+        screen = performance.Asked(Source.WEB, periods[:1])
+        try:
+            with query.answering():
+                found = performance.table(
+                    said.workspace, site_id, screen, performance.Listed("queries"), 1, 0
+                )
+        except query.Refused as e:
+            raise HttpError(400, str(e)) from None
+        notes = [n for n in exports.left_out(said.search, found) if n != exports.SOME] + [exports.RARE_IDEAS]
+    sheet = tables.Sheet(
+        "Content ideas",
+        [
+            Column("Query"),
+            Column("Impressions", "count"),
+            Column("Position", "decimal"),
+            Column("Shown now"),
+            Column("Title"),
+            Column("Has a brief"),
+        ],
+        (
+            [
+                r["keyword"],
+                r["impressions"],
+                r["position"],
+                r["address"],
+                r["title"],
+                "Yes" if r["brief"] else "No",
+            ]
+            for r in said.rows
+        ),
+        exports.facts(
+            said.site,
+            said.asked.periods,
+            ("List", "Dismissed ideas" if given.dismissed else "Content ideas"),
+            ("Search", given.q.strip()),
+        ),
+        notes,
+    )
+    return tables.answer(sheet, as_, said.site.name, "content ideas", exports.dated(said.asked.periods))
 
 
 def _sort(found: list[ideas.Idea], given: ListIn) -> None:
