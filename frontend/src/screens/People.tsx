@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Copy, Mail, UserPlus } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { Actions, Details, Heads, Label, Row, Rows } from '@/components/Rows'
+import { primary } from '@/components/site/bits'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
@@ -9,8 +11,6 @@ import { ROLES, roleLabel } from '@/lib/roles'
 import type { MadeInvite, MadeLink, People as PeopleData, Person, Role } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useSignedIn } from '@/lib/session'
-
-const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 
 function until(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -64,7 +64,7 @@ function OneTimeLink({ url, expires, what, email, onSending }: { url: string; ex
 function RolePicker({ value, onChange, canOwn, label, disabled }: { value: Role; onChange: (r: Role) => void; canOwn: boolean; label: string; disabled?: boolean }) {
   const offered = ROLES.filter((r) => canOwn || r.role !== 'owner' || r.role === value)
   return (
-    <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Role)} className="h-8 w-[130px] rounded-lg border bg-transparent px-2 text-foreground disabled:opacity-60">
+    <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Role)} className="h-8 w-[130px] rounded-lg border bg-transparent px-2 text-foreground disabled:opacity-60 narrow:h-10">
       {offered.map((r) => <option key={r.role} value={r.role} disabled={!canOwn && r.role === 'owner'}>{r.label}</option>)}
     </select>
   )
@@ -191,31 +191,29 @@ export function People() {
         {manage && <button className={primary} onClick={() => setInviting(true)}><UserPlus className="size-4" />Invite</button>}
       </Head>
       {(error || problem) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{problem || error?.message}</Notice></div>}
-      {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
-      <div tabIndex={0} role="region" aria-label="Workspace people" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className={manage ? 'sm:min-w-[780px]' : 'sm:min-w-[540px]'}>
-          <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground max-sm:hidden">
-            <span className="flex-1">Person</span><span className="w-[150px] flex-none">Role</span><span className="w-[120px] flex-none">Joined</span>{manage && <span className="w-[230px] flex-none" />}
-          </div>
+      <Rows label="Workspace people" room={manage ? 780 : 540} className="min-h-0 flex-1 overflow-auto px-3 pb-4">
+        <Heads><span className="flex-1">Person</span><span className="w-[150px] flex-none">Role</span><span className="w-[120px] flex-none">Joined</span>{manage && <span className="w-[230px] flex-none" />}</Heads>
           {data?.members.map((p) => {
             const me = p.id === data.me
             const mine = reaches(p.role)
             return (
-              <div key={p.id} className="flex h-14 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2.5 max-sm:py-3">
-                <span className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
+              <Row key={p.id} className="min-h-14">
+                <span className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="grid size-8 flex-none place-items-center rounded-full bg-accent text-[12px] font-semibold">{initials(p.name || p.email)}</span>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{p.name || p.email}{me && <span className="font-normal text-muted-foreground"> (you)</span>}</span>
                     <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>
                   </span>
                 </span>
-                <span className="w-[150px] flex-none max-sm:w-auto">
-                  {mine ? <RolePicker value={p.role} canOwn={canOwn} label={`Role for ${p.name || p.email}`} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role }), me) }} />
-                    : <span className="tag">{roleLabel(p.role)}</span>}
-                </span>
-                <span className="w-[120px] flex-none text-muted-foreground max-sm:hidden">{ago(p.joined)}</span>
+                <Details>
+                  <span className="w-[150px] flex-none">
+                    {mine ? <RolePicker value={p.role} canOwn={canOwn} label={`Role for ${p.name || p.email}`} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role }), me) }} />
+                      : <span className="tag">{roleLabel(p.role)}</span>}
+                  </span>
+                  <span className="w-[120px] flex-none text-muted-foreground"><Label>Joined </Label>{ago(p.joined)}</span>
+                </Details>
                 {manage && (
-                  <span className="flex w-[230px] flex-none items-center justify-end gap-1.5 max-sm:ml-auto max-sm:w-auto">
+                  <Actions className="w-[230px] gap-1.5">
                     {!me && mine && (removing === p.id ? (
                       <>
                         <button className="btn" onClick={() => setRemoving(null)}>Keep</button>
@@ -227,27 +225,29 @@ export function People() {
                         <button className="btn" onClick={() => setRemoving(p.id)}>Remove</button>
                       </>
                     ))}
-                  </span>
+                  </Actions>
                 )}
-              </div>
+              </Row>
             )
           })}
 
           {manage && data && data.removed.length > 0 && (
             <>
               <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-                <span className="flex-1">Removed from the organization</span><span className="w-[150px] flex-none max-sm:hidden">Role they had</span><span className="w-[120px] flex-none max-sm:hidden">Restore until</span><span className="w-[230px] flex-none max-sm:hidden" />
+                <span className="flex-1">Removed from the organization</span><span className="w-[150px] flex-none narrow:hidden">Role they had</span><span className="w-[120px] flex-none narrow:hidden">Restore until</span><span className="w-[230px] flex-none narrow:hidden" />
               </div>
               {data.removed.map((p) => (
-                <div key={p.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2 max-sm:py-3">
-                  <span className="min-w-0 flex-1 max-sm:basis-full">
+                <Row key={p.id}>
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate">{p.name || p.email}</span>
                     {p.name && <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>}
                   </span>
-                  <span className="w-[150px] flex-none max-sm:w-auto"><span className="tag">{roleLabel(p.role)}</span></span>
-                  <span className="w-[120px] flex-none text-muted-foreground max-sm:w-auto"><span className="sm:hidden">until </span>{until(p.restore_until)}</span>
-                  <span className="flex w-[230px] flex-none justify-end max-sm:ml-auto max-sm:w-auto">{reaches(p.role) && <button className="btn" onClick={() => void act(() => api.post(`/people/${p.id}/restore`))}>Restore</button>}</span>
-                </div>
+                  <Details>
+                    <span className="w-[150px] flex-none"><span className="tag">{roleLabel(p.role)}</span></span>
+                    <span className="w-[120px] flex-none text-muted-foreground"><Label>until </Label>{until(p.restore_until)}</span>
+                  </Details>
+                  <Actions className="w-[230px]">{reaches(p.role) && <button className="btn" onClick={() => void act(() => api.post(`/people/${p.id}/restore`))}>Restore</button>}</Actions>
+                </Row>
               ))}
             </>
           )}
@@ -255,21 +255,22 @@ export function People() {
           {manage && data && data.invites.length > 0 && (
             <>
               <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-                <span className="flex-1">Invited, not joined yet</span><span className="w-[150px] flex-none max-sm:hidden">Role</span><span className="w-[120px] flex-none max-sm:hidden">Link works until</span><span className="w-[230px] flex-none max-sm:hidden" />
+                <span className="flex-1">Invited, not joined yet</span><span className="w-[150px] flex-none narrow:hidden">Role</span><span className="w-[120px] flex-none narrow:hidden">Link works until</span><span className="w-[230px] flex-none narrow:hidden" />
               </div>
               {data.invites.map((i) => (
-                <div key={i.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2 max-sm:py-3">
-                  <span className="min-w-0 flex-1 truncate max-sm:basis-full">{i.email}</span>
-                  <span className="w-[150px] flex-none max-sm:w-auto"><span className="tag">{roleLabel(i.role)}</span></span>
-                  <span className="w-[120px] flex-none text-muted-foreground max-sm:w-auto"><span className="sm:hidden">until </span>{until(i.expires)}</span>
-                  <span className="flex w-[230px] flex-none justify-end max-sm:ml-auto max-sm:w-auto">{reaches(i.role) && <button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button>}</span>
-                </div>
+                <Row key={i.id}>
+                  <span className="min-w-0 flex-1 truncate">{i.email}</span>
+                  <Details>
+                    <span className="w-[150px] flex-none"><span className="tag">{roleLabel(i.role)}</span></span>
+                    <span className="w-[120px] flex-none text-muted-foreground"><Label>until </Label>{until(i.expires)}</span>
+                  </Details>
+                  <Actions className="w-[230px]">{reaches(i.role) && <button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button>}</Actions>
+                </Row>
               ))}
             </>
           )}
-        </div>
         {!loading && !data && !error && <p className="px-6 py-16 text-center text-muted-foreground">Loading…</p>}
-      </div>
+      </Rows>
       {manage && <InviteDialog open={inviting} onOpenChange={setInviting} onMade={() => void reload()} canEmail={data?.can_email ?? false} canOwn={canOwn} />}
       {manage && <ResetDialog person={resetting} onClose={() => setResetting(null)} canEmail={data?.can_email ?? false} />}
     </div>

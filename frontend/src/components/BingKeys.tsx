@@ -11,7 +11,7 @@ import type { BingFoundList, BingKey } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
-const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
+const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const hint = 'text-[12.5px] text-muted-foreground'
 
 const named = (k: BingKey) => k.name || 'API key'

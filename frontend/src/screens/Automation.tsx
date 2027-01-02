@@ -1,16 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { Check, ChevronDown, ChevronRight, Copy, KeyRound, Plus } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { Actions, Details, Heads, Label, Row, Rows } from '@/components/Rows'
 import { GUIDE } from '@/components/Shell'
+import { primary } from '@/components/site/bits'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
 import { ago } from '@/lib/format'
 import type { Automation as AutomationData, Delivery, MadeToken, MadeWebhook, Webhook, WebhookEvent } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
-
-const primary = 'flex h-8 items-center gap-2 rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
-const columns = 'flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground'
 
 const events: { value: WebhookEvent; label: string }[] = [
   { value: 'brief.ready', label: 'A brief is ready' },
@@ -176,21 +175,21 @@ function Deliveries({ hookId }: { hookId: string }) {
   if (!data || data.length === 0) return <p className="px-3 py-3 text-muted-foreground">Nothing sent yet.</p>
   return (
     <div className="box mx-3 mb-2 px-1 py-1">
-      <div className="flex h-8 items-center gap-4 px-3 text-[12px] text-muted-foreground">
+      <div className="flex h-8 items-center gap-4 px-3 text-[12px] text-muted-foreground narrow:hidden">
         <span className="flex-1">Event</span><span className="w-[100px]">Status</span><span className="w-[80px]">Response</span><span className="w-[70px]">Attempts</span><span className="w-[120px]">When</span><span className="w-[120px]">Next try</span>
       </div>
       {data.map((d) => (
         <div key={d.id} className="rounded-[8px] px-3 py-1 hover:bg-muted">
-          <div className="flex min-h-8 items-center gap-4">
-            <span className="min-w-0 flex-1">
+          <div className="flex min-h-8 items-center gap-4 narrow:flex-wrap narrow:gap-x-2 narrow:gap-y-1 narrow:py-1 narrow:*:w-auto">
+            <span className="min-w-0 flex-1 narrow:flex-none narrow:basis-full">
               <span className="block truncate font-mono text-[12.5px]">{d.event}</span>
               {d.error && <span className="block truncate text-[12px] text-muted-foreground" title={d.error}>{d.error}</span>}
             </span>
             <span className="w-[100px]"><DeliveryTag d={d} /></span>
-            <span className="w-[80px] tabular-nums text-muted-foreground">{d.response_code ?? '—'}</span>
-            <span className="w-[70px] tabular-nums text-muted-foreground">{d.attempts}</span>
+            <span className="w-[80px] tabular-nums text-muted-foreground"><Label>Response </Label>{d.response_code ?? '—'}</span>
+            <span className="w-[70px] tabular-nums text-muted-foreground"><Label>Attempts </Label>{d.attempts}</span>
             <span className="w-[120px] text-muted-foreground">{ago(d.last_attempt ?? d.created)}</span>
-            <span className="w-[120px] text-muted-foreground">{d.status === 'pending' && d.next_attempt ? ago(d.next_attempt) : '—'}</span>
+            <span className={`w-[120px] text-muted-foreground ${d.status === 'pending' && d.next_attempt ? '' : 'narrow:hidden'}`}><Label>Next try </Label>{d.status === 'pending' && d.next_attempt ? ago(d.next_attempt) : '—'}</span>
           </div>
           {d.history.length > 0 && (
             <details className="py-1 text-[12px] text-muted-foreground">
@@ -226,18 +225,20 @@ function WebhookRow({ hook, act }: { hook: Webhook; act: (work: () => Promise<un
   }
   return (
     <>
-      <div className="flex min-h-12 items-center gap-4 rounded-[10px] px-3 py-1.5 hover:bg-muted">
-        <button type="button" aria-expanded={open} aria-label={`Recent deliveries for ${hook.url}`} onClick={() => setOpen((o) => !o)} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground">
+      <Row className="py-1.5">
+        <button type="button" aria-expanded={open} aria-label={`Recent deliveries for ${hook.url}`} onClick={() => setOpen((o) => !o)} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground narrow:-ml-2 narrow:size-10">
           <Chevron className="size-4" />
         </button>
         <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${off ? 'text-muted-foreground' : ''}`}>{hook.url}</span>
-        <span className="w-[200px] truncate font-mono text-[12px] text-muted-foreground" title={hook.events.join(', ')}>{hook.events.join(', ') || 'Alerts only'}</span>
-        <span className="w-[150px]">
-          {off ? <span className="tag" data-status="missing">Off</span>
-            : hook.last_delivery ? <span className="flex items-center gap-2"><DeliveryTag d={hook.last_delivery} /><span className="text-[12.5px] text-muted-foreground">{ago(hook.last_delivery.created)}</span></span>
-              : <span className="text-muted-foreground">Nothing sent yet</span>}
-        </span>
-        <span className="flex w-[210px] items-center justify-end gap-1.5">
+        <Details>
+          <span className="w-[200px] truncate font-mono text-[12px] text-muted-foreground" title={hook.events.join(', ')}>{hook.events.join(', ') || 'Alerts only'}</span>
+          <span className="w-[150px]">
+            {off ? <span className="tag" data-status="missing">Off</span>
+              : hook.last_delivery ? <span className="flex items-center gap-2"><DeliveryTag d={hook.last_delivery} /><span className="text-[12.5px] text-muted-foreground">{ago(hook.last_delivery.created)}</span></span>
+                : <span className="text-muted-foreground">Nothing sent yet</span>}
+          </span>
+        </Details>
+        <Actions className="w-[210px] gap-1.5">
           {!off && (ending ? (
             <>
               <button className="btn" onClick={() => setEnding(false)}>Keep</button>
@@ -249,8 +250,8 @@ function WebhookRow({ hook, act }: { hook: Webhook; act: (work: () => Promise<un
               <button className="btn" onClick={() => setEnding(true)}>Turn off</button>
             </>
           ))}
-        </span>
-      </div>
+        </Actions>
+      </Row>
       {open && <Deliveries key={round} hookId={hook.id} />}
     </>
   )
@@ -291,53 +292,50 @@ export function Automation() {
             <section aria-labelledby="tokens-title">
               <div className="flex items-center gap-3 px-3 pb-1">
                 <h2 id="tokens-title" className="text-[15px] font-semibold">Access tokens</h2>
-                <button className={`ml-auto ${primary}`} onClick={() => setMaking(true)}><KeyRound className="size-4" />New token</button>
+                <button className="btn ml-auto max-sm:h-10" onClick={() => setMaking(true)}><KeyRound className="size-4" />New token</button>
               </div>
-              {/* Columns keep readable widths and scroll sideways in a narrow window, as People does. */}
-              <div tabIndex={0} role="region" aria-label="Access tokens list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                <div className="min-w-[900px]">
-                  <div className={columns}>
+              {data.tokens.length > 0 && <Rows label="Access tokens list" room={880} className="overflow-x-auto">
+                  <Heads>
                     <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">State</span><span className="w-[200px]" />
-                  </div>
+                  </Heads>
                   {data.tokens.map((t) => {
                     const revoked = Boolean(t.revoked)
                     return (
-                      <div key={t.id} className="flex min-h-12 items-center gap-4 rounded-[10px] px-3 py-1.5 hover:bg-muted">
+                      <Row key={t.id} className="py-1.5">
                         {/* Whole, never cut short: two tokens can differ only at the end of their names. */}
                         <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${revoked ? 'text-muted-foreground' : ''}`}>{t.name}</span>
-                        <span className="w-[110px] font-mono text-[12.5px] text-muted-foreground">{t.prefix}…</span>
-                        <span className="w-[150px] truncate text-muted-foreground">{t.created_by}</span>
-                        <span className="w-[120px] text-muted-foreground">{t.last_used ? ago(t.last_used) : 'Not yet'}</span>
-                        <span className="w-[90px]"><span className="tag" data-status={revoked ? 'missing' : 'ok'}>{revoked ? 'Revoked' : 'Active'}</span></span>
-                        <span className="flex w-[200px] items-center justify-end gap-1.5">
+                        <Details>
+                          <span className="w-[110px] font-mono text-[12.5px] text-muted-foreground">{t.prefix}…</span>
+                          <span className="w-[150px] truncate text-muted-foreground"><Label>Made by </Label>{t.created_by}</span>
+                          <span className="w-[120px] text-muted-foreground"><Label>Last used: </Label>{t.last_used ? ago(t.last_used) : 'Not yet'}</span>
+                          <span className="w-[90px]"><span className="tag" data-status={revoked ? 'missing' : 'ok'}>{revoked ? 'Revoked' : 'Active'}</span></span>
+                        </Details>
+                        <Actions className="w-[200px] gap-1.5">
                           {!revoked && (revoking === t.id ? (
                             <>
                               <button className="btn" onClick={() => setRevoking(null)}>Keep</button>
                               <button className="btn text-(--over-fg)" onClick={() => { setRevoking(null); void act(() => api.delete(`/automation/tokens/${t.id}`)) }}>Revoke it</button>
                             </>
                           ) : <button className="btn" onClick={() => setRevoking(t.id)}>Revoke</button>)}
-                        </span>
-                      </div>
+                        </Actions>
+                      </Row>
                     )
                   })}
-                </div>
-              </div>
+              </Rows>}
               {data.tokens.length === 0 && <p className="px-3 py-4 text-muted-foreground">No tokens yet.</p>}
             </section>
 
             <section aria-labelledby="webhooks-title" className="mt-8">
               <div className="flex items-center gap-3 px-3 pb-1">
                 <h2 id="webhooks-title" className="text-[15px] font-semibold">Webhooks</h2>
-                <button className={`ml-auto ${primary}`} onClick={() => setAdding(true)}><Plus className="size-4" />Add webhook</button>
+                <button className="btn ml-auto max-sm:h-10" onClick={() => setAdding(true)}><Plus className="size-4" />Add webhook</button>
               </div>
-              <div tabIndex={0} role="region" aria-label="Webhooks list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                <div className="min-w-[880px]">
-                  <div className={columns}>
+              {data.webhooks.length > 0 && <Rows label="Webhooks list" room={880} className="overflow-x-auto">
+                  <Heads>
                     <span className="w-6" /><span className="flex-1">URL</span><span className="w-[200px]">Events</span><span className="w-[150px]">Last delivery</span><span className="w-[210px]" />
-                  </div>
+                  </Heads>
                   {data.webhooks.map((h) => <WebhookRow key={h.id} hook={h} act={act} />)}
-                </div>
-              </div>
+              </Rows>}
               {data.webhooks.length === 0 && <p className="px-3 py-4 text-muted-foreground">No webhooks yet.</p>}
             </section>
           </>

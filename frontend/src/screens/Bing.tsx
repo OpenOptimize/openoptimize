@@ -100,7 +100,7 @@ function Figures({ site }: { site: Site }) {
     <div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Bing">
         {linked && (
-          <span role="group" aria-label="View" className="seg max-sm:flex-wrap">
+          <span role="group" aria-label="View" className="seg">
             {[['', 'Search'], ['google', 'Beside Google'], ['crawl', 'Crawl'], ['links', 'Links']].map(([v, label]) => <button key={v} aria-pressed={view === v} className="max-sm:h-9!" onClick={() => change({ view: v!, open: '', page: '' })}>{label}</button>)}
           </span>
         )}

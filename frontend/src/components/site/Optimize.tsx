@@ -49,7 +49,7 @@ export function OptimizeDialog({ site, row, title, cost, paid, close }: { site: 
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[460px]">
         <form onSubmit={(e) => void build(e)} className="contents">
           <DialogHeader>
-            <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Optimize this page</DialogTitle>
+            <DialogTitle className="text-[16px] font-semibold leading-snug">Optimize this page</DialogTitle>
             <DialogDescription className="wrap-anywhere">{title}</DialogDescription>
           </DialogHeader>
           <label className="grid gap-1.5">

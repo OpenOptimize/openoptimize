@@ -83,9 +83,9 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !sending) close() }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 text-[13.5px] sm:max-w-[640px]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 [--dialog-gap:1.25rem] text-[13.5px] sm:max-w-[640px]">
         <DialogHeader>
-          <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Crawler data</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold leading-snug">Crawler data</DialogTitle>
           <DialogDescription>It has to come from your server or what is in front of it, as most crawlers never run a script on the page. Visits by people are dropped as they arrive.</DialogDescription>
         </DialogHeader>
         {error && <Notice tone="over">{error}</Notice>}

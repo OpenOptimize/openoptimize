@@ -109,9 +109,40 @@
 .prose-draft h1, .prose-draft h2 { color: var(--foreground); }
 .card { background: var(--panel); border-radius: var(--card-r); box-shadow: inset 0 0 0 1px var(--border); }
 .card.page { background: var(--page-bg); }
-.tool { width: 30px; height: 30px; border-radius: 8px; color: var(--muted-foreground); }
+@property --seg-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --seg-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes seg-edges { 0% { --seg-start: 0px; --seg-end: 28px; } 15% { --seg-start: 28px; } 85% { --seg-end: 28px; } 100% { --seg-start: 28px; --seg-end: 0px; } }
+/* Each part at rest, in a layer, so a size or a color set beside it (max-sm:h-10) is the one that counts.
+   Hovered, pressed, current and disabled stay outside it: those are the same wherever the part is used. */
+@layer components {
+  .tool { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted-foreground); cursor: pointer; }
+  /* An icon button a thumb has to find: 40 px square on a touch screen or a phone-width window. */
+  @media (any-pointer: coarse), (width < 40rem) { .tool.tool-touch { width: 40px; height: 40px; } }
+  .nav-item { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted-foreground); font-weight: 500; width: 100%; text-align: left; }
+  /* One row at any width. Where the tabs don't fit they scroll sideways, and the cut edge fades to say so. */
+  .seg { display: inline-flex; max-width: 100%; padding: 3px; gap: 2px; border-radius: 10px; background: var(--muted); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .seg button { flex: none; scroll-margin-inline: 30px; height: 26px; padding: 0 10px; white-space: nowrap; border-radius: 7px; color: var(--muted-foreground); font-weight: 500; }
+  /* The row clips what is outside it, so the focus ring sits closer in. */
+  .seg button:focus-visible { outline-offset: 1px; }
+  .seg button[aria-pressed='true'] { scroll-initial-target: nearest; }
+  @supports (animation-timeline: scroll()) {
+    .seg {
+      mask-image: linear-gradient(to right, transparent, #000 var(--seg-start), #000 calc(100% - var(--seg-end)), transparent);
+      animation: seg-edges linear;
+      animation-timeline: scroll(self inline);
+    }
+  }
+  /* A list wider than its card: the cut edge fades while there is more to the right. */
+  @supports (animation-timeline: scroll()) {
+    .more-aside {
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--seg-end)), transparent);
+      animation: seg-edges linear;
+      animation-timeline: scroll(self inline);
+    }
+  }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); white-space: nowrap; }
+}
 .tool:hover, .tool[aria-pressed='true'] { background: var(--accent); color: var(--foreground); }
-.nav-item { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted-foreground); font-weight: 500; width: 100%; text-align: left; }
 .nav-item:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .nav-item[aria-current='page'] { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 9%, transparent); }
 .nav-item[data-soon] { opacity: 0.62; }
@@ -122,8 +153,6 @@
 .tag[data-status='ok'] { background: var(--ok-bg); color: var(--ok-fg); }
 .tag[data-status='over'] { background: var(--over-bg); color: var(--over-fg); }
 .tag:hover { box-shadow: inset 0 0 0 1.5px currentColor; }
-.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--muted); }
-.seg button { height: 26px; padding: 0 10px; white-space: nowrap; border-radius: 7px; color: var(--muted-foreground); font-weight: 500; }
 .seg button[aria-pressed='true'] { background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 0.12); }
 kbd { font-family: var(--font-ui); font-size: 11px; line-height: 18px; min-width: 18px; padding: 0 5px; text-align: center; border-radius: 5px; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
 .toggle { position: relative; flex: none; width: 34px; height: 20px; border-radius: 99px; background: var(--track); transition: background 0.15s; }
@@ -134,7 +163,6 @@ kbd { font-family: var(--font-ui); font-size: 11px; line-height: 18px; min-width
 /* A switch whose label is part of the button: the track sits inside it and follows its state. */
 [role='switch'][aria-checked='true'] > .toggle { background: var(--brand); }
 [role='switch'][aria-checked='true'] > .toggle::after { transform: translateX(14px); }
-.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); white-space: nowrap; }
 .btn:hover { background: var(--accent); }
 .btn:disabled { opacity: 0.45; pointer-events: none; }
 .box { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border); }

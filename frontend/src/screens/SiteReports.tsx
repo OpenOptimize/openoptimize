@@ -107,12 +107,12 @@ function Delete({ site, report }: { site: Site; report: SiteReport }) {
   }
   return (
     <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[420px]">
-      <DialogHeader className="gap-1 pr-8">
+      <DialogHeader>
         <DialogTitle className="text-[16px] font-semibold">Delete “{report.title}”?</DialogTitle>
         <DialogDescription className="text-[13.5px]">{report.links ? `${plural(report.links, 'link')} to it will stop working. ` : ''}This can’t be undone.</DialogDescription>
       </DialogHeader>
       {error && <Notice tone="over">{error}</Notice>}
-      <button type="button" disabled={busy} className="btn justify-self-start text-(--over)" onClick={() => void go()}>Delete</button>
+      <button type="button" disabled={busy} className="btn self-start text-(--over)" onClick={() => void go()}>Delete</button>
     </DialogContent>
   )
 }

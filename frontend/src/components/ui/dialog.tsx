@@ -37,6 +37,34 @@ function DialogOverlay({
   )
 }
 
+// Safari on iPhone does not focus a button that is tapped, so the last one pressed is kept as well.
+let pressed: { at: number; on: HTMLElement | null } = { at: -Infinity, on: null }
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    pressed = { at: performance.now(), on: (e.target as Element).closest<HTMLElement>("a, button, [role='button']") }
+  }, { capture: true })
+}
+
+/** What had focus when the dialog opened, or the button just pressed when nothing did. */
+function focusedNow() {
+  const on = document.activeElement
+  if (on instanceof HTMLElement && on !== document.body) return on
+  return performance.now() - pressed.at < 1000 ? pressed.on : null
+}
+
+/**
+ * The part that is there only while the dialog is open. What opened it is read as this first renders: a
+ * field with `autoFocus` takes the focus as soon as it is in the page, and by then it is too late to ask.
+ */
+function DialogPopup(props: DialogPrimitive.Popup.Props) {
+  const [opener] = React.useState(focusedNow)
+  return <DialogPrimitive.Popup finalFocus={() => (opener?.isConnected ? opener : null)} {...props} />
+}
+
+/**
+ * The title and the close button stay at the top as the rest scrolls. Say so in `--dialog-gap` when the
+ * parts are not 1rem apart, as the close button takes up no room of its own.
+ */
 function DialogContent({
   className,
   children,
@@ -48,41 +76,45 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay />
-      <DialogPrimitive.Popup
+      <DialogPopup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none *:shrink-0 [&>form.contents>*]:shrink-0 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
       >
         {children}
+        {/* Last to reach with Tab, first to the eye. */}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-2 right-2"
-                size="icon-sm"
+          <div className="sticky top-0 z-20 order-first -mb-[var(--dialog-gap,1rem)] h-0">
+            <DialogPrimitive.Close
+              data-slot="dialog-close"
+              render={
+                <Button
+                  variant="ghost"
+                  className="absolute -top-2 -right-2"
+                  size="icon-sm"
+                />
+              }
+            >
+              <XIcon
               />
-            }
-          >
-            <XIcon
-            />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
+              <span className="sr-only">Close</span>
+            </DialogPrimitive.Close>
+          </div>
         )}
-      </DialogPrimitive.Popup>
+      </DialogPopup>
     </DialogPortal>
   )
 }
 
+/** No box of its own, so the title can stay while the description scrolls away under it. */
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn("contents *:shrink-0", className)}
       {...props}
     />
   )
@@ -121,7 +153,9 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
       data-slot="dialog-title"
       className={cn(
         "font-heading text-base leading-none font-medium",
-        className
+        className,
+        // Sticky counts from inside the dialog's padding, so the part above is drawn by `before`.
+        "sticky -top-3 z-10 -mx-4 -mt-3 -mb-2 bg-popover pt-3 pr-12 pb-2 pl-4 before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-popover"
       )}
       {...props}
     />
@@ -136,7 +170,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "mt-[calc(0.5rem-var(--dialog-gap,1rem))] text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props}

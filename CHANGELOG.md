@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Lists, dialogs and the editor fit a phone.** Every button and score in Briefs, My briefs, People and API and webhooks is in reach, page lists and the editor have more room,
+  date pickers stay on screen, and closing a dialog returns you to the button that opened it (decision 0241).
 - **Connect Cloudflare.** Paste a Cloudflare token and OpenOptimize adds the Worker that counts crawlers, and its route, to your site. The token is used once
   and never stored, and a Worker or route of yours is never changed (decision 0240).
 - **Reports in the API and for AI agents.** Read a site's reports and list its shared links through the API and the MCP server. See [the guide](docs/guide/api.md#read-a-report-you-built) and decision 0236.

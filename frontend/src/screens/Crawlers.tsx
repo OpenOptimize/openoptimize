@@ -290,7 +290,7 @@ function Screen({ site }: { site: Site }) {
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={loaded.data?.crawler ? data.known.find((c) => c.id === loaded.data?.crawler)?.kind : loaded.data?.kind} /></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span role="group" aria-label="List" className="seg max-sm:flex-wrap">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span>
+                  <span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span>
                   {!searched && save}
                 </div>
                 {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">

@@ -28,7 +28,7 @@ export function PickGroup({ groups, value, set, make }: { groups: GroupOfSites[]
       <PopoverTrigger render={<button type="button" className="btn min-w-0 max-w-[220px] max-sm:h-10! max-sm:max-w-[150px]" />}>
         <Layers aria-hidden className="size-3.5 flex-none text-muted-foreground" /><span className="sr-only">Group: </span><span className="truncate">{value?.name ?? 'All sites'}</span><ChevronDown aria-hidden className="size-3.5 flex-none text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="max-h-[min(420px,70dvh)] w-64 gap-0 overflow-y-auto p-1 text-[13.5px]">
+      <PopoverContent align="start" className="max-h-[min(420px,var(--available-height))] w-64 gap-0 overflow-y-auto p-1 text-[13.5px]">
         <button type="button" className={row} aria-pressed={!value} onClick={() => pick(() => set(''))}><span className="flex-1 text-left">All sites</span>{!value && <Check aria-hidden className="size-3.5" />}</button>
         {groups.map((g) => (
           <button key={g.id} type="button" className={row} aria-pressed={g.id === value?.id} onClick={() => pick(() => set(g.id))}>

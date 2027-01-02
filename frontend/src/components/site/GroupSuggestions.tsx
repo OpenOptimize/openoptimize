@@ -6,9 +6,10 @@ import { useLoad } from '@/lib/useLoad'
 import { blank, type Draft } from './GroupDialog'
 
 /** `made` goes up with each group saved, so that one isn't suggested again. */
-export function GroupSuggestions({ site, kind, made, unknown, look }: { site: Site; kind: GroupKind; made: number; /** Without figures to look in. */ unknown: boolean; look: (draft: Draft) => void }) {
+export function GroupSuggestions({ site, kind, made, unknown, unasked = false, look }: { site: Site; kind: GroupKind; made: number; /** Without figures to look in. */ unknown: boolean; /** Nobody asked for them, so with none to suggest there is no card. */ unasked?: boolean; look: (draft: Draft) => void }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<GroupSuggestion[]>(`/sites/${site.id}/groups/suggestions?kind=${kind}`), [site.id, kind, made])
   const page = kind === 'page'
+  if (unasked && !error && fresh && data?.length === 0 && (page || !unknown)) return null
   return (
     <section aria-label="Suggested groups" className="rounded-[10px] border">
       <h2 className="border-b px-4 py-2.5 font-medium" title={page ? 'Folders with five pages or more' : 'Words in five searches or more that lead to the same pages, from the last 28 days'}>Suggested</h2>

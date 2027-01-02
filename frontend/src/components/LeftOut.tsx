@@ -82,7 +82,7 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
       )}
       {!brief.dropped && <p className="flex-none text-muted-foreground">This brief was built before the words it left out were kept.{control && ' Rebuild it to see them.'}</p>}
       {all.length > 0 && (
-        <div ref={scroller} className="relative min-h-0 flex-auto overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Words left out"
+        <div ref={scroller} className="relative min-h-0 flex-auto shrink! overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Words left out"
           onFocus={({ currentTarget, target }) => { if (target !== currentTarget) requestAnimationFrame(() => uncover(currentTarget, target)) }}>
           <table className="ev-table wide-table mt-0! min-w-0!">
             <thead>

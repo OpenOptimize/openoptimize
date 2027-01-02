@@ -293,8 +293,8 @@ export function EditLink({ editor, on, find }: { editor: TEditor; on: boolean; f
             {failed ? 'Pages could not be looked up. Try again.' : found && !found.pages.length && !address ? 'No page matches. Enter a full address to link anywhere.' : found?.more ? 'There are more. Type more words to narrow them.' : ''}
           </p>
           <div className="flex items-center gap-2">
-            <Button type="submit" size="sm" disabled={!address}>{on ? 'Update link' : 'Add link'}</Button>
-            {on && <Button type="button" size="sm" variant="outline" onClick={remove}>Remove link</Button>}
+            <Button type="submit" size="sm" className="pointer-coarse:h-10 max-sm:h-10" disabled={!address}>{on ? 'Update link' : 'Add link'}</Button>
+            {on && <Button type="button" size="sm" variant="outline" className="pointer-coarse:h-10 max-sm:h-10" onClick={remove}>Remove link</Button>}
             {on && address && /^https?:/i.test(address) && <a className="ml-auto text-muted-foreground underline hover:text-foreground" href={address} target="_blank" rel="noreferrer noopener">Open</a>}
           </div>
         </form>

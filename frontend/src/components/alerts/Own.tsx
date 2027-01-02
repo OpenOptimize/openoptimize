@@ -159,9 +159,9 @@ function OwnDialog({ site, own, close }: { site: Site; own: OwnAlert | null; clo
   const suffix = form.metric === 'ctr' ? (change ? 'points' : '%') : place && change ? 'places' : ''
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close(false) }}>
-      <DialogContent className="p-5 text-[13.5px] sm:max-w-[600px]">
-        <form onSubmit={save} className="min-w-0 space-y-5">
-          <DialogHeader><DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{own ? 'Edit alert' : 'New alert'}</DialogTitle></DialogHeader>
+      <DialogContent className="gap-5 p-5 [--dialog-gap:1.25rem] text-[13.5px] sm:max-w-[600px]">
+        <form onSubmit={save} className="contents">
+          <DialogHeader><DialogTitle className="text-[16px] font-semibold leading-snug">{own ? 'Edit alert' : 'New alert'}</DialogTitle></DialogHeader>
           <fieldset className="flex flex-wrap items-center gap-2">
             <legend className="mb-2 font-medium">Tell me when</legend>
             <Pick label="Figure" value={form.metric} set={(m) => kind(m as Measure, form.test)} options={FIGURES} className="max-sm:w-full" />

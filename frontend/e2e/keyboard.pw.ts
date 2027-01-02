@@ -24,8 +24,9 @@ async function tabTo(page: Page, name: string) {
 }
 
 // The How scores work table is narrow enough to fit at every width here now that a phone has no menu rail
-// (#269), so there it only needs to be reached. Shared links stacks each link at all of them, and People each person on a phone. Everything else is wider than a phone or a tablet.
-const fits = (width: number, name: string) => name === 'Coverage credit by uses' || name === 'Shared links' || (name === 'Workspace people' && width < 640)
+// (#269), so there it only needs to be reached. Shared links, Briefs and People put each row on two or three lines at all of them.
+// Everything else is wider than a phone or a tablet.
+const fits = (_width: number, name: string) => ['Coverage credit by uses', 'Shared links', 'Briefs list', 'Workspace people'].includes(name)
 
 for (const width of [...PHONES, TABLET]) {
   for (const { screen, name } of REGIONS) {

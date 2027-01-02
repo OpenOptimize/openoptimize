@@ -60,6 +60,8 @@ function BriefSearch() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        // The header may be hidden while someone writes (lib/writing.ts), and a hidden field takes no focus.
+        delete document.documentElement.dataset.writing
         input.current?.focus()
       }
     }

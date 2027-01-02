@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, FolderCog, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Copy, FolderCog, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { FilingDialog, GroupLine, OrganizeDialog, useGroups } from '@/components/Groups'
 import { Notice } from '@/components/Head'
 import { Ring } from '@/components/Ring'
+import { Actions, Details, Heads, Label, Row, Rows } from '@/components/Rows'
+import { Blank, Foot, primary } from '@/components/site/bits'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { ago } from '@/lib/format'
@@ -17,6 +19,8 @@ import { DELETE_IMAGES } from '@/lib/image-address'
 const PAGE_SIZE = 50
 const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed'], ['done', 'Done']]
 const sorts: [BriefSort, string][] = [['updated', 'Last edited'], ['created', 'Created'], ['keyword', 'Keyword'], ['score', 'Score']]
+
+const act = 'grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground narrow:w-10'
 
 type Action = { kind: 'duplicate' | 'delete'; brief: BriefRow }
 
@@ -147,7 +151,7 @@ export function Briefs() {
     <div className="card flex h-full flex-col overflow-hidden">
       <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 px-6 pb-4 pt-5 max-sm:gap-y-2.5 max-sm:px-4 max-sm:pt-4">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">Briefs</h1>
-        <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto [&>button]:max-lg:flex-none">
+        <div className="seg ml-2 max-lg:order-last max-lg:ml-0">
           {states.map(([value, label]) => (
             <button key={label} aria-pressed={state === value} onClick={() => refine({ state: value })}>
               {label}{counts ? <span className="ml-1.5 tabular-nums opacity-60">{counts[value || 'all']}</span> : null}
@@ -182,6 +186,9 @@ export function Briefs() {
           {changes && <button onClick={() => navigate('/briefs/new')} className="flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 font-medium hover:bg-accent max-sm:ml-auto"><Plus className="size-4" />New brief</button>}
         </div>
       </div>
+      {error && !data ? (
+        <div className="min-h-0 flex-1 overflow-y-auto"><Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank></div>
+      ) : <>
       <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border max-sm:mx-4 max-sm:grid-cols-2 max-sm:divide-x-0">
         {cards.map(([k, v], i) => (
           <div key={k} className={`px-5 py-3.5 max-sm:px-3.5 max-sm:py-2.5 ${i % 2 === 1 ? 'max-sm:border-l' : ''} ${i >= 2 ? 'max-sm:border-t' : ''}`}>
@@ -191,13 +198,11 @@ export function Briefs() {
         ))}
       </dl>
       {(error || problem) && <div className="mx-6 mt-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? problem}</Notice></div>}
-      {/* The columns keep their widths and the list scrolls sideways, so a keyword is never squeezed to nothing. */}
-      <div tabIndex={0} role="region" aria-label="Briefs list" className="mt-3 min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[980px]">
-        <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
+      <Rows label="Briefs list" room={980} className="mt-3 min-h-0 flex-1 overflow-auto px-3 pb-4">
+        <Heads>
           {/* Each heading starts where its values' text starts: past the ring, inside the status pill. */}
           <span data-col="keyword" className="flex-1 pl-7">Keyword</span><span data-col="status" className="w-[120px] pl-2.5">Status</span><span data-col="writer" className="w-[110px]">Writer</span><span data-col="words" className="w-[70px] text-right">Words</span><span data-col="score" className="ml-4 w-[150px]">Score</span><span data-col="updated" className="w-[104px] text-right">Updated</span><span className="w-[112px]" />
-        </div>
+        </Heads>
         {rows.map((b) => {
           const stage = stageOf(b)
           const name = b.title || b.keyword
@@ -213,7 +218,7 @@ export function Briefs() {
             scoreDetail ?? `score ${b.score}`, `updated ${updated}`].filter(Boolean).join(', ')
           const isRenaming = renaming === b.id
           return (
-            <div key={b.id} className="group relative flex h-12 w-full items-center gap-4 rounded-[10px] px-3 text-left hover:bg-muted focus-within:bg-muted">
+            <Row key={b.id} className="group focus-within:bg-muted">
               {isRenaming ? (
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                   <Ring value={b.score} target={b.target} />
@@ -236,7 +241,7 @@ export function Briefs() {
                 <Link to={`/briefs/${b.id}`} aria-label={rowLabel} className="flex min-w-0 flex-1 items-center gap-3 font-medium after:absolute after:inset-0 after:content-['']">
                   <Ring value={b.score} target={b.target} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex min-w-0 items-center gap-3 narrow:flex-wrap narrow:gap-x-2 narrow:gap-y-0.5 narrow:*:max-w-full">
                       <span data-col="keyword" className="truncate">{name}</span>
                       {keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{keyword}</span>}
                       <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
@@ -245,54 +250,48 @@ export function Briefs() {
                   </span>
                 </Link>
               )}
-              <span aria-hidden={!isRenaming} className="w-[120px]"><span data-col="status" className="tag" data-status={stageTag[stage]}>{stage}</span></span>
-              <span data-col="writer" aria-hidden={!isRenaming} className={`w-[110px] truncate ${b.shared_with ? '' : 'text-muted-foreground'}`}>{writer}</span>
-              <span data-col="words" aria-hidden={!isRenaming} className="w-[70px] text-right tabular-nums text-muted-foreground">{b.words ? words : ''}</span>
-              <span data-col="score" className="ml-4 flex w-[150px] items-center">
-                {scoreDetail !== null ? <span aria-hidden={!isRenaming} className={stage === 'Building' ? 'truncate text-muted-foreground' : 'text-muted-foreground'}>{scoreDetail}</span>
+              <span data-col="score" className="order-2 ml-4 flex w-[150px] items-center narrow:order-none narrow:ml-0 narrow:w-auto narrow:max-w-[45%]">
+                {scoreDetail !== null ? <span aria-hidden={!isRenaming} className="truncate text-muted-foreground">{scoreDetail}</span>
                   : b.score !== null && (
                     <span aria-hidden={!isRenaming} className="flex flex-1 items-center gap-3">
-                      <span className="w-6 font-semibold tabular-nums">{b.score}</span>
-                      <span className="relative h-1.5 flex-1 rounded-full bg-track">
+                      <span className="w-6 font-semibold tabular-nums narrow:w-auto">{b.score}</span>
+                      <span className="relative h-1.5 flex-1 rounded-full bg-track narrow:hidden">
                         <span className={`absolute inset-y-0 left-0 rounded-full ${b.score >= b.target ? 'bg-good' : 'bg-foreground'}`} style={{ width: `${b.score}%` }} />
                         <span className="absolute -top-1 h-3.5 w-0.5 rounded-full bg-muted-foreground" style={{ left: `${b.target}%` }} />
                       </span>
                     </span>
                   )}
               </span>
-              <span data-col="updated" aria-hidden={!isRenaming} className="w-[104px] text-right text-muted-foreground">{updated}</span>
-              {changes ? <span className="relative z-10 flex w-[112px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
-                <button aria-label={`Folder and tags for ${name}`} title="Folder and tags" onClick={() => setFiling(b)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Tags className="size-3.5" /></button>
-                <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
-                {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
-                <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Trash2 className="size-3.5" /></button>
-              </span> : <span className="w-[112px]" />}
-            </div>
+              <Details>
+                <span aria-hidden={!isRenaming} className="order-1 w-[120px]"><span data-col="status" className="tag" data-status={stageTag[stage]}>{stage}</span></span>
+                <span data-col="writer" aria-hidden={!isRenaming} className={`order-1 w-[110px] truncate ${b.shared_with ? '' : 'text-muted-foreground'}`}>{writer}</span>
+                <span data-col="words" aria-hidden={!isRenaming} className="order-1 w-[70px] text-right tabular-nums text-muted-foreground narrow:empty:hidden">{b.words ? <>{words}<Label> {b.words === 1 ? 'word' : 'words'}</Label></> : ''}</span>
+                <span data-col="updated" aria-hidden={!isRenaming} className="order-3 w-[104px] text-right text-muted-foreground">{updated}</span>
+              </Details>
+              {changes && <Actions className="relative z-10 w-[112px] gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 narrow:-mr-2 narrow:gap-0 narrow:opacity-100 [@media(hover:none)]:opacity-100">
+                <button aria-label={`Folder and tags for ${name}`} title="Folder and tags" onClick={() => setFiling(b)} className={act}><Tags className="size-3.5" /></button>
+                <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className={act}><Pencil className="size-3.5" /></button>
+                {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className={act}><Copy className="size-3.5" /></button>}
+                <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className={act}><Trash2 className="size-3.5" /></button>
+              </Actions>}
+              {!changes && <span className="order-4 w-[112px] narrow:hidden" />}
+            </Row>
           )
         })}
-        </div>
         {!loading && !error && rows.length === 0 && (
           <div className="grid place-items-center gap-3 px-6 py-16 text-center">
             {(counts?.all ?? 0) === 0 && !search && !state && !folder && !tag ? (
               <>
                 <p className="max-w-[380px] text-muted-foreground">{guest ? 'No briefs have been given to you in this workspace yet.'
                   : changes ? 'No briefs yet. Enter a keyword and OpenOptimize builds a brief from the pages that already rank for it.' : 'No briefs yet.'}</p>
-                {changes && <button onClick={() => navigate('/briefs/new')} className="flex h-9 items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" />New brief</button>}
+                {changes && <button onClick={() => navigate('/briefs/new')} className={primary}><Plus className="size-4" />New brief</button>}
               </>
             ) : <p className="text-muted-foreground">No briefs match.</p>}
           </div>
         )}
-      </div>
-      {data && data.total > data.page_size && (
-        <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-t px-6 py-2.5 text-[12.5px] text-muted-foreground max-sm:px-4">
-          <span className="tabular-nums">{(page - 1) * data.page_size + 1} to {Math.min(page * data.page_size, data.total)} of {data.total.toLocaleString('en-AU')}</span>
-          <span className="flex items-center gap-1">
-            <button aria-label="Previous page" disabled={page <= 1} onClick={() => change({ page: page - 1 > 1 ? String(page - 1) : '' })} className="grid size-7 place-items-center rounded-md hover:bg-accent disabled:opacity-40"><ChevronLeft className="size-4" /></button>
-            <span className="px-1 tabular-nums">Page {page} of {pages}</span>
-            <button aria-label="Next page" disabled={page >= pages} onClick={() => change({ page: String(page + 1) })} className="grid size-7 place-items-center rounded-md hover:bg-accent disabled:opacity-40"><ChevronRight className="size-4" /></button>
-          </span>
-        </div>
-      )}
+      </Rows>
+      </>}
+      {data && <Foot total={data.total} page={page} size={data.page_size} set={(n) => change({ page: n > 1 ? String(n) : '' })} />}
       <OrganizeDialog open={organizing} onOpenChange={setOrganizing} folders={groups.folders} tags={groups.tags} onChange={regroup} />
       <FilingDialog brief={filing} folders={groups.folders} tags={groups.tags} onClose={() => setFiling(null)} onSaved={regroup} onGroupsChanged={groups.reload} />
       <Dialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
@@ -307,7 +306,7 @@ export function Briefs() {
           </DialogHeader>
           <DialogFooter>
             <button onClick={() => setAction(null)} className="h-8 rounded-lg border px-3 font-medium hover:bg-accent">Cancel</button>
-            <button onClick={() => void confirm()} className={`h-8 rounded-lg px-3 font-semibold hover:opacity-90 ${action?.kind === 'delete' ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'}`}>{action?.kind === 'delete' ? 'Delete' : 'Duplicate'}</button>
+            <button onClick={() => void confirm()} className={`h-8 rounded-lg px-3 font-semibold text-primary-foreground hover:opacity-90 ${action?.kind === 'delete' ? 'bg-destructive' : 'bg-primary'}`}>{action?.kind === 'delete' ? 'Delete' : 'Duplicate'}</button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

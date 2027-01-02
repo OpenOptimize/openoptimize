@@ -193,5 +193,5 @@ test('folders are never offered as keyword groups while those are looked for', a
   await page.getByRole('button', { name: 'Keyword groups' }).click()
   await expect(suggested).toHaveText('SuggestedLooking…')
   release()
-  await expect(suggested).toContainText('No words to suggest.')
+  await expect(suggested).toBeHidden()
 })

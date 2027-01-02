@@ -24,7 +24,7 @@ import { TurnedAway } from './site/TurnedAway'
 import { SiteIcon } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
-const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
+const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const area = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] leading-normal outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)

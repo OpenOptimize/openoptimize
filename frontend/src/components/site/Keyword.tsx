@@ -78,7 +78,7 @@ export function KeywordDialog({ site, row, title, search, close, saved }: { site
       <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[520px]">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
-            <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Target keyword</DialogTitle>
+            <DialogTitle className="text-[16px] font-semibold leading-snug">Target keyword</DialogTitle>
             <DialogDescription className="wrap-anywhere">{title}</DialogDescription>
           </DialogHeader>
           {has && loading && <p className="text-muted-foreground">Loading…</p>}

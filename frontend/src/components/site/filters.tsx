@@ -148,7 +148,7 @@ export function Filters({ filters, figures, compared, offer = PAGES, countries =
       <PopoverTrigger disabled={waiting && group.items.length === 0} render={<button className="btn max-sm:h-10" />}>
         <ListFilter className="size-3.5" />Filters{count > 0 && <span className="tabular-nums text-muted-foreground">{count}</span>}
       </PopoverTrigger>
-      <PopoverContent align="start" className="max-h-(--available-height) w-[min(560px,calc(100vw-1.5rem))] gap-3 overflow-y-auto p-3 text-[13.5px]">
+      <PopoverContent align="start" className="w-[min(560px,calc(100vw-1.5rem))] gap-3 p-3 text-[13.5px]">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick filters">
           {quick.map(({ label, filter, title }) => {
             const on = group.items.some((x) => same(x, filter))
