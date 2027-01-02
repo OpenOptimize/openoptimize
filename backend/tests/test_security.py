@@ -154,6 +154,8 @@ REPORT = {
 }
 FILTERS = '[{"on":"address","operator":"contains","value":"a"}]'
 BODIES = {
+    ("POST", "/api/sites/{site_id}/crawler-log/cloudflare"): {"token": "made-up-token-0123456789"},
+    ("POST", "/api/sites/{site_id}/crawler-log/cloudflare/remove"): {"token": "made-up-token-0123456789"},
     ("PUT", "/api/sites/{site_id}/not-found/titles"): {"titles": ["page not found"]},
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
     ("PUT", "/api/v1/briefs/{brief_id}/links/skipped"): {"address": "https://example.com/", "skipped": True},

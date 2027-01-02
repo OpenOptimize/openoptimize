@@ -21,6 +21,8 @@ _GOOGLE = re.compile(r"(/api/google/callback/?\?)\S+")
 # WordPress sends a new application password back in this address's query string (0068). All of
 # it is hidden, up to the next space: a password can hold any other mark once decoded.
 _CONNECTED = re.compile(r"(/api/publishing/callback[^\s?]*\?)\S*")
+# What signs a request in, such as the Cloudflare token someone pastes (decision 0240).
+_BEARER = re.compile(r"(\bbearer\s+)[A-Za-z0-9._~+/=-]{16,}", re.IGNORECASE)
 # A percent-encoded letter, digit or mark. The server decodes these before it routes a request,
 # so an address can spell a token or a key in them and still work. Spaces and control
 # characters are left encoded, so a log line stays one line.
@@ -39,6 +41,7 @@ def _readable(text: str) -> str:
 def redact(text: str) -> str:
     text = _readable(text)
     text = _GOOGLE.sub(r"\1[redacted]", _CONNECTED.sub(r"\1[redacted]", text))
+    text = _BEARER.sub(r"\1[redacted]", text)
     return _IMAGE_KEY.sub(r"\1[redacted]", _TOKEN.sub(r"\1[redacted]", text))
 
 

@@ -159,7 +159,8 @@ test('each way to send has its own file and steps, and the first data is said wh
   await page.goto('/sites/s1/crawlers')
   await page.getByRole('button', { name: 'Add data' }).click()
   for (const [way, link, what] of [['Cloudflare', 'Download the Worker', 'worker'], ['WordPress', 'Download the plugin', 'wordpress'], ['Nginx or Apache', 'Download the script', 'script']]) {
-    await page.getByRole('button', { name: way }).click()
+    await page.getByRole('button', { name: way, exact: true }).click()
+    if (what === 'worker') await page.getByText('Or add it by hand').click()
     await expect(page.getByRole('link', { name: link })).toHaveAttribute('href', `/api/sites/s1/crawler-log/senders/${what}`)
     await expect(page.getByRole('dialog').getByRole('listitem').first()).toBeVisible()
     // A dialog scrolls inside itself, so the page's own width wouldn't show it.
@@ -340,4 +341,85 @@ test('on a phone the chosen list is in sight, whether it is picked or linked to'
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sites/s1/crawlers?list=ai&kind=ai')
   await expect(page.getByRole('button', { name: 'Read by AI' })).toBeInViewport({ ratio: 1 })
+})
+
+// Connecting Cloudflare with a token (decision 0240). No token here is real.
+for (const width of [390, 1440]) {
+  test(`Cloudflare is connected with a token, used once, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/sites/s1/crawlers')
+    await page.getByRole('button', { name: 'Add data' }).click()
+    const dialog = page.getByRole('dialog')
+    const fits = async () => expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+    await dialog.getByRole('button', { name: 'Connect Cloudflare' }).click()
+    const token = dialog.getByLabel('Cloudflare API token')
+    await expect(token).toBeFocused()
+    await expect(token).toHaveAttribute('type', 'password')
+    await expect(token).toHaveAttribute('autocomplete', 'off')
+    await expect(dialog.getByRole('list', { name: 'Permissions' }).getByRole('listitem')).toHaveCount(4)
+    const at = new URL((await dialog.getByRole('link', { name: 'Make a token in Cloudflare' }).getAttribute('href'))!)
+    expect(at.origin + at.pathname).toBe('https://dash.cloudflare.com/profile/api-tokens')
+    expect(JSON.parse(at.searchParams.get('permissionGroupKeys')!)).toEqual([
+      { key: 'workers_scripts', type: 'edit' }, { key: 'workers_routes', type: 'edit' }, { key: 'zone', type: 'read' }, { key: 'dns', type: 'read' },
+    ])
+    await fits()
+
+    api.cloudflareFails = 'The Worker their-worker already uses the route www.example.com/*, and only one Worker can run for a request.'
+    await token.fill('made-up-token-1')
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toContainText('their-worker already uses the route')
+    await expect(token).toHaveValue('')
+    await fits()
+
+    api.cloudflareFails = ''
+    api.cloudflareNote = 'OpenOptimize couldn’t check that www.example.com goes through Cloudflare.'
+    api.nextCloudflare = { ...api.nextCloudflare, fail_open: false }
+    await token.fill('made-up-token-2')
+    await token.press('Enter')
+    await expect(dialog.getByText('Connected to Cloudflare')).toBeVisible()
+    await expect(dialog.getByText('couldn’t check that')).toBeVisible()
+    await expect(dialog.getByText('set the Worker’s route to fail open')).toBeVisible()
+    await expect(dialog.getByText(api.nextCloudflare.worker)).toBeVisible()
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await fits()
+
+    await dialog.getByRole('button', { name: 'Remove from Cloudflare' }).click()
+    await expect(token).toBeFocused()
+    await token.fill('made-up-token-3')
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(dialog.getByText('Connected to Cloudflare')).toHaveCount(0)
+    expect(api.cloudflareTokens).toEqual(['made-up-token-1', 'made-up-token-2', 'made-up-token-3'])
+    await fits()
+    // The other way is still there.
+    await dialog.getByText('Or add it by hand').click()
+    await expect(dialog.getByRole('link', { name: 'Download the Worker' })).toBeVisible()
+  })
+}
+
+test('a Worker deleted in Cloudflare by hand is let go of with no token', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  Object.assign(api.crawlerLog, { on: true, address: 'https://seo.example.com/api/crawler-logs/log1', secret: 'made-up-secret-1', cloudflare: api.nextCloudflare })
+  await page.goto('/sites/s1/crawlers')
+  await page.getByRole('button', { name: 'Add data' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Remove from Cloudflare' }).click()
+  await dialog.getByRole('button', { name: 'I’ve deleted it myself' }).click()
+  await expect(dialog.getByText('it goes on running')).toBeVisible()
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog.getByText('Connected to Cloudflare')).toBeVisible()
+  await dialog.getByRole('button', { name: 'I’ve deleted it myself' }).click()
+  await dialog.getByRole('button', { name: 'Forget it' }).click()
+  await expect(dialog.getByText('Connected to Cloudflare')).toHaveCount(0)
+  expect(api.cloudflareTokens).toEqual([])
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+})
+
+test('an install Cloudflare can’t reach is said before a token is asked for', async ({ page, api }) => {
+  Object.assign(api.crawlerLog, { install: 'http://localhost:8000', install_public: false })
+  await page.goto('/sites/s1/crawlers')
+  await page.getByRole('button', { name: 'Add data' }).click()
+  await page.getByRole('button', { name: 'Connect Cloudflare' }).click()
+  await expect(page.getByText('OpenOptimize is at http://localhost:8000')).toBeVisible()
+  await expect(page.getByLabel('Cloudflare API token')).toHaveCount(0)
 })

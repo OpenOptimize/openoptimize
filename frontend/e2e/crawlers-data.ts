@@ -28,7 +28,7 @@ export const CRAWLED: Crawled = {
   statuses: [{ status: 200, now: 1200, before: 1000, pages: 44 }, { status: 404, now: 12, before: 30, pages: 3 }],
 }
 export const FILE: LogFile = { id: 'f1', name: 'access.log.gz', status: 'done', error: '', counts: { lines: 5000, kept: 420, people: 4500, inner: 0, outside: 80, dates: 0, unreadable: 0 }, found: { new: 400, repeats: 20, late: 0, lost: 0 }, started: '2026-12-01T01:00:00Z' }
-export const LOG: CrawlerLog = { on: false, path: '', address: '', public: true, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
+export const LOG: CrawlerLog = { on: false, path: '', address: '', public: true, install: 'https://seo.example.com', install_public: true, cloudflare: null, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
 
 export function fill(api: MockApi) {
   fillSite(api)

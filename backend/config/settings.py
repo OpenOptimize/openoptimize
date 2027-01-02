@@ -286,6 +286,8 @@ SHARED_PASSWORDS_PER_LINK = _limit("OPENOPTIMIZE_SHARED_PASSWORDS_PER_LINK", 100
 
 # Batches one site may send to its crawler address in each window (docs/decisions/0185).
 CRAWLER_BATCHES_PER_SITE = _limit("OPENOPTIMIZE_CRAWLER_BATCHES_PER_SITE", 120)
+# Tries at connecting a site to Cloudflare in each window (docs/decisions/0240).
+CLOUDFLARE_TRIES_PER_SITE = 5
 # The largest log file someone may add. It is read as it arrives and never written to the disk.
 CRAWLER_FILE_MAX_BYTES = max(1, int(os.environ.get("OPENOPTIMIZE_CRAWLER_FILE_MAX_MB") or 2000)) * 1_000_000
 # How long each single request from a crawler is kept. The totals for each day are kept for good.

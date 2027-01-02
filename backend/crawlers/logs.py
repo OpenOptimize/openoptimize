@@ -78,6 +78,16 @@ def file_limits() -> Limits:
     return Limits(sent=sent, unpacked=sent * 15, lines=100_000_000)
 
 
+# What a log has with no Worker of ours in Cloudflare (decision 0240).
+NO_CLOUDFLARE = {
+    "cloudflare_zone": "",
+    "cloudflare_worker": "",
+    "cloudflare_routes": [],
+    "cloudflare_fail_open": False,
+    "cloudflare_connected_at": None,
+}
+
+
 # --- the address and its secret --------------------------------------------------------------
 
 
@@ -85,7 +95,7 @@ def of_site(workspace, site_id) -> CrawlerLog | None:
     return CrawlerLog.objects.in_workspace(workspace).filter(site_id=site_id).first()
 
 
-def _held(workspace: Workspace, user_id, site_id) -> CrawlerLog:
+def hold_own(workspace: Workspace, user_id, site_id) -> CrawlerLog:
     """Inside a transaction: the site's log, made if it has none, held to be changed."""
     _permitted(workspace, user_id)
     return _own(workspace, site_id)
@@ -111,7 +121,7 @@ def _own(workspace: Workspace, site_id) -> CrawlerLog:
 
 def _with_secret(workspace: Workspace, user_id, site_id, secret: Callable[[CrawlerLog], str | None]) -> None:
     with transaction.atomic():
-        log = _held(workspace, user_id, site_id)
+        log = hold_own(workspace, user_id, site_id)
         new = secret(log)
         if new is None:
             return
@@ -141,6 +151,13 @@ def replace(workspace: Workspace, user_id, site_id) -> None:
 def turn_off(workspace: Workspace, user_id, site_id) -> None:
     """Take nothing more. What came in stays."""
     _with_secret(workspace, user_id, site_id, lambda _log: "")
+
+
+def take_back(log: CrawlerLog) -> None:
+    """Turn off an address made a moment ago for something that then failed, unless its secret has been
+    replaced since. Whoever asked may no longer be allowed to, so nobody is asked about."""
+    mine = CrawlerLog.objects.in_workspace(log.workspace_id).filter(id=log.id, token_hash=log.token_hash)
+    mine.update(token_hash="", token_sealed="")
 
 
 def opened_by(log_id: UUID, secret: str) -> CrawlerLog | None:
@@ -261,7 +278,7 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
     """Read a log file someone is adding as it comes in, keeping only what crawlers asked for.
     What was read before anything went wrong is kept: adding the file again counts it once."""
     with transaction.atomic():
-        log = _held(workspace, user_id, site_id)
+        log = hold_own(workspace, user_id, site_id)
     with transaction.atomic():
         _permitted(workspace, user_id)
         # The worker counts what is there each time, and one more turn at the end settles it. Before
@@ -343,5 +360,5 @@ def leave(workspace: Workspace, site: Site) -> None:
     log = logs.select_for_update().first()
     if log is None:
         return
-    logs.filter(id=log.id).update(site=None, token_hash="", token_sealed="")
+    logs.filter(id=log.id).update(site=None, token_hash="", token_sealed="", **NO_CLOUDFLARE)
     jobs.enqueue(workspace, REMOVE_JOB, {"subject": str(log.id)})

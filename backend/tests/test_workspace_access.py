@@ -598,6 +598,9 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/crawlers/address"): 400,
     # The site has no address to send to yet.
     ("GET", "/api/sites/{site_id}/crawler-log/senders/{what}"): 409,
+    # Cloudflare can't reach this install, and there is nothing of ours there.
+    ("POST", "/api/sites/{site_id}/crawler-log/cloudflare"): 409,
+    ("POST", "/api/sites/{site_id}/crawler-log/cloudflare/remove"): 409,
 }
 
 

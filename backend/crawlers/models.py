@@ -46,6 +46,16 @@ class CrawlerLog(WorkspaceOwned):
     lost = models.PositiveBigIntegerField(default=0)
     # The last day, in UTC, its alerts were looked at.
     looked = models.DateField(null=True, blank=True, editable=False)
+    # Our Worker in the site's Cloudflare account, when it was put there from here (decision 0240). The token
+    # that did it is never kept. Empty with none.
+    cloudflare_zone = models.CharField(max_length=HOST_MAX, blank=True, default="")
+    cloudflare_worker = models.CharField(max_length=100, blank=True, default="")
+    cloudflare_routes = models.JSONField(default=list, blank=True)
+    # Whether Cloudflare said its routes carry on without it past the plan's daily limit.
+    cloudflare_fail_open = models.BooleanField(default=False)
+    cloudflare_connected_at = models.DateTimeField(null=True, blank=True)
+    # Until when someone is changing that, so two can't at once.
+    cloudflare_busy = models.DateTimeField(null=True, blank=True, editable=False)
 
     def give(self, secret: str) -> None:
         self.token_hash = linktokens.hash_token(secret)
