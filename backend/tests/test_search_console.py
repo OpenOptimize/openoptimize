@@ -262,6 +262,22 @@ def test_importing_again_asks_only_for_days_not_held(owner, fake):
     assert total(site) == (2, 4)
 
 
+def test_importing_without_a_range_keeps_how_far_back_each_property_goes(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+
+    def asked() -> str:
+        assert send(owner, "post", path(site, "/import"), {}).status_code == 200
+        return Job.objects.filter(kind=properties.IMPORT_JOB).latest("created").payload["since"]
+
+    today = properties.google_today()
+    assert asked() == str(properties.first_day(today, properties.MONTHS_MAX))
+    Property.objects.update(status="stopped", since=properties.first_day(today, 3))
+    assert asked() == str(properties.first_day(today, 3))
+
+
 def test_a_page_found_only_by_rare_searches_is_counted(owner, fake):
     connect(owner, fake)
     fake.add(WWW, {D1: [(WWW, "a", "aus", 0, 50, 1.0), (f"{WWW}rare", None, "nzl", 7, 90, 3.0)]})

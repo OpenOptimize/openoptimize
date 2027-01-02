@@ -57,7 +57,8 @@ function Screen({ site }: { site: Site }) {
   const [moving, setMoving] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<VisitScreen>(`/sites/${site.id}/visits?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
-  if (importing !== moving) setMoving(importing)
+  const updating = importing || !!data?.search.updating
+  if (updating !== moving) setMoving(updating)
   const fetching = useImport(`/sites/${site.id}/analytics/import`, {}, data?.search, reload)
 
   const chart = data?.chart ?? null

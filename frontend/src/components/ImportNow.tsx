@@ -21,7 +21,7 @@ export function useImport(path: string, body: object, search: SiteSearch | undef
     setBusy(false)
   }
   const shown = !!search && search.state !== 'connect'
-  const going = busy || !!search?.importing
+  const going = busy || !!search?.importing || !!search?.updating
   return {
     button: shown && (
       // Still there while it runs, so focus isn't lost.

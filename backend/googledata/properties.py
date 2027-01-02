@@ -650,8 +650,9 @@ def leave(workspace: Workspace, site: Site) -> None:
         queue_join(workspace, [])
 
 
-def start(workspace: Workspace, user_id, site_id, months: int) -> None:
-    """Import the site's properties, going back this many months, and new days from then on. One
+def start(workspace: Workspace, user_id, site_id, months: int | None) -> None:
+    """Import the site's properties, going back this many months, and new days from then on. Without
+    `months` each goes back as far as it was last asked to, and a new one as far as Google does. One
     already importing is left to continue, unless that is an automatic import: this one takes over."""
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
@@ -659,7 +660,10 @@ def start(workspace: Workspace, user_id, site_id, months: int) -> None:
             if row.status in BUSY and not row.by_itself:
                 continue
             # Fixed now, so an import that runs past midnight still covers all of it.
-            begin(workspace, row, first_day(google_today(), months), user_id)
+            since = first_day(google_today(), months or MONTHS_MAX)
+            if months is None and row.since:
+                since = max(since, row.since)
+            begin(workspace, row, since, user_id)
             # Someone is asking, so what Google wouldn't give before is asked for again.
             gaps = SearchGap.objects.in_workspace(workspace).filter(property_id=row.id)
             gaps._raw_delete(gaps.db)

@@ -203,7 +203,7 @@ def _search(stand: visits.Standing, dates: sitepages.Dates | None) -> dict:
     return {
         **{
             name: getattr(stand, name)
-            for name in ("state", "importing", "days_done", "days_total", "problem")
+            for name in ("state", "importing", "updating", "days_done", "days_total", "problem")
         },
         "range": dates.range if dates else "",
         "compare": dates.compare if dates else "",

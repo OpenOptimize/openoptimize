@@ -65,8 +65,7 @@ function Console({ site }: { site: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<Performance>(`/sites/${site.id}/performance?${top}`), [top.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
   if (importing !== moving) setMoving(importing)
-  // A month keeps however far back it already goes; the first import takes all there is.
-  const fetching = useImport(`/sites/${site.id}/search-console/import`, { months: data?.search.first ? 1 : 16 }, data?.search, reload)
+  const fetching = useImport(`/sites/${site.id}/search-console/import`, {}, data?.search, reload)
 
   // The server gives web instead of a type the site has none of, and the table has to follow.
   const type = data?.type ?? 'web'

@@ -140,6 +140,8 @@ class SearchOut(Schema):
 
     state: Literal["connect", "importing", "waiting", "ready"]
     importing: bool
+    # An import is under way that nothing on the screen has to wait for.
+    updating: bool = False
     days_done: int
     days_total: int
     problem: str
